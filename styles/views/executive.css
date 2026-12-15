@@ -1,0 +1,59 @@
+.cols {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 5px;
+  height: 200px;
+  position: relative;
+  margin: 24px 0 30px;
+}
+.cols .c { position: relative; height: 100%; }
+.cols .c div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--ink);
+  border-radius: 4px 4px 0 0;
+}
+.cols .c.t div { background: var(--blue); }
+.cols .c em {
+  position: absolute;
+  bottom: calc(var(--h) + 4px);
+  left: -6px;
+  right: -6px;
+  text-align: center;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+}
+.cols .c span {
+  position: absolute;
+  top: 100%;
+  left: -4px;
+  right: -4px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--mute);
+  padding-top: 4px;
+}
+.cols .tl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed var(--red);
+  pointer-events: none;
+}
+.cols .tl span {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+  background: var(--bg);
+  padding-left: 6px;
+}
+
+@media (max-width: 600px) {
+  .cols .c em { display: none; }
+}

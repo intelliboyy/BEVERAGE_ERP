@@ -1,0 +1,52 @@
+.rtop {
+  display: flex;
+  gap: 24px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-top: 22px;
+  border-top: 3px solid var(--ink);
+  padding-top: 16px;
+}
+.tg { display: flex; gap: 28px; flex-wrap: wrap; flex: 1; }
+.tg div { display: grid; }
+.tg span { font-size: 14px; color: var(--mute); }
+.tg b { font-size: clamp(26px, 3vw, 36px); font-weight: 800; line-height: 1.1; }
+
+.fld { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.fld input, .fld select, .fld textarea {
+  min-height: 44px;
+  font-size: 16px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--bg);
+  width: 100%;
+}
+
+.steps { display: flex; overflow-x: auto; margin-top: 26px; padding-bottom: 4px; }
+.step { flex: 1 0 120px; position: relative; padding: 30px 10px 0 0; font-size: 14px; font-weight: 700; }
+.step::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: var(--amber);
+}
+.step:last-child::before { right: auto; width: 12px; }
+.step::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 4px solid var(--ink);
+}
+
+.vlist { list-style: none; padding: 0; margin: 8px 0 0; }
+.vlist li { padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.vlist b { margin-right: 8px; }
