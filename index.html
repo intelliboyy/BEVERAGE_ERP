@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beverage ERP demo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 34 34%27%3E%3Ccircle cx=%2717%27 cy=%2717%27 r=%2716%27 fill=%27%23e6261f%27/%3E%3Cpath d=%27M7 20c3.5-3 6.5-3 10 0s6.5 3 10 0%27 stroke=%27%23fff%27 stroke-width=%273%27 fill=%27none%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+<meta name="claude:search" content="A live, presentable product demo of a manufacturing ERP for a beverage bottling plant. A simulated plant runs in real time or sped up, with a live event feed, plant map, executive dashboard, planning and MRP, recipes, inventory, procurement with goods receipt, quality release, maintenance, lot traceability, sales with GST invoices and returnable empties, and an operator tablet. Scripted client stories walk through breakdowns, rush orders, shortages, QC holds and recalls. Transit-map styling in white and black with red, blue, amber and green; similar to SAP or Odoo manufacturing screens.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#0e1116,#eef1f5);--mute:light-dark(#5a6170,#9ba4b3);--rule:light-dark(#e3e6eb,#272c36);--soft:light-dark(#f3f4f6,#171b23);--side:light-dark(#0e1116,#07090c);--red:#e6261f;--blue:light-dark(#0a5cff,#4d8dff);--amber:#ffb400;--green:#00a05a;--amb:light-dark(#8a5d00,#ffc63d);--grn:light-dark(#007a44,#2fd08a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3{font-weight:800;line-height:1.05;margin:0;letter-spacing:-.01em}h1{font-size:clamp(30px,4vw,44px)}h2{font-size:22px;margin:36px 0 12px}h3{font-size:19px}
+.sub{color:var(--mute);margin:6px 0 0}.note{font-size:14px;color:var(--mute);margin:6px 0 0}.neg{color:var(--red);font-weight:700}.scroll{overflow-x:auto}.code{display:block;font-size:13px;color:var(--mute)}
+button,input,select,textarea{font:inherit;color:inherit}:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);font-weight:700;cursor:pointer;white-space:nowrap}.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}.btn.sm{padding:0 12px;font-size:14px}.btn:disabled{opacity:.4;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;white-space:nowrap;color:var(--k,var(--mute));background:color-mix(in srgb,var(--k,var(--mute)) 14%,transparent)}.chip.ok{--k:var(--grn)}.chip.bad{--k:var(--red)}.chip.warn{--k:var(--amb)}.chip.info{--k:var(--blue)}
+.pill{min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--rule);background:var(--bg);font-weight:600;cursor:pointer;white-space:nowrap}.pill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+table{width:100%;border-collapse:collapse;font-size:15px}th{font-size:13px;font-weight:700;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:2px solid var(--ink);white-space:nowrap}td{padding:10px;border-bottom:1px solid var(--rule);vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}tr.sel td{background:var(--soft)}#poT td:first-child,#tkT td:first-child,#oT td:first-child,#woT td:first-child,#devT td:first-child,#invT td:first-child{white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:3px solid var(--ink);margin-top:20px}.kpis>div{padding:14px 16px 16px 0;display:grid;gap:2px;align-content:start}.kpis>div+div{padding-left:16px;border-left:1px solid var(--rule)}.kpis span{font-size:14px;color:var(--mute)}.kpis b{font-size:clamp(26px,3vw,36px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.kpis small{font-size:13px;color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}.pbar{display:block;height:8px;border-radius:99px;background:var(--rule);overflow:hidden}.pbar>span{display:block;height:100%;border-radius:99px}.detail{margin-top:20px;padding:20px;border-radius:16px;background:var(--soft)}.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:14px 0}.facts dt{font-size:13px;color:var(--mute)}.facts dd{margin:0;font-weight:700}.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.br{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) auto;gap:12px;align-items:center;padding:7px 0;font-size:14px}.br .bt{height:14px;border-radius:4px;background:var(--rule);overflow:hidden}.br .bt span{display:block;height:100%}.br b{font-variant-numeric:tabular-nums}
+.spot{outline:4px solid var(--amber)!important;outline-offset:4px;border-radius:12px;animation:spot 1.2s ease-in-out infinite}@keyframes spot{50%{outline-color:color-mix(in srgb,var(--amber) 25%,transparent)}}
+@media(max-width:1000px){.three{grid-template-columns:1fr;gap:0}}@media(max-width:860px){.two{grid-template-columns:1fr;gap:0}}@media(max-width:700px){.kpis{grid-template-columns:1fr 1fr}.kpis>div:nth-child(3){padding-left:0;border-left:0}.kpis>div:nth-child(n+3){border-top:1px solid var(--rule)}.br{grid-template-columns:minmax(0,120px) minmax(0,1fr) auto}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);height:100%}
+aside{background:var(--side);color:#fff;display:flex;flex-direction:column;padding:20px 14px;gap:20px;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center;padding:0 8px}.brand b{font-weight:800;font-size:21px;display:block;line-height:1.1}.brand small{display:block;color:#9ba4b3;font-size:13px}
+#nav{display:flex;flex-direction:column;gap:1px}#nav a{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 10px;border-radius:10px;color:#c9cfd9;text-decoration:none;font-weight:600}
+#nav a i{width:14px;height:14px;border-radius:50%;border:4px solid var(--c);flex:none}#nav a[aria-current]{background:#ffffff1a;color:#fff}#nav a:focus-visible{outline-color:#fff}
+.foot{margin-top:auto;font-size:13px;color:#9ba4b3;padding:0 8px}
+main{overflow:auto;height:100%}
+@media(max-width:820px){.app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}aside{flex-direction:row;align-items:center;padding:6px 12px;gap:10px;overflow:visible}.brand{padding:0;flex:none}.brand div,.foot{display:none}#nav{flex-direction:row;overflow-x:auto;scrollbar-width:none}#nav a{flex:none;gap:8px}}
+</style>
+<div class="app">
+<aside>
+ <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="#e6261f"/><path d="M7 20c3.5-3 6.5-3 10 0s6.5 3 10 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="12" cy="11.5" r="2.2" fill="#fff"/><circle cx="19.5" cy="9" r="1.6" fill="#fff"/></svg><div><b>Brimworks</b><small>Beverage ERP</small></div></div>
+ <nav id="nav" aria-label="Modules">
+  <a href="#dashboard" style="--c:#fff"><i></i>Plant live</a>
+  <a href="#exec" style="--c:var(--blue)"><i></i>Executive</a>
+  <a href="#planning" style="--c:var(--red)"><i></i>Planning and MRP</a>
+  <a href="#recipes" style="--c:var(--amber)"><i></i>Recipes and BOM</a>
+  <a href="#inventory" style="--c:var(--blue)"><i></i>Inventory</a>
+  <a href="#procure" style="--c:var(--green)"><i></i>Procurement</a>
+  <a href="#quality" style="--c:var(--green)"><i></i>Quality</a>
+  <a href="#maint" style="--c:var(--red)"><i></i>Maintenance</a>
+  <a href="#trace" style="--c:var(--amber)"><i></i>Traceability</a>
+  <a href="#sales" style="--c:var(--blue)"><i></i>Sales and dispatch</a>
+  <a href="#floor" style="--c:#fff"><i></i>Shop-floor tablet</a>
+ </nav>
+ <p class="foot">Monsoon Springs Beverages<br>Plant 1, four filling lines<br><br>Sample data. The company, its suppliers, distributors and staff are fictional.</p>
+</aside>
+
+<main id="main">
+<style>
+.hdr{position:sticky;top:0;z-index:6}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px max(16px,3vw);background:var(--bg);border-bottom:1px solid var(--rule);font-size:14px;min-height:60px}
+.top .where{flex:1 1 220px;color:var(--mute)}.top .where b{color:var(--ink)}#hTime{font-variant-numeric:tabular-nums}
+.spd{display:inline-flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden}.spd button{min-height:44px;min-width:50px;border:0;border-left:1px solid var(--rule);background:var(--bg);font-weight:700;font-size:14px;cursor:pointer;padding:0 10px}.spd button:first-child{border-left:0}.spd button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.cnt{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:99px;background:var(--red);color:#fff;font-size:13px;margin-left:6px;padding:0 6px}
+.story{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;background:var(--ink);color:var(--bg);padding:10px max(16px,3vw)}
+.story .sm{display:grid;flex:0 0 auto;max-width:240px}.story .sm b{font-size:15px}.story .sm span{font-size:13px;opacity:.75}
+.story p{margin:0;flex:1 1 300px;font-size:15px}.story .sa{display:flex;gap:8px;flex-wrap:wrap}
+.story .btn{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 35%,transparent)}.story .btn.pri{background:var(--amber);color:#0e1116;border-color:var(--amber)}
+.view{padding:24px max(16px,3vw) 72px;max-width:1280px}
+
+.ph{display:none}@media(max-width:700px){.ph{display:inline}.hdr{position:static}.top .where{flex-basis:100%}.lg{display:none}.cnt{margin-left:0}.spd button{min-width:44px;padding:0 8px}.story{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));gap:8px;box-shadow:0 -8px 24px #0004}.story .sm b{display:none}.story p{font-size:14px;flex-basis:100%}.view{padding-bottom:240px}#toast{bottom:auto;top:12px}}.vh{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+</style>
+<div class="hdr">
+ <div class="top">
+  <span class="where"><b>Plant 1</b> · <span id="hDate"></span> · <b id="hTime"></b> · Shift <span id="hShift"></span></span>
+  <div class="spd" role="group" aria-label="Simulation speed"><button data-act="spd" data-v="0">Pause</button><button data-act="spd" data-v="1">1×</button><button data-act="spd" data-v="10">10×</button><button data-act="spd" data-v="60">60×</button></div>
+  <button class="btn sm" data-act="bell" aria-label="Alerts"><span class="lg">Alerts</span><span class="cnt" id="bellN">0</span></button>
+  <button class="btn sm pri" data-act="stories"><span class="lg">Client stories</span><span class="ph">Stories</span></button>
+ </div>
+ <div class="story" id="story" hidden>
+  <div class="sm"><b id="stT"></b><span id="stN"></span></div><p id="stX"></p>
+  <div class="sa"><button class="btn sm" data-act="sback" id="stB">Back</button><button class="btn sm pri" data-act="sdo" id="stD">Do it</button><button class="btn sm" data-act="snext" id="stF">Next</button><button class="btn sm" data-act="sexit">Exit</button></div>
+ </div>
+</div>
+
+<!-- PLANT LIVE -->
+<style>
+.mapw{margin-top:8px;overflow-x:auto}#map{display:block;height:300px}
+#map .mh{font:700 13px Figtree,sans-serif;fill:var(--mute)}#map .mt{font:800 14px Figtree,sans-serif;fill:var(--ink)}#map .mc{font:700 13px Figtree,sans-serif;fill:var(--ink)}#map .mc.w{fill:#fff}#map .ml{cursor:pointer}
+.lcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:8px}
+.lc{display:grid;gap:6px;text-align:left;padding:16px;border-radius:14px;border:0;background:var(--soft);cursor:pointer;align-content:start}
+.lc .lt{display:flex;align-items:center;gap:8px;font-weight:800}.lc .lt i{width:16px;height:16px;border-radius:50%;border:4px solid var(--c);flex:none}
+.lc .sku{font-size:14px;color:var(--mute);min-height:42px}.lc .nums{display:flex;justify-content:space-between;gap:8px;font-size:14px;flex-wrap:wrap}.lc .nums span:first-child{font-weight:700}.lc .oe{font-size:13px;color:var(--mute)}
+.alist,.feed{list-style:none;padding:0;margin:0}.al,.due{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;padding:11px 0;border:0;border-bottom:1px solid var(--rule);background:none;cursor:pointer;min-height:44px;font-size:15px}
+.due{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}.due small{color:var(--mute);font-size:14px}.due .chip{grid-row:1/3;grid-column:2;align-self:center}
+.feed{max-height:460px;overflow:auto}.feed li{display:grid;grid-template-columns:44px 10px minmax(0,1fr);gap:8px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px;align-items:baseline}.feed time{color:var(--mute);font-variant-numeric:tabular-nums}.feed i{width:10px;height:10px;border-radius:50%;background:var(--k)}
+@media(max-width:1000px){.lcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="view" id="v-dashboard">
+ <div class="vh"><div><h1>Plant live</h1><p class="sub">Each filling line runs like a metro line, from the syrup room to the warehouse. The plant keeps running while you present: speed it up from the top bar.</p></div></div>
+ <div class="kpis">
+  <div><span>Cases packed today</span><b id="kCases">0</b><small id="kCases2"></small></div>
+  <div><span>Plant OEE</span><b id="kOee">0%</b><small>target 78%</small></div>
+  <div><span>Water per litre made</span><b id="kWater">0</b><small>target 1.70 L</small></div>
+  <div><span>On time in full, 30 days</span><b>96.4%</b><small>target 95%</small></div>
+ </div>
+ <div class="mapw" id="mapW"><svg id="map" role="img" aria-label="Plant map of four filling lines"></svg></div>
+ <div class="lcards" id="lcards"></div>
+ <div class="three">
+  <div><h2>Needs attention</h2><ul class="alist" id="alerts"></ul></div>
+  <div><h2>Live activity</h2><ul class="feed" id="feed"></ul></div>
+  <div><h2>Orders due soon</h2><div id="due"></div></div>
+ </div>
+</section>
+
+<!-- EXECUTIVE -->
+<style>
+.cols{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:5px;height:200px;position:relative;margin:24px 0 30px}
+.cols .c{position:relative;height:100%}.cols .c div{position:absolute;left:0;right:0;bottom:0;background:var(--ink);border-radius:4px 4px 0 0}.cols .c.t div{background:var(--blue)}.cols .c em{position:absolute;bottom:calc(var(--h) + 4px);left:-6px;right:-6px;text-align:center;font-style:normal;font-size:13px;font-weight:700}.cols .c span{position:absolute;top:100%;left:-4px;right:-4px;text-align:center;font-size:13px;color:var(--mute);padding-top:4px}
+.cols .tl{position:absolute;left:0;right:0;border-top:2px dashed var(--red);pointer-events:none}.cols .tl span{position:absolute;right:0;bottom:4px;font-size:13px;font-weight:700;color:var(--red);background:var(--bg);padding-left:6px}
+@media(max-width:600px){.cols .c em{display:none}}
+</style>
+<section class="view" id="v-exec" hidden>
+ <div class="vh"><div><h1 id="exHead">Executive view</h1><p class="sub" id="exSub"></p></div></div>
+ <div class="kpis" id="exK"></div>
+ <div class="two">
+  <div><h2>Plant OEE, last 14 days, against the 78% target</h2><div class="cols" id="exOee"></div></div>
+  <div><h2>Cases sold by product, month to date</h2><div id="exMix"></div></div>
+ </div>
+ <h2>Cost per case against standard</h2><div class="scroll"><table class="stack" id="exVar"></table></div>
+ <h2>Utilities today, per 1,000 litres made</h2><div class="kpis" id="exUtil"></div>
+ <h2>Working capital</h2><div class="kpis" id="exWc"></div>
+</section>
+
+<!-- PLANNING -->
+<style>
+.gw{margin-top:20px;overflow-x:auto;border-top:3px solid var(--ink)}.gantt{min-width:1100px;padding-bottom:6px}
+.gsh,.grow{display:grid;grid-template-columns:84px minmax(0,1fr)}.gax{display:grid;grid-template-columns:84px repeat(18,minmax(0,1fr));font-size:13px;color:var(--mute);padding:2px 0 4px}
+.gsh>div{position:relative;height:30px}.gsh div span{position:absolute;top:6px;font-size:13px;font-weight:700;padding-left:6px;border-left:2px solid var(--ink);white-space:nowrap;overflow:hidden}
+.grow{height:62px;align-items:center;border-top:1px solid var(--rule)}.glab{font-weight:800;display:flex;gap:8px;align-items:center;position:sticky;left:0;z-index:3;background:var(--bg);height:100%}.glab i{width:14px;height:14px;border-radius:50%;flex:none}
+.gtr{position:relative;height:46px}
+.blk{position:absolute;top:0;height:100%;border:0;border-right:2px solid var(--bg);border-radius:8px;padding:0 8px;font:700 13px/1.2 Figtree,sans-serif;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--c);color:var(--tc);cursor:pointer}
+.blk.planned{background:color-mix(in srgb,var(--c) 18%,var(--bg));color:var(--ink);box-shadow:inset 0 0 0 2px var(--c)}.blk.done{opacity:.45}
+.blk.down{background:repeating-linear-gradient(135deg,var(--c) 0 10px,var(--red) 10px 20px);color:#fff}
+.blk.cip,.blk.mnt{background:repeating-linear-gradient(135deg,var(--soft) 0 6px,var(--bg) 6px 12px);color:var(--mute);box-shadow:inset 0 0 0 1px var(--rule)}
+.blk.sel{outline:3px solid var(--ink);outline-offset:1px;z-index:1}.now{position:absolute;top:-8px;bottom:-8px;width:2px;background:var(--ink);pointer-events:none;z-index:2}
+#woT tbody tr{cursor:pointer}
+.fgl{display:grid;grid-template-columns:repeat(18,minmax(0,1fr));gap:4px;margin-top:18px;font-size:13px;font-weight:700}.fgl div{border-bottom:2px solid var(--ink);padding-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc{display:grid;grid-template-columns:repeat(18,minmax(0,1fr));gap:4px;height:220px;position:relative;margin:10px 0 30px}
+.fcol{position:relative;height:100%}.fb{position:absolute;left:0;right:0;bottom:0;background:var(--blue);border-radius:4px 4px 0 0;display:flex;flex-direction:column;overflow:hidden}.fb i{display:block;background:var(--red)}
+.fcol.f .fb{background:color-mix(in srgb,var(--blue) 35%,var(--bg))}.fl{position:absolute;top:100%;left:-4px;right:-4px;text-align:center;font-size:13px;color:var(--mute);padding-top:4px}.fl em{display:none;font-style:normal}
+.cap{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);pointer-events:none}.cap span{position:absolute;left:0;bottom:4px;background:var(--bg);font-size:13px;font-weight:700;padding:0 6px 0 0}
+@media(max-width:640px){.fl b{display:none}.fl em{display:inline}}
+</style>
+<section class="view" id="v-planning" hidden>
+ <div class="vh"><div><h1>Planning and MRP</h1><p class="sub">The schedule, the material plan behind it, and the capacity ahead.</p></div><button class="btn pri" data-act="newwo">New work order</button></div>
+ <div class="chips" id="plTabs"></div>
+ <div id="pl-schedule">
+  <p class="sub">36 hours from 06:00 today. Shift A 06 to 14, B 14 to 22, C 22 to 06. The black rule is now.</p>
+  <div class="gw" id="gw"><div class="gantt" id="gantt"></div></div>
+  <div class="detail" id="woD"></div>
+  <h2>Work orders</h2><div class="scroll"><table class="stack" id="woT"></table></div>
+ </div>
+ <div id="pl-mrp" hidden>
+  <h2 id="mrpHead"></h2><p class="sub">Horizon: the rest of today's schedule plus the next two days of the master plan. Safety stock is half of each item's reorder point; order-by dates allow for supplier lead time.</p>
+  <div class="acts"><button class="btn pri" data-act="poall" id="poAll">Create all suggested POs</button></div>
+  <div class="scroll"><table class="stack" id="mrpT" style="margin-top:12px"></table></div>
+  <h2>Master plan, next two days</h2><div id="mpsB"></div>
+ </div>
+ <div id="pl-capacity" hidden>
+  <h2 id="fHead"></h2><p class="sub" id="fNote"></p>
+  <div class="fgl" id="fgl"></div><div class="fc" id="fc"></div>
+  <h2>Line load, next 7 days</h2><div id="loadB"></div>
+ </div>
+</section>
+
+<!-- RECIPES -->
+<style>
+.rtop{display:flex;gap:24px;align-items:flex-end;flex-wrap:wrap;margin-top:22px;border-top:3px solid var(--ink);padding-top:16px}
+.tg{display:flex;gap:28px;flex-wrap:wrap;flex:1}.tg div{display:grid}.tg span{font-size:14px;color:var(--mute)}.tg b{font-size:clamp(26px,3vw,36px);font-weight:800;line-height:1.1}
+.fld{display:grid;gap:6px;font-weight:600;font-size:14px}.fld input,.fld select,.fld textarea{min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);width:100%}
+.steps{display:flex;overflow-x:auto;margin-top:26px;padding-bottom:4px}
+.step{flex:1 0 120px;position:relative;padding:30px 10px 0 0;font-size:14px;font-weight:700}.step::before{content:'';position:absolute;top:9px;left:0;right:0;height:6px;background:var(--amber)}.step:last-child::before{right:auto;width:12px}
+.step::after{content:'';position:absolute;top:2px;left:0;width:12px;height:12px;border-radius:50%;background:var(--bg);border:4px solid var(--ink)}
+.vlist{list-style:none;padding:0;margin:8px 0 0}.vlist li{padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px}.vlist b{margin-right:8px}
+</style>
+<section class="view" id="v-recipes" hidden>
+ <div class="vh"><div><h1>Recipes and bills of materials</h1><p class="sub">Approved formulations, scaled to the batch you plan. Free stock is after today's schedule.</p></div></div>
+ <div class="chips" id="rSkus"></div>
+ <div class="rtop"><div class="tg" id="rTg"></div><label class="fld">Batch size, litres<input id="rL" type="number" min="500" step="500" value="10000" inputmode="numeric"></label></div>
+ <div class="steps" id="rSteps"></div>
+ <div class="two">
+  <div><h2>Liquid, per 1,000 litres</h2><div class="scroll"><table id="rLiq"></table></div></div>
+  <div><h2>Packaging, per case</h2><div class="scroll"><table id="rPk"></table></div></div>
+ </div>
+ <h2>Cost and margin per case</h2><div class="kpis" id="rCost"></div>
+ <div class="two">
+  <div><h2>Nutrition per 100 ml</h2><div class="kpis" id="rNut"></div><p class="note">Calculated from the formulation. Labels are approved by QA before print.</p></div>
+  <div><h2>Tax, shelf life and versions</h2><dl class="facts" id="rReg"></dl><ul class="vlist" id="rVer"></ul></div>
+ </div>
+</section>
+
+<!-- INVENTORY -->
+<style>
+.tanks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:14px;margin-top:22px}
+.tank{display:grid;gap:2px;font-size:14px}.tank small{color:var(--mute);font-size:13px}
+.tk{height:120px;border:3px solid var(--ink);border-radius:20px 20px 10px 10px;position:relative;overflow:hidden;background:var(--soft);margin-bottom:6px}.tk span{position:absolute;left:0;right:0;bottom:0;transition:height .8s}.tk em{position:absolute;left:0;right:0;top:6px;text-align:center;font-style:normal;font-weight:800;font-size:13px;color:var(--ink)}
+.tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:24px}.tools .chips{margin:0;flex:1}
+.srch{min-height:44px;font-size:16px;padding:0 14px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);width:min(280px,100%)}
+#iT{margin-top:12px}
+@media(max-width:900px){.tanks{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:520px){.tanks{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<section class="view" id="v-inventory" hidden>
+ <div class="vh"><div><h1>Inventory</h1><p class="sub">Tanks drain as lines run and refill as the syrup room batches. Stock by lot; reserved means needed by today's work orders.</p></div></div>
+ <div class="tanks" id="tanks"></div>
+ <div class="tools"><div class="chips" id="iFilt"></div><input class="srch" id="iS" type="search" placeholder="Search item, lot or supplier" aria-label="Search stock"></div>
+ <div class="scroll"><table class="stack" id="iT"></table></div>
+</section>
+
+<!-- PROCUREMENT -->
+<style>
+.inb{list-style:none;padding:0;margin:0;border-left:6px solid var(--green);margin-left:8px}.inb li{position:relative;display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0 12px 22px;border-bottom:1px solid var(--rule)}
+.inb li::before{content:'';position:absolute;left:-15px;top:18px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:4px solid var(--ink)}.inb time{font-weight:800;font-variant-numeric:tabular-nums}.inb span{font-size:14px;color:var(--mute)}
+.checks{display:grid;margin:14px 0 0}.ck{display:grid;grid-template-columns:120px 130px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}.ck .cn{font-weight:700}.ck .cs{font-size:14px;color:var(--mute)}
+.ck input,.ck select{min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);width:100%}
+@media(max-width:560px){.ck{grid-template-columns:1fr 1fr}.ck .cr{justify-self:end}.inb li{grid-template-columns:56px minmax(0,1fr)}.inb li>:last-child{grid-column:2}}
+</style>
+<section class="view" id="v-procure" hidden>
+ <div class="vh"><div><h1>Procurement and goods receipt</h1><p class="sub">Purchase orders, trucks on the way, and incoming quality checks at the gate.</p></div></div>
+ <div class="kpis" id="pK"></div>
+ <h2>Inbound trucks</h2><ul class="inb" id="inb"></ul>
+ <h2>Purchase orders</h2><div class="scroll"><table class="stack" id="poT"></table></div>
+ <h2>Supplier scorecard, last 90 days</h2><div class="scroll"><table class="stack" id="supT"></table></div>
+</section>
+
+<!-- QUALITY -->
+<style>
+.qgrid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;margin-top:20px;align-items:start}
+.qi{display:grid;gap:4px;width:100%;text-align:left;padding:14px;border-radius:12px;border:0;border-bottom:1px solid var(--rule);background:transparent;cursor:pointer;justify-items:start}.qi.sel{background:var(--soft)}.qi span{color:var(--mute);font-size:14px}
+#qDetail{margin-top:0}.slog{font-size:14px}
+.spcw{margin-top:8px}#spc{display:block;width:100%;height:230px}#spc text{font:600 13px Figtree,sans-serif;fill:var(--mute)}
+@media(max-width:860px){.qgrid{grid-template-columns:1fr}}
+</style>
+<section class="view" id="v-quality" hidden>
+ <div class="vh"><div><h1>Quality</h1><p class="sub">Lots wait in quarantine until every lab check is in spec and micro is clear. In-line samples arrive live from the lines and the operator tablets.</p></div></div>
+ <div class="qgrid"><div id="qList"></div><div class="detail" id="qDetail"></div></div>
+ <div class="two">
+  <div><h2>Deviations and CAPA</h2><div class="scroll"><table class="stack" id="devT"></table></div></div>
+  <div><h2>Live sample log</h2><div class="scroll"><table class="stack slog" id="sampT"></table></div></div>
+ </div>
+ <h2 id="spcH">Control chart</h2>
+ <div class="chips" id="spcSku"></div><div class="chips" id="spcPar" style="margin-top:8px"></div>
+ <div class="spcw" id="spcW"><svg id="spc" role="img" aria-label="Control chart against spec limits"></svg></div>
+</section>
+
+<!-- MAINTENANCE -->
+<style>
+.agrp{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:start;padding:14px 0;border-bottom:1px solid var(--rule)}.agrp>b{display:flex;gap:8px;align-items:center}.agrp>b i{width:14px;height:14px;border-radius:50%;flex:none}
+.atiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}.at{background:var(--soft);border-radius:12px;padding:10px 12px;display:grid;gap:4px;font-size:14px}.at b{font-size:15px}.at small{color:var(--mute);font-size:13px}
+@media(max-width:560px){.agrp{grid-template-columns:1fr}}
+</style>
+<section class="view" id="v-maint" hidden>
+ <div class="vh"><div><h1>Maintenance</h1><p class="sub">Breakdown tickets open themselves when a line stops for a machine fault. Preventive maintenance runs on runtime hours.</p></div></div>
+ <div class="kpis" id="mK"></div>
+ <h2>Maintenance work orders</h2><div class="scroll"><table class="stack" id="tkT"></table></div>
+ <h2>Asset health</h2><div id="assets"></div>
+ <div class="two">
+  <div><h2>Preventive maintenance due</h2><div class="scroll"><table class="stack" id="pmT"></table></div></div>
+  <div><h2>Critical spares</h2><div class="scroll"><table class="stack" id="spT"></table></div></div>
+ </div>
+</section>
+
+<!-- TRACE -->
+<style>
+.tf{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.tf input{flex:1 1 240px}
+.tr3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,260px) minmax(0,1fr);gap:24px;margin-top:24px;align-items:start}
+.tl{list-style:none;margin:8px 0 0;padding:0 0 0 24px;border-left:6px solid var(--c)}.tl li{position:relative;padding:8px 0}.tl li::before{content:'';position:absolute;left:-37px;top:12px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:4px solid var(--ink)}
+.tl b{display:block;font-size:15px}.tl span{color:var(--mute);font-size:14px}.tr3 h3{font-size:18px}
+.lotc{border:4px solid var(--ink);border-radius:20px;padding:20px;text-align:center;display:grid;gap:6px;justify-items:center}.lotc b{font-size:24px;font-weight:800;overflow-wrap:anywhere}.lotc span{color:var(--mute);font-size:14px}
+.lnk{border:0;background:none;color:var(--blue);font-weight:700;padding:0;cursor:pointer;text-decoration:underline;font-size:14px}
+@media(max-width:900px){.tr3{grid-template-columns:1fr}}
+</style>
+<section class="view" id="v-trace" hidden>
+ <div class="vh"><div><h1>Lot traceability</h1><p class="sub">One step back to every input lot, one step forward to every distributor. Then run a mock recall.</p></div></div>
+ <form class="tf" id="tForm"><input class="srch" id="tLot" placeholder="Finished goods lot code" aria-label="Lot code"><button class="btn pri">Trace</button></form>
+ <div class="chips" id="tChips"></div>
+ <div id="tOut"></div>
+</section>
+
+<!-- SALES -->
+<section class="view" id="v-sales" hidden>
+ <div class="vh"><div><h1>Sales and dispatch</h1><p class="sub">Distributor orders with available-to-promise, oldest-first allocation, GST invoices and returnable empties.</p></div></div>
+ <div class="kpis" id="sK"></div>
+ <div class="chips" id="slTabs"></div>
+ <div id="sl-orders"><div class="scroll"><table class="stack" id="oT" style="margin-top:16px"></table></div></div>
+ <div id="sl-dispatch" hidden>
+  <h2>Dock board</h2><div class="scroll"><table class="stack" id="dockT"></table></div>
+  <h2>GST invoices and e-way bills</h2><div class="scroll"><table class="stack" id="invT"></table></div>
+  <p class="note">GST from Notification 9/2025-Central Tax (Rate): 40% on carbonated and sweetened drinks, 5% on fruit-pulp drinks and unsweetened aerated water. Intra-state, so split into CGST and SGST.</p>
+ </div>
+ <div id="sl-empties" hidden>
+  <div class="kpis" id="eK"></div>
+  <div class="scroll"><table class="stack" id="empT" style="margin-top:16px"></table></div>
+ </div>
+</section>
+
+<!-- SHOP FLOOR -->
+<style>
+.tablet{background:#0b0d11;border-radius:34px;padding:16px;margin-top:20px;box-shadow:inset 0 0 0 2px #2a2f39,0 18px 40px #0003;color-scheme:dark}
+.scr{background:#161a21;color:#eef1f5;border-radius:22px;padding:clamp(16px,3vw,28px);display:grid;gap:20px}
+.scr .fh{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start}.scr .fh b{display:block;font-size:clamp(24px,3vw,32px);font-weight:800;line-height:1.1}.scr .fh span{color:#9ba4b3;font-size:15px}
+.scr .stt{font-size:18px;font-weight:800;padding:8px 18px;border-radius:99px;background:var(--k);color:#fff}
+.fgr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.fgr>div{background:#1f242d;border-radius:18px;padding:18px;display:grid;gap:6px}.fgr span{color:#9ba4b3;font-size:15px}
+.big{font-size:clamp(54px,8vw,92px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.big2{font-size:clamp(40px,5vw,60px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.scr .pbar{height:14px;background:#2a2f39}
+.xb{min-height:76px;font-size:22px;border-radius:18px;border:0;font-weight:800;cursor:pointer;width:100%}.xb.stop{background:#e6261f;color:#fff}.xb.go{background:#00a05a;color:#fff}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.rgrid button{min-height:68px;border-radius:14px;border:2px solid #3a404c;background:#1f242d;color:#eef1f5;font-weight:700;font-size:16px;cursor:pointer;text-align:left;padding:10px 14px}
+.flg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.flg>div{display:grid;gap:10px;align-content:start}.flg h3{font-size:18px}
+.cl label{display:flex;gap:14px;align-items:center;min-height:54px;font-size:17px;border-bottom:1px solid #2a2f39;cursor:pointer}.cl input{width:26px;height:26px;accent-color:#00a05a;flex:none}
+.scr input,.scr textarea{background:#0e1116;color:#eef1f5;border:1px solid #3a404c;border-radius:12px;min-height:52px;font-size:18px;padding:0 14px;width:100%}.scr textarea{min-height:96px;padding:12px 14px;resize:vertical}
+.scr .sq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.sq label{display:grid;gap:4px;font-size:14px;color:#9ba4b3}.scr input[type=checkbox]{width:26px;height:26px;min-height:0;padding:0;flex:none}
+.scr .gb{min-height:56px;border-radius:14px;border:0;background:#eef1f5;color:#0e1116;font-weight:800;font-size:17px;cursor:pointer}
+.scr .stopi{background:#3a1416;border-radius:16px;padding:16px;display:grid;gap:12px}
+@media(max-width:760px){.fgr,.flg{grid-template-columns:1fr}.scr .sq{grid-template-columns:1fr 1fr}}
+</style>
+<section class="view" id="v-floor" hidden>
+ <div class="vh"><div><h1>Shop-floor tablet</h1><p class="sub">What operators see beside the line. Every tap flows into planning, quality and maintenance as it happens.</p></div></div>
+ <div class="chips" id="flLines"></div>
+ <div class="tablet" id="floorTab"><div class="scr" id="flScr"></div></div>
+</section>
+</main>
+</div>
+
+<style>
+dialog{border:0;border-radius:18px;padding:22px;width:min(620px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0007}dialog::backdrop{background:#0e1116a0}
+dialog h2{margin:0 0 6px}dialog .fld{margin-top:14px}dialog table{font-size:14px;margin-top:12px}
+.oee{display:grid;gap:8px;margin-top:10px}.oee div{display:grid;grid-template-columns:110px minmax(0,1fr) 48px;gap:10px;align-items:center;font-size:14px}.oee b{text-align:right}
+.stop{margin-top:16px;padding:14px;border-radius:12px;background:color-mix(in srgb,var(--red) 12%,transparent)}.stop p{margin:4px 0 10px}
+.sto{display:grid;gap:10px;margin-top:16px}.sto button{display:grid;gap:2px;text-align:left;padding:14px 16px;border-radius:14px;border:1px solid var(--rule);background:var(--bg);cursor:pointer}.sto button:hover{border-color:var(--ink)}.sto b{font-size:17px}.sto span{color:var(--mute);font-size:14px}
+.tog{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600;margin-right:auto}.tog input{width:22px;height:22px}
+.invh{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px;font-size:14px}.invh b{display:block;font-size:15px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,16px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;width:max-content;max-width:calc(100% - 32px);z-index:30}#toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+<dialog id="dlgLine"><div id="lineBody"></div></dialog>
+<dialog id="dlgWo"><form id="woForm">
+ <h2>New work order</h2><p class="sub">The plan checks every component against free stock before release.</p>
+ <label class="fld">Product<select id="woSku"></select></label>
+ <label class="fld">Cases<input id="woQty" type="number" min="100" step="100" value="4000" inputmode="numeric"></label>
+ <p id="woLine" style="margin:14px 0 0"></p>
+ <div class="scroll"><table id="woChk"></table></div>
+ <p class="note" id="woMsg"></p>
+ <div class="acts"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn" data-act="wopo" id="woPo" hidden>Raise POs for shortages</button><button type="submit" class="btn pri">Release work order</button></div>
+</form></dialog>
+<dialog id="dlgGrn"><form id="grnF">
+ <h2 id="grnH">Goods receipt</h2><p class="sub" id="grnS"></p>
+ <label class="fld">Quantity received<input id="grnQ" type="number" min="0" inputmode="decimal"></label>
+ <h3 style="margin-top:18px;font-size:17px">Incoming quality check</h3>
+ <div class="checks" id="grnC"></div>
+ <p class="note" id="grnMsg"></p>
+ <div class="acts"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn" data-act="grnrej">Reject load</button><button type="submit" class="btn pri" id="grnOk">Accept and post stock</button></div>
+</form></dialog>
+<dialog id="dlgInv"><div id="invBody"></div></dialog>
+<dialog id="dlgStory">
+ <h2>Client stories</h2><p class="sub">Each story walks through one real situation. Press the amber button to let the demo do a step, or click the real screen yourself. Speed and events keep running underneath.</p>
+ <div class="sto" id="storyList"></div>
+ <div class="acts"><label class="tog"><input type="checkbox" id="randEv" checked> Random plant events</label><button class="btn" data-act="reset">Reset demo</button><button class="btn" data-act="close">Close</button></div>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+{
+/* ================= utilities and simulation clock ================= */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const fmt=n=>Math.round(n).toLocaleString('en-IN');
+const dec=(n,d)=>Number(n).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
+const inr=n=>'₹'+fmt(n);
+const cr=n=>'₹'+dec(n/1e7,2)+' Cr';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rnd=Math.random,g3=()=>rnd()+rnd()+rnd()-1.5;
+let sd=11;const srnd=()=>(sd=sd*16807%2147483647)/2147483647,sg3=()=>srnd()+srnd()+srnd()-1.5;
+const pick=a=>a[Math.floor(rnd()*a.length)];
+const CLK={r0:Date.now(),s0:Date.now(),sp:1,paused:false,fz:0};
+const now=()=>CLK.paused?CLK.fz:CLK.s0+(Date.now()-CLK.r0)*CLK.sp;
+function setSpeed(sp){const n=now();CLK.s0=n;CLK.r0=Date.now();if(sp===0){CLK.paused=true;CLK.fz=n}else{CLK.paused=false;CLK.sp=sp}$$('.spd button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===(CLK.paused?0:CLK.sp))))}
+const DAY=864e5,T0=now();
+const ws=new Date(T0);ws.setHours(6,0,0,0);if(T0<ws.getTime())ws.setDate(ws.getDate()-1);
+const addD=(d,n)=>new Date(d.getTime()+n*DAY);
+const tday=()=>{const d=new Date(now());d.setHours(0,0,0,0);return d};
+const day0=tday();
+const ymd=d=>String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+const dS=d=>new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+const dY=d=>new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+const T=()=>Math.min(35.9,(now()-ws.getTime())/36e5);
+const at=h=>new Date(ws.getTime()+h*36e5);
+const hmMs=ms=>new Date(ms).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const hm=h=>hmMs(ws.getTime()+h*36e5);
+const dayDiff=d=>{const z=new Date(d);z.setHours(0,0,0,0);return Math.round((z-tday())/DAY)};
+const whenMs=ms=>{const n=dayDiff(ms);return hmMs(ms)+(n===0?'':n===1?' tomorrow':n===-1?' yesterday':', '+dS(new Date(ms)))};
+const when=h=>whenMs(ws.getTime()+h*36e5);
+const shiftOf=h=>['A','B','C'][Math.floor((((h%24)+24)%24)/8)];
+const dueTxt=d=>{const n=dayDiff(d);return n<0?(n===-1?'Yesterday':dS(d)):n===0?'Today':n===1?'Tomorrow':dS(d)};
+
+/* ================= master data (sample) ================= */
+const LINES=[
+ {id:'L1',name:'Line 1 · PET',short:'PET',rated:24000,c:'var(--red)',tc:'#fff',P:.91,Q:.995,conv:28},
+ {id:'L2',name:'Line 2 · Can',short:'Can',rated:36000,c:'var(--blue)',tc:'#fff',P:.93,Q:.992,conv:34},
+ {id:'L3',name:'Line 3 · Carton',short:'Carton',rated:12000,c:'var(--amber)',tc:'#0e1116',P:.88,Q:.989,conv:30},
+ {id:'L4',name:'Line 4 · Glass',short:'Glass',rated:18000,c:'var(--green)',tc:'#fff',P:.86,Q:.981,conv:26}];
+const LN=id=>LINES.find(l=>l.id===id);
+const SKUS={
+ CL300P:{n:'Cola 300 ml PET',s:'Cola 300',line:'L1',pack:24,ml:300,price:384,rec:'cola',pk:'pet300',life:180,hsn:'2202 10 10',gst:40},
+ SW500P:{n:'Sparkling water 500 ml PET',s:'Sparkling 500',line:'L1',pack:24,ml:500,price:360,rec:'water',pk:'pet500',life:270,hsn:'2201 10 20',gst:5},
+ LM330C:{n:'Lemon soda 330 ml can',s:'Lemon 330',line:'L2',pack:24,ml:330,price:720,rec:'lemon',pk:'canL',life:365,hsn:'2202 10 20',gst:40},
+ OR330C:{n:'Orange fizz 330 ml can',s:'Orange 330',line:'L2',pack:24,ml:330,price:720,rec:'orange',pk:'canO',life:365,hsn:'2202 10 90',gst:40},
+ MG200T:{n:'Mango nectar 200 ml carton',s:'Mango 200',line:'L3',pack:30,ml:200,price:450,rec:'mango',pk:'carton',life:270,hsn:'2202 99 20',gst:5},
+ JJ250G:{n:'Jaljeera 250 ml glass',s:'Jaljeera 250',line:'L4',pack:24,ml:250,price:288,rec:'jaljeera',pk:'glass',life:180,hsn:'2202 10 90',gst:40}};
+const RECIPES={
+ cola:{brix:10.8,co2:3.7,ph:2.5,items:[['WTR',880],['SUG',105],['CCN',2.4],['PHA',0.6],['CO2',7.5]],steps:['Dissolve sugar','Filter syrup','Dose acid and concentrate','Blend to Brix','Chill and deaerate','Carbonate','Fill'],ver:[['v3.2','Current, QA approved','Phosphoric acid 0.7 to 0.6 kg to hold pH 2.5'],['v3.1','Superseded','Sugar 108 to 105 kg per 1,000 L']]},
+ water:{brix:0,co2:4.0,ph:4.8,items:[['WTR',995],['MIN',0.2],['CO2',8]],steps:['Mineral dosing','UV treatment','Chill','Carbonate','Fill'],ver:[['v1.4','Current, QA approved','CO₂ target 3.8 to 4.0 vol'],['v1.3','Superseded','Mineral blend supplier change']]},
+ lemon:{brix:10.0,co2:3.2,ph:3.0,items:[['WTR',900],['SUG',95],['LMF',1.8],['CIT',2.2],['SBZ',0.15],['CO2',7]],steps:['Dissolve sugar','Filter syrup','Dose acid and flavour','Blend to Brix','Chill and deaerate','Carbonate','Fill'],ver:[['v2.6','Current, QA approved','Citric acid 2.4 to 2.2 kg after taste panel'],['v2.5','Superseded','New lemon flavour lot qualified']]},
+ orange:{brix:11.5,co2:2.8,ph:3.1,items:[['WTR',885],['SUG',110],['ORC',3],['CIT',2.5],['SBZ',0.15],['CO2',6.5]],steps:['Dissolve sugar','Filter syrup','Dose acid and concentrate','Blend to Brix','Chill and deaerate','Carbonate','Fill'],ver:[['v2.1','Current, QA approved','Concentrate 3.2 to 3.0 kg for cost'],['v2.0','Superseded','Launch formulation']]},
+ mango:{brix:15,co2:0,ph:3.8,items:[['WTR',640],['MPP',220],['SUG',120],['CIT',2],['ASC',0.3]],steps:['Thaw pulp','Dissolve sugar','Blend and homogenise','UHT at 95 °C','Cool','Aseptic fill'],ver:[['v4.0','Current, QA approved','Pulp 200 to 220 kg for fruit content claim'],['v3.9','Superseded','Ascorbic acid added for colour']]},
+ jaljeera:{brix:4.5,co2:2.5,ph:3.4,items:[['WTR',960],['JJS',12],['BKS',3],['SUG',30],['CO2',4]],steps:['Hydrate spice blend','Filter','Blend to Brix','Chill','Light carbonation','Fill and crown'],ver:[['v1.7','Current, QA approved','Black salt 3.5 to 3.0 kg for sodium'],['v1.6','Superseded','Spice blend mesh size change']]}};
+const PACKS={pet300:[['PF3',24],['CAP',24],['LBC',24],['SHR',0.035]],pet500:[['PF5',24],['CAP',24],['LBS',24],['SHR',0.045]],canL:[['CNL',24],['CNE',24],['TRY',1],['SHR',0.03]],canO:[['CNO',24],['CNE',24],['TRY',1],['SHR',0.03]],carton:[['ACB',30],['STR',30],['SHP',1]],glass:[['CRW',24],['LBJ',24]]};
+// name, class, stock at 06:00, unit, reorder point, location, lot, days to expiry, supplier, cost ₹/unit, lead days, MOQ
+const INV={
+ SUG:['Sugar S-30','Raw',48600,'kg',30000,'RM store A','SUG-2611-118',330,'Sweetfield Sugars',42,2,10000],
+ CCN:['Cola concentrate','Raw',900,'kg',200,'Flavour room','CCN-2610-07',150,'Aroma Labs',2400,7,100],
+ LMF:['Lemon flavour','Raw',650,'kg',150,'Flavour room','LMF-2611-02',200,'Aroma Labs',1650,7,50],
+ ORC:['Orange concentrate','Raw',310,'kg',400,'Cold store 2','ORC-2611-05',120,'Citrus Pure',1450,7,100],
+ MPP:['Mango pulp, Totapuri','Raw',9800,'kg',18000,'Cold store 1','MPP-2605-31',160,'Pulpco Foods',78,3,5000],
+ CIT:['Citric acid','Raw',1850,'kg',600,'RM store B','CIT-2609-12',500,'Chemline',120,5,500],
+ PHA:['Phosphoric acid','Raw',380,'kg',150,'RM store B','PHA-2608-03',600,'Chemline',140,5,100],
+ SBZ:['Sodium benzoate','Raw',140,'kg',50,'RM store B','SBZ-2607-09',420,'Chemline',190,5,50],
+ ASC:['Ascorbic acid','Raw',60,'kg',25,'RM store B','ASC-2610-01',300,'Chemline',900,5,25],
+ JJS:['Jaljeera spice blend','Raw',2400,'kg',800,'Flavour room','JJS-2611-14',110,'Spice Route Blends',380,4,200],
+ BKS:['Black salt','Raw',900,'kg',200,'RM store B','BKS-2610-06',700,'Spice Route Blends',40,4,100],
+ MIN:['Mineral blend','Raw',90,'kg',30,'RM store B','MIN-2609-02',540,'Chemline',650,6,25],
+ CO2:['CO₂, food grade','Raw',11600,'kg',8000,'Bulk tank','CO2-2612-11',0,'Gasline Industrial',14,1,6000],
+ WTR:['Treated water','Utility',186000,'L',60000,'Tank TW-1','WT-log',0,'Water treatment plant',0.08,0,1],
+ PF3:['PET preform 300 ml, 19 g','Pack',1150000,'pcs',500000,'PM store 1','PF3-2611-40',0,'Polypack Preforms',2.1,4,50000],
+ PF5:['PET preform 500 ml, 24 g','Pack',520000,'pcs',200000,'PM store 1','PF5-2611-22',0,'Polypack Preforms',2.6,4,50000],
+ CAP:['PCO 1881 closure','Pack',1600000,'pcs',600000,'PM store 1','CAP-2611-63',0,'Polypack Preforms',0.55,5,100000],
+ LBC:['Label, Cola 300 ml','Pack',1150000,'pcs',400000,'PM store 2','LBC-2610-11',0,'Printline Labels',0.32,6,50000],
+ LBS:['Label, Sparkling 500 ml','Pack',480000,'pcs',200000,'PM store 2','LBS-2610-04',0,'Printline Labels',0.38,6,50000],
+ SHR:['Shrink film','Pack',6500,'kg',2000,'PM store 2','SHR-2611-09',0,'Flexifilm',160,5,500],
+ CNL:['Printed can, Lemon 330 ml','Pack',1100000,'pcs',400000,'Can store','CNL-2611-15',0,'Canmet Packaging',6.2,10,100000],
+ CNO:['Printed can, Orange 330 ml','Pack',820000,'pcs',300000,'Can store','CNO-2610-28',0,'Canmet Packaging',6.2,10,100000],
+ CNE:['Can end 202','Pack',1900000,'pcs',700000,'Can store','CNE-2611-33',0,'Canmet Packaging',1.4,10,100000],
+ TRY:['Corrugated tray','Pack',82000,'pcs',25000,'PM store 3','TRY-2611-07',0,'Boxcraft',9,3,5000],
+ ACB:['Aseptic carton blank 200 ml','Pack',560000,'pcs',200000,'PM store 3','ACB-2610-19',0,'Asepta Packaging',3.1,12,50000],
+ STR:['U-straw','Pack',720000,'pcs',250000,'PM store 3','STR-2609-30',0,'Asepta Packaging',0.22,8,50000],
+ SHP:['Shipper carton','Pack',26000,'pcs',8000,'PM store 3','SHP-2611-02',0,'Boxcraft',14,3,2000],
+ CRW:['Crown 26 mm','Pack',600000,'pcs',300000,'PM store 1','CRW-2611-08',0,'Crownseal',0.35,2,50000],
+ LBJ:['Label, Jaljeera 250 ml','Pack',760000,'pcs',300000,'PM store 2','LBJ-2610-17',0,'Printline Labels',0.28,6,50000]};
+const PLAN={
+ L1:[['CL300P',7000],['cip',1.5,'CIP and changeover'],['SW500P',5500],['cip',1.5,'Changeover'],['CL300P',5000]],
+ L2:[['LM330C',12000],['cip',1,'Changeover'],['OR330C',10000],['cip',2,'CIP'],['mnt',3.5,'Planned maintenance']],
+ L3:[['MG200T',4000],['cip',2,'Aseptic sterilisation'],['MG200T',3400]],
+ L4:[['JJ250G',6000],['cip',1.5,'Bottle washer CIP'],['JJ250G',4000],['mnt',5.4,'Empties sorting']]};
+let woN=1;const woId=()=>'WO-'+ymd(ws)+String(woN++).padStart(2,'0');
+LINES.forEach(l=>PLAN[l.id].forEach(p=>{if(SKUS[p[0]])p[2]=woId()}));
+const MPS3={CL300P:24000,SW500P:8000,LM330C:22000,OR330C:16000,MG200T:4600,JJ250G:12000};
+const REASONS=[['Filler valve fault','fill',0],['Crowner or capper jam','cap',0],['Label magazine empty','lab',1],['Bottle or can jam on conveyor',null,1],['Upstream syrup not ready',null,1],['Power dip','util',0]];
+const AMAP={fill:{L1:'A-102',L2:'A-202',L3:'A-302',L4:'A-402'},cap:{L1:'A-102',L2:'A-203',L3:'A-303',L4:'A-402'},lab:{L1:'A-103',L2:'A-204',L3:'A-303',L4:'A-403'},util:{L1:'A-903',L2:'A-903',L3:'A-903',L4:'A-903'}};
+const ASSETS=[['A-101','L1','Blow moulder',92,140],['A-102','L1','Rinser, filler, capper',88,60],['A-103','L1','Labeller',95,210],['A-104','L1','Shrink wrapper',90,95],['A-201','L2','Depalletiser',97,300],['A-202','L2','Can filler',91,120],['A-203','L2','Seamer',86,48],['A-204','L2','Tray packer',93,170],['A-301','L3','UHT steriliser',89,72],['A-302','L3','Aseptic filler',90,130],['A-303','L3','Straw applicator',84,36],['A-401','L4','Bottle washer',87,90],['A-402','L4','Filler and crowner',78,20],['A-403','L4','Labeller',92,160],['A-404','L4','Crate packer',94,260],['A-901','UT','CIP skid',96,400],['A-902','UT','Ammonia chiller',91,180],['A-903','UT','Air compressor 2',83,30],['A-904','UT','Boiler',95,500]];
+const ASSET=id=>ASSETS.find(a=>a[0]===id);
+const PMTASK={'A-402':'Filler valve seals and crowner star wheel','A-903':'Air filter and oil change','A-303':'Cutter blade and glue nozzle','A-203':'Seamer roll and chuck inspection','A-102':'Capper chuck torque calibration','A-301':'Plate pack gasket inspection','A-401':'Caustic bath strainer clean'};
+const SPARES=[['Crowner star wheel','A-402',2,1],['Filler valve seal kit','A-102',6,4],['Seamer chuck','A-203',1,2],['UHT plate gasket set','A-301',3,2],['Straw cutter blade','A-303',4,2],['Compressor air filter','A-903',1,2],['Labeller glue pump','A-103',1,1]];
+const TECHS=['R. Patil','S. Khan','A. Dsouza','M. Iyer'];
+const CIPTXT={cip:'Caustic wash at 1.5% and 75 °C, hot water rinse, then peracetic sanitiser. Change parts and labels are staged by the shift lead.',mnt:'Planned window: lubrication, filler valve inspection and conveyor chain tension.'};
+const IQC={SUG:[['ICUMSA colour','IU',0,100,45],['Moisture','%',0,0.05,0.03]],MPP:[['Brix','°Bx',14,20,16.2],['Acidity','%',0.3,0.6,0.42],['Micro','',null,null,'Pass']],CO2:[['Purity','%',99.9,100,99.96],['Odour and taste','',null,null,'Pass']],PF3:[['Preform weight','g',18.7,19.3,19.02],['Visual defects','',null,null,'Pass']],PF5:[['Preform weight','g',23.7,24.3,24.05],['Visual defects','',null,null,'Pass']],ORC:[['Brix','°Bx',60,66,64.8],['Micro','',null,null,'Pass']],_:[['Certificate of analysis','',null,null,'Pass'],['Visual and pack integrity','',null,null,'Pass']]};
+const SUPS=[['Sweetfield Sugars','Sugar',97,0.2,1.8,'A'],['Pulpco Foods','Mango pulp',88,1.4,4.6,'B'],['Aroma Labs','Flavours and concentrate',96,0.0,0.5,'A'],['Citrus Pure','Orange concentrate',84,0.8,3.1,'B'],['Polypack Preforms','Preforms and closures',95,0.6,-0.4,'A'],['Canmet Packaging','Cans and ends',92,0.3,0.0,'A'],['Asepta Packaging','Cartons and straws',90,0.5,1.2,'B'],['Gasline Industrial','CO₂',98,0.0,0.0,'A']];
+const DIST=[['Deccan FMCG Partners','Pune'],['Metro Modern Trade DC','Mumbai'],['Sahyadri Traders','Nashik'],['Konkan Cool Drinks Agency','Ratnagiri'],['Vidarbha Beverages Depot','Nagpur'],['Panchganga Agencies','Kolhapur']];
+const MTD={CL300P:148000,SW500P:52000,LM330C:126000,OR330C:92000,MG200T:58000,JJ250G:72000};
+const VAR={CL300P:2.1,SW500P:0.4,LM330C:1.6,OR330C:3.2,MG200T:4.8,JJ250G:-0.6};
+const DRV={CL300P:'sugar',SW500P:'preforms',LM330C:'sugar',OR330C:'orange concentrate',MG200T:'mango pulp',JJ250G:'spice blend'};
+const OEE13=[79,81,77,83,80,76,82,84,78,81,83,79,80];
+const LOAD7=[['L1',138],['L2',146],['L3',121],['L4',102]];
+const PA=[1.05,1.18,1.46,1.58,1.60,1.49,1.12,1.08,1.15,1.31,1.19,1.22],PF=[1.10,1.27,1.58,1.86,1.95,1.58,1.18,1.13,1.21,1.38,1.25,1.30],CAP=1.61,MX=2.1;
+const CHECK=['CIP record signed by QA','Labels and closures for next product staged','Date coder set to new best-before','Format parts changed and torqued','First-off sample approved'];
+
+/* ================= state ================= */
+const S={ver:0,down:{},lost:{},lostBase:{L1:.3,L2:.15,L3:.5,L4:.6},extra:{L1:[],L2:[],L3:[],L4:[]},stock:{},lot:{},pos:[],shortWO:[],batches:[],fg:[],orders:[],tickets:[],devs:[],samples:[],spc:{},feed:[],invoices:[],empties:{},tanks:[],check:{},notes:{},spares:SPARES.map(s=>[...s]),rand:true,flStop:false,
+ sel:{wo:null,sku:'CL300P',batch:null,filt:'all',lot:null,line:null,spcSku:'CL300P',spcPar:'brix',floor:'L4',grn:null,inv:null},tab:{planning:'schedule',sales:'orders'}};
+for(const c in INV){S.stock[c]=INV[c][2];S.lot[c]=INV[c][6]}
+function feed(kind,text,lvl='info',t=now()){S.feed.push({t,kind,text,lvl});S.feed.sort((a,b)=>b.t-a.t);if(S.feed.length>150)S.feed.length=150}
+const lotCode=(line,off,n)=>`${line}-${ymd(addD(ws,off))}-${n}`;
+let dnN=5101,soN=8846,poN=4471,tkN=2312,dvN=411,invN=1841;
+[['CL300P','L1',-6,'02',4200,'avail',[['Deccan FMCG Partners, Pune',2400,-4],['Sahyadri Traders, Nashik',1600,-3],['Metro Modern Trade DC, Mumbai',800,-2]]],
+ ['CL300P','L1',-1,'03',5000,'q',[]],
+ ['SW500P','L1',-9,'01',1100,'avail',[['Metro Modern Trade DC, Mumbai',2200,-7],['Deccan FMCG Partners, Pune',1200,-1]]],
+ ['SW500P','L1',-1,'02',3900,'avail',[]],
+ ['LM330C','L2',-4,'01',6800,'avail',[['Vidarbha Beverages Depot, Nagpur',3200,-3],['Metro Modern Trade DC, Mumbai',2000,-2]]],
+ ['LM330C','L2',-1,'02',11800,'q',[]],
+ ['OR330C','L2',-3,'01',5400,'avail',[['Konkan Cool Drinks Agency, Ratnagiri',1400,-2]]],
+ ['MG200T','L3',-8,'01',2900,'avail',[['Konkan Cool Drinks Agency, Ratnagiri',900,-6],['Deccan FMCG Partners, Pune',1500,-5]]],
+ ['MG200T','L3',-1,'02',3350,'q',[]],
+ ['JJ250G','L4',-5,'01',3600,'avail',[['Sahyadri Traders, Nashik',2100,-4],['Vidarbha Beverages Depot, Nagpur',1700,-2]]],
+ ['JJ250G','L4',-1,'02',2400,'q',[]]
+].forEach(([sku,line,off,n,cases,status,sh],i)=>{const made=addD(ws,off);S.fg.push({lot:lotCode(line,off,n),sku,line,made,cases,alloc:0,status,bay:'Bay '+String.fromCharCode(65+i%4)+(3+i),ships:sh.map(([to,c,d])=>({to,cases:c,dn:'DN-'+dnN++,date:addD(ws,d).getTime()}))})});
+[['CL300P','L1','03',{brix:10.78,co2:3.68,ph:2.52,fill:301.6},'Pass','pending',''],
+ ['LM330C','L2','02',{brix:10.04,co2:2.96,ph:3.03,fill:331.4},'Pass','hold','Low CO₂ on 3 of 12 samples'],
+ ['MG200T','L3','02',{brix:15.08,ph:3.82,fill:201.2},'Pending','pending','Aseptic incubation, day 2 of 5'],
+ ['JJ250G','L4','02',{brix:4.46,co2:2.52,ph:3.41,fill:251.0},'Pending','pending','Micro plates are read tomorrow'],
+ ['SW500P','L1','02',{brix:0.02,co2:4.06,ph:4.82,fill:502.0},'Pass','released','']
+].forEach(([sku,line,n,r,micro,status,note])=>{const lot=lotCode(line,-1,n),f=S.fg.find(x=>x.lot===lot);S.batches.push({lot,sku,line,cases:f.cases,made:f.made,r,micro,status,note,dev:null})});
+[['SO-8838',0,[['SW500P',1200]],-1,'dispatched'],['SO-8841',0,[['CL300P',2400],['SW500P',800]],0,'new'],['SO-8842',1,[['LM330C',3000],['OR330C',1500]],0,'new'],['SO-8843',2,[['JJ250G',1200],['CL300P',1000]],1,'new'],['SO-8844',3,[['MG200T',3600]],1,'new'],['SO-8845',4,[['CL300P',3000],['LM330C',2000]],2,'new']
+].forEach(([id,d,ls,off,status])=>S.orders.push({id,to:DIST[d][0],city:DIST[d][1],lines:ls.map(([sku,cases])=>({sku,cases})),due:addD(day0,off).getTime(),status,alloc:[],short:[],dn:'',src:'Distributor app'}));
+{const o=S.orders[0],sw=S.fg.find(f=>f.sku==='SW500P'&&f.ships.length);o.alloc=[{sku:'SW500P',lot:sw.lot,cases:1200}];o.dn=sw.ships.at(-1).dn;
+ S.invoices.push({id:'INV/26-27/1840',so:o.id,to:o.to,city:o.city,date:sw.ships.at(-1).date,lines:[{sku:'SW500P',cases:1200}],ewb:'EWB-0839',dn:o.dn,veh:'Truck T-03',today:false})}
+[['PO-4458','CNE',600000,-20*60,'received'],['PO-4462','SUG',30000,25,'transit'],['PO-4465','PF3',250000,190,'transit'],['PO-4466','CO2',12000,20*60,'sent'],['PO-4469','ORC',400,2*1440,'sent']
+].forEach(([id,code,qty,m,status])=>S.pos.push({id,code,qty,eta:T0+m*6e4,status,recv:status==='received'?qty:0,lot:status==='received'?S.lot[code]:'',made:T0-3*DAY}));
+[['MT-2291','A-203','Seamer jam',-6.2*24,38,'S. Khan'],['MT-2294','A-102','Capper chuck fault',-5.1*24,22,'R. Patil'],['MT-2298','A-402','Crowner jam',-3.8*24,46,'A. Dsouza'],['MT-2301','A-301','UHT temperature trip',-2.6*24,64,'M. Iyer'],['MT-2305','A-903','Compressor high temperature',-1.4*24,31,'S. Khan'],['MT-2307','A-303','Straw applicator misfeed',-0.7*24,18,'R. Patil']
+].forEach(([id,a,reason,h,mins,tech])=>{const o=T0+h*36e5;S.tickets.push({id,asset:a,line:ASSET(a)[1],type:'Breakdown',reason,opened:o,closed:o+mins*6e4,mins,tech,status:'closed'})});
+S.tickets.push({id:'MT-2309',asset:'A-903',line:'UT',type:'Inspection',reason:'Oil analysis after high-temperature trip',opened:T0-50*6e4,tech:'M. Iyer',status:'progress'});
+S.tickets.push({id:'MT-2310',asset:'A-402',line:'L4',type:'Preventive',reason:PMTASK['A-402'],opened:T0+20*36e5,tech:'',status:'planned'});
+S.tickets.push({id:'MT-2311',asset:'A-203',line:'L2',type:'Preventive',reason:PMTASK['A-203'],opened:T0+46*36e5,tech:'',status:'planned'});
+S.devs.push({id:'DV-0409',lot:lotCode('L1',-11,'01'),title:'Best-before misprint on 40 cases',owner:'QA, P. Nair',opened:addD(day0,-11).getTime(),due:addD(day0,-4).getTime(),status:'closed',root:'Date coder template not updated after changeover',capa:'Coder check added to changeover checklist'});
+S.devs.push({id:'DV-0410',lot:lotCode('L1',-6,'02'),title:'Fill level low on filler head 14',owner:'Production, K. Rao',opened:addD(day0,-6).getTime(),due:addD(day0,1).getTime(),status:'investigating',root:'Worn valve seal suspected',capa:'Seal replaced; monitor 5 days'});
+S.empties={'Sahyadri Traders':{out:14200,ret:9800,rate:94,brk:1.1},'Vidarbha Beverages Depot':{out:12600,ret:8300,rate:89,brk:1.6},'Deccan FMCG Partners':{out:8800,ret:6100,rate:95,brk:0.9},'Konkan Cool Drinks Agency':{out:5600,ret:3400,rate:86,brk:2.2}};
+S.tanks=[{id:'ST-01',n:'Cola syrup',skus:['CL300P'],lvl:12400,cap:20000,col:'#6b3417',ratio:.2,st:'ok'},{id:'ST-02',n:'Lemon syrup',skus:['LM330C'],lvl:9600,cap:20000,col:'#d9cf4a',ratio:.2,st:'ok'},{id:'ST-03',n:'Orange syrup',skus:['OR330C'],lvl:7400,cap:20000,col:'#ff8a1f',ratio:.2,st:'ok'},{id:'ST-04',n:'Mango blend',skus:['MG200T'],lvl:9720,cap:12000,col:'#ffb400',ratio:1,st:'ok'},{id:'ST-05',n:'Jaljeera base',skus:['JJ250G'],lvl:6100,cap:10000,col:'#8a6a35',ratio:.25,st:'ok'}];
+let syN=412;
+Object.keys(SKUS).forEach(k=>{const r=RECIPES[SKUS[k].rec],ml=SKUS[k].ml;S.spc[k]=Array.from({length:24},(_,i)=>({t:T0-(24-i)*36e5,brix:+(r.brix+sg3()*(r.brix?.09:.02)+(r.brix?0:.04)).toFixed(2),co2:r.co2?+(r.co2+sg3()*.1).toFixed(2):null,fill:+(ml*1.006+sg3()*ml*.004).toFixed(1)}))});
+S.spc.CL300P[17].brix=10.96;
+
+/* ================= schedule engine ================= */
+let schC=null,schV=-1;
+function sched(){if(schV===S.ver)return schC;const out=[];LINES.forEach(l=>{let t=0;[...PLAN[l.id],...S.extra[l.id]].forEach((p,i)=>{if(SKUS[p[0]]){const s=SKUS[p[0]],dur=p[1]*s.pack/(l.rated*.85);out.push({id:p[2],line:l.id,type:'wo',sku:p[0],qty:p[1],start:t,dur});t+=dur}else{out.push({id:l.id+'-'+i,line:l.id,type:p[0],label:p[2],start:t,dur:p[1]});t+=p[1]}})});schV=S.ver;return schC=out}
+const curB=(line,t)=>sched().find(b=>b.line===line&&t>=b.start&&t<b.start+b.dur);
+function lostOf(b){const d=S.down[b.line];return(S.lost[b.id]||0)+(d&&d.wo===b.id?(now()-d.since)/36e5:0)}
+const made=(b,t)=>b.type==='wo'?b.qty*Math.max(0,Math.min(1,(t-b.start-lostOf(b))/b.dur)):0;
+const endOf=b=>b.start+b.dur+(b.type==='wo'?lostOf(b):0);
+const stat=(b,t)=>t<b.start?'planned':t>=b.start+b.dur?'done':(b.type==='wo'&&S.down[b.line]?.wo===b.id?'down':'running');
+let pJit={};
+function info(l,t){const b=curB(l.id,t);let st='idle';if(b)st=b.type==='wo'?stat(b,t):b.type;
+ const lost=S.lostBase[l.id]+sched().filter(x=>x.line===l.id&&x.type==='wo'&&x.start<=t).reduce((s,x)=>s+lostOf(x),0);
+ const A=Math.max(.4,Math.min(.97,.96-lost/Math.max(3,t))),P=st==='running'?l.P*(pJit[l.id]||1):l.P;
+ return{b,st,A,P,Q:l.Q,oee:A*P*l.Q,speed:st==='running'?l.rated/60*P:0}}
+function reqFor(sku,cases){const s=SKUS[sku],k=cases*s.pack*s.ml/1e6,r={};RECIPES[s.rec].items.forEach(([c,q])=>r[c]=(r[c]||0)+q*k);PACKS[s.pk].forEach(([c,q])=>r[c]=(r[c]||0)+q*cases);return r}
+function ledger(){const t=T(),used={},need={};sched().forEach(b=>{if(b.type!=='wo')return;const a=reqFor(b.sku,made(b,t)),z=reqFor(b.sku,b.qty);for(const c in a)used[c]=(used[c]||0)+a[c];for(const c in z)need[c]=(need[c]||0)+z[c]});const o={};for(const c in INV){const u=used[c]||0,n=need[c]||0;o[c]={on:S.stock[c]-u,res:n-u,av:S.stock[c]-n,used:u}}return o}
+function addWO(sku,q){const s=SKUS[sku],l=LN(s.line),bl=sched().filter(b=>b.line===l.id),last=bl.at(-1),lw=[...bl].reverse().find(b=>b.type==='wo'),co=last.type==='wo'&&lw.sku===sku?0:1,id=woId(),x=S.extra[l.id];if(co)x.push(['cip',1,'Changeover']);x.push([sku,q,id]);S.ver++;return id}
+
+/* ================= plant events ================= */
+const ST={running:['Running','ok'],down:['Stopped','bad'],planned:['Planned','info'],done:['Done',''],cip:['CIP or changeover','warn'],mnt:['Maintenance','info'],idle:['Idle',''],pending:['Pending','warn'],hold:['On hold','bad'],released:['Released','ok'],avail:['Available','ok'],q:['Quarantine','warn'],blocked:['Blocked','bad'],new:['New','info'],short:['Part allocated','bad'],allocated:['Allocated','warn'],dispatched:['Dispatched','ok'],sent:['Sent to supplier','info'],transit:['In transit','info'],gate:['At the gate','warn'],received:['Received','ok'],rejected:['Rejected','bad'],open:['Open','bad'],progress:['In progress','warn'],closed:['Closed','ok'],investigating:['Investigating','warn'],loading:['Loading','warn'],departed:['Departed','ok']};
+const chip=k=>`<span class="chip ${ST[k][1]}">${ST[k][0]}</span>`;
+const mins=since=>Math.max(1,Math.round((now()-since)/6e4));
+let tt;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),3800)}
+function newTicket(line,asset,type,reason){const k={id:'MT-'+tkN++,asset,line,type,reason,opened:now(),tech:'',status:'open'};S.tickets.unshift(k);return k}
+function stopLine(id,o){const t=T(),b=curB(id,t);if(!b||b.type!=='wo'||S.down[id])return null;const d={since:o.since||now(),reason:o.reason,wo:b.id,minor:!!o.minor,until:o.until||null};
+ if(!d.minor){const a=AMAP[o.key||'cap'][id],k=newTicket(id,a,'Breakdown',o.reason);k.opened=d.since;d.ticket=k.id;if(o.auto){d.auto=true}}
+ S.down[id]=d;feed(d.minor?'line':'maint',`${LN(id).name} stopped: ${o.reason}${d.ticket?'. Breakdown ticket '+d.ticket+' opened for '+ASSET(AMAP[o.key||'cap'][id])[2].toLowerCase():''}`,d.minor?'warn':'bad',d.since);return d}
+function resolve(id){const d=S.down[id];if(!d)return;S.lost[d.wo]=(S.lost[d.wo]||0)+(now()-d.since)/36e5;delete S.down[id];const m=mins(d.since);if(d.ticket){const k=S.tickets.find(x=>x.id===d.ticket);if(k&&k.status!=='closed'){k.status='closed';k.closed=now();k.mins=m;if(!k.tech)k.tech=TECHS[0]}}feed('line',`${LN(id).name} restarted after ${m} min${d.ticket?', '+d.ticket+' closed':''}`,'ok')}
+function closeTicket(k){k.status='closed';k.closed=now();k.mins=mins(k.opened);if(!k.tech)k.tech=TECHS[0];const d=Object.entries(S.down).find(([,x])=>x.ticket===k.id);if(d)resolve(d[0]);else feed('maint',`${k.id} closed by ${k.tech}`,'ok')}
+function assign(k,tech){k.tech=tech||TECHS.find(x=>!S.tickets.some(y=>y.status==='progress'&&y.tech===x))||TECHS[0];k.status='progress';feed('maint',`${k.id} assigned to ${k.tech}`,'info')}
+const specs=sku=>{const s=SKUS[sku],r=RECIPES[s.rec],a=[['brix','Brix','°Bx',r.brix?r.brix-.2:0,r.brix?r.brix+.2:.1,2]];if(r.co2)a.push(['co2','CO₂','vol',r.co2-.2,r.co2+.2,2]);a.push(['ph','pH','',r.ph-.1,r.ph+.1,2],['fill','Fill volume','ml',s.ml,s.ml*1.02,1]);return a};
+const inSpec=(v,lo,hi)=>v>=lo-1e-6&&v<=hi+1e-6;
+function sample(l,b,ms,v,src='In-line'){const s=SKUS[b.sku],r=RECIPES[s.rec],bad=!v&&rnd()<.025;
+ v=v||{brix:+(r.brix+g3()*(r.brix?.08:.02)+(r.brix?0:.04)).toFixed(2),co2:r.co2?+(r.co2+g3()*.1-(bad?.35:0)).toFixed(2):null,fill:+(s.ml*1.006+g3()*s.ml*.004).toFixed(1)};
+ const sp=specs(b.sku),ok=sp.every(([k,,,lo,hi])=>k==='ph'||v[k]==null||inSpec(v[k],lo,hi));
+ S.samples.unshift({t:ms,line:l.id,sku:b.sku,src,...v,ok});if(S.samples.length>60)S.samples.pop();S.spc[b.sku].push({t:ms,...v});if(S.spc[b.sku].length>60)S.spc[b.sku].shift();
+ if(!ok)feed('qc',`${l.name} sample out of spec on ${s.s}: CO₂ ${v.co2??'–'}, Brix ${v.brix}. QA re-sampling.`,'bad',ms);else if(src!=='In-line')feed('qc',`${l.name} sample logged from the tablet: in spec`,'ok',ms);return ok}
+function createPO(c,qty,status='sent'){const v=INV[c],id='PO-'+poN++,p={id,code:c,qty,eta:now()+Math.max(1,v[10])*DAY,status,recv:0,lot:'',made:now()};S.pos.push(p);feed('stock',`${id} sent to ${v[8]}: ${fmt(qty)} ${v[3]} of ${v[0]}`,'info');return p}
+function receivePO(p,qty){const c=p.code,v=INV[c];S.stock[c]+=qty;p.status='received';p.recv=qty;p.lot=`${c}-${ymd(new Date(now())).slice(0,4)}-${p.id.slice(-2)}`;S.lot[c]=p.lot;p.got=now();feed('gate',`${p.id} received: ${fmt(qty)} ${v[3]} of ${v[0]}, lot ${p.lot}. Incoming QC passed.`,'ok')}
+function newOrder(ms,o){const d=o?.d??Math.floor(rnd()*DIST.length),ls=o?.lines||[[pick(Object.keys(SKUS)),Math.round((600+rnd()*2400)/100)*100]],ord={id:'SO-'+soN++,to:DIST[d][0],city:DIST[d][1],lines:ls.map(([sku,cases])=>({sku,cases})),due:addD(tday(),o?.off??(1+Math.floor(rnd()*3))).getTime(),status:'new',alloc:[],short:[],dn:'',src:'Distributor app',rush:!!o?.rush};S.orders.push(ord);if(!o?.quiet)feed('sales',`New order ${ord.id} from ${ord.to}: ${ord.lines.map(l=>fmt(l.cases)+' cases '+SKUS[l.sku].s).join(', ')}`,o?.rush?'warn':'info',ms);return ord}
+let lastSim=now();
+function engine(){const n=now();let i=0;while(lastSim+6e4<=n&&i<240){lastSim+=6e4;i++;minute(lastSim)}if(lastSim+6e4<=n)lastSim=n}
+function minute(ms){const t=(ms-ws.getTime())/36e5;if(t>35.9)return;
+ for(const id in S.down){const d=S.down[id];if(d.until&&ms>=d.until)resolve(id);else if(d.auto&&!d.assigned&&ms-d.since>4*6e4){const k=S.tickets.find(x=>x.id===d.ticket);if(k&&k.status==='open')assign(k);d.assigned=1}}
+ LINES.forEach((l,li)=>{const b=curB(l.id,t);if(!b||b.type!=='wo'||S.down[l.id])return;const s=SKUS[b.sku],tk=S.tanks.find(k=>k.skus.includes(b.sku));
+  if(tk)tk.lvl=Math.max(0,tk.lvl-l.rated/60*l.P*s.ml/1000*tk.ratio);
+  if(S.rand){if(rnd()<.003){const r=pick(REASONS.filter(x=>x[2])),m=2+Math.floor(rnd()*4);stopLine(l.id,{reason:r[0],minor:1,until:ms+m*6e4,since:ms})}else if(rnd()<.00035){const r=pick(REASONS.filter(x=>!x[2]));stopLine(l.id,{reason:r[0],key:r[1],auto:1,until:ms+(22+Math.floor(rnd()*28))*6e4,since:ms})}}
+  if(Math.round(ms/6e4)%60===li*15)sample(l,b,ms)});
+ S.tanks.forEach(k=>{if(k.st==='ok'&&k.lvl<k.cap*.15){k.st='batch';k.sy='SY-'+syN++;feed('stock',`Syrup room started batch ${k.sy} for ${k.id} ${k.n.toLowerCase()}`,'info',ms)}else if(k.st==='batch'){k.lvl+=260;if(k.lvl>=k.cap*.85){k.st='ok';feed('stock',`Batch ${k.sy} released by QA into ${k.id}`,'ok',ms)}}});
+ S.pos.forEach(p=>{if(p.status==='transit'&&ms>=p.eta){p.status='gate';feed('gate',`Truck for ${p.id} at the gate: ${fmt(p.qty)} ${INV[p.code][3]} of ${INV[p.code][0]}`,'warn',ms)}});
+ if(S.rand){if(rnd()<1/110)newOrder(ms);if(rnd()<1/160){const d=pick(Object.keys(S.empties)),e=S.empties[d],n=Math.round((2400+rnd()*3600)/24)*24;e.out=Math.max(0,e.out-n);e.ret+=n;feed('sales',`Empties returned: ${fmt(n)} bottles from ${d}, ${dec(e.brk,1)}% broken`,'info',ms)}}}
+
+/* ================= shared helpers ================= */
+const K=a=>a.map(([x,y,z])=>`<div><span>${x}</span><b>${y}</b>${z?`<small>${z}</small>`:''}</div>`).join('');
+const tabs=(id,key,list)=>{$(id).innerHTML=list.map(([k,n])=>`<button class="pill" data-act="tab" data-v="${key}:${k}" aria-pressed="${S.tab[key]===k}">${n}</button>`).join('')};
+const openPO=c=>S.pos.find(p=>p.code===c&&!['received','rejected'].includes(p.status));
+function suggestQty(c){const v=INV[c],L=ledger()[c];return Math.ceil(Math.max(v[4]*2-L.av,v[4])/v[11])*v[11]}
+function plantOEE(){const t=T();let w=0,o=0;LINES.forEach(l=>{w+=l.rated;o+=info(l,t).oee*l.rated});return o/w}
+function util(){const tc=Math.min(T(),24);let lit=0;sched().forEach(b=>{if(b.type==='wo'&&b.start<tc){const s=SKUS[b.sku];lit+=made(b,tc)*s.pack*s.ml/1000}});const L=ledger(),water=lit*1.56+9000,kwh=lit/1000*38+1400;return{lit,ratio:lit?water/lit:0,kwhP:lit?kwh/lit*1000:0,co2P:lit?L.CO2.used/lit*1000:0,effP:lit?water*.55/lit:0}}
+const tkOfLine=id=>S.tickets.find(k=>k.id===S.down[id]?.ticket);
+const hrsLeft=a=>a[4]-(now()-T0)/36e5;
+
+/* ================= plant live ================= */
+let dots=[],sig='',view='';
+function drawMap(){const svg=$('#map'),W=Math.max($('#mapW').clientWidth,760),H=300,t=T();
+ const yc=177,ys=[96,150,204,258],os=[-13.5,-4.5,4.5,13.5],x0=40,xa=100,xb=W-100,x5=W-40,xs=[0,1,2,3].map(k=>300+k*(W-300-210)/3),nm=['Blend','Fill','Inspect','Pack'];
+ let h=xs.map((x,k)=>`<line x1="${x}" y1="62" x2="${x}" y2="${H-12}" stroke="var(--rule)" stroke-width="1"/><text x="${x}" y="46" text-anchor="middle" class="mh">${nm[k]}</text>`).join(''),dh='';
+ LINES.forEach((l,i)=>{const y=ys[i],y0=yc+os[i],dy=Math.abs(y-y0),inf=info(l,t),run=inf.st==='running';
+  h+=`<g class="ml" data-act="line" data-v="${l.id}" opacity="${run||inf.st==='down'?1:.4}"><path id="mp${i}" d="M${x0} ${y0}H${xa}L${xa+dy} ${y}H${xb-dy}L${xb} ${y0}H${x5}" stroke="${l.c}" stroke-width="7" fill="none" stroke-linejoin="round"/><text x="${xa+76}" y="${y-14}" class="mt">${l.name}</text>`+xs.map(x=>`<circle cx="${x}" cy="${y}" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>`).join('');
+  if(!run){const lab={down:'Stopped',cip:'CIP',mnt:'Maintenance',idle:'Idle'}[inf.st]||'',cx=(xs[1]+xs[2])/2,wd=lab.length*7.8+24,dn=inf.st==='down';h+=`<rect x="${cx-wd/2}" y="${y-13}" width="${wd}" height="26" rx="13" fill="${dn?'var(--red)':'var(--bg)'}" stroke="${dn?'var(--red)':'var(--ink)'}" stroke-width="2"/><text x="${cx}" y="${y+5}" text-anchor="middle" class="mc${dn?' w':''}">${lab}</text>`}
+  h+='</g>';if(run)for(let k=0;k<6;k++)dh+=`<circle class="dot" data-p="mp${i}" data-o="${k/6}" r="4.5" cx="-20" cy="-20" fill="var(--bg)" stroke="${l.c}" stroke-width="3" pointer-events="none"/>`});
+ h+=`<rect x="${x0-16}" y="${yc-26}" width="32" height="52" rx="16" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><text x="${x0-16}" y="${yc+50}" class="mh">Syrup room</text><rect x="${x5-16}" y="${yc-26}" width="32" height="52" rx="16" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><text x="${x5+16}" y="${yc+50}" text-anchor="end" class="mh">Warehouse</text>`;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.width=W+'px';svg.innerHTML=h+dh;
+ dots=$$('.dot',svg).map(c=>{const p=$('#'+c.dataset.p,svg);return{c,p,L:p.getTotalLength(),o:+c.dataset.o}});placeDots(performance.now())}
+function placeDots(ts){const sp=CLK.paused?0:Math.min(4,CLK.sp**.35);dots.forEach(d=>{const s=((ts/1000*40*sp)+d.o*d.L)%d.L,pt=d.p.getPointAtLength(s);d.c.setAttribute('cx',pt.x.toFixed(1));d.c.setAttribute('cy',pt.y.toFixed(1))})}
+let ftime=0,fl=performance.now();function loop(ts){if(!CLK.paused)ftime+=ts-fl;fl=ts;if(view==='dashboard'&&!document.hidden&&!reduce)placeDots(ftime);requestAnimationFrame(loop)}
+$('#lcards').innerHTML=LINES.map(l=>`<button class="lc" data-act="line" data-v="${l.id}"><span class="lt"><i style="--c:${l.c}"></i>${l.name}</span><span id="st-${l.id}"></span><span class="sku" id="sk-${l.id}"></span><span class="pbar"><span id="br-${l.id}" style="background:${l.c}"></span></span><span class="nums"><span id="pr-${l.id}"></span><span id="sp-${l.id}"></span></span><span class="oe" id="oe-${l.id}"></span></button>`).join('');
+function updDash(){const t=T(),tc=Math.min(t,24);let mk=0,pl=0;sched().forEach(b=>{if(b.type!=='wo'||b.start>tc)return;mk+=made(b,tc);pl+=b.qty*Math.max(0,Math.min(1,(tc-b.start)/b.dur))});
+ $('#kCases').textContent=fmt(mk);$('#kCases2').textContent=`${pl?Math.round(mk/pl*100):100}% of the ${fmt(pl)} planned by now`;
+ const u=util();$('#kWater').textContent=u.lit?dec(u.ratio,2)+' L':'–';$('#kOee').textContent=Math.round(plantOEE()*100)+'%';
+ LINES.forEach(l=>{const i=info(l,t),b=i.b,d=S.down[l.id];
+  $('#st-'+l.id).innerHTML=chip(i.st);
+  $('#sk-'+l.id).textContent=b?(b.type==='wo'?`${SKUS[b.sku].n}, ${b.id}`:`${b.label} until ${hm(b.start+b.dur)}`):'Nothing scheduled';
+  const m=b&&b.type==='wo'?made(b,t):0;$('#br-'+l.id).style.width=(b&&b.type==='wo'?m/b.qty*100:0)+'%';
+  $('#pr-'+l.id).textContent=b&&b.type==='wo'?`${fmt(m)} of ${fmt(b.qty)} cases`:'';
+  $('#sp-'+l.id).textContent=i.st==='running'?`${fmt(i.speed)} a minute`:d?`Stopped ${mins(d.since)} min`:'';
+  $('#oe-'+l.id).textContent=`OEE ${Math.round(i.oee*100)}%  ·  A ${Math.round(i.A*100)}  P ${Math.round(i.P*100)}  Q ${Math.round(i.Q*100)}`})}
+function alertList(){const a=[],L=ledger();
+ LINES.forEach(l=>{const d=S.down[l.id];if(d&&!d.minor)a.push(['bad',`${l.name} stopped ${mins(d.since)} min: ${d.reason}${d.ticket?', '+d.ticket:''}`,'line',l.id])});
+ S.batches.filter(b=>b.status==='hold').forEach(b=>a.push(['bad',`Lot ${b.lot} on QC hold: ${b.note}`,'qb',b.lot]));
+ const oos=S.samples.filter(s=>!s.ok&&now()-s.t<2*36e5);if(oos.length)a.push(['bad',`${oos.length} in-line sample${oos.length>1?'s':''} out of spec in the last 2 hours`,'go','quality']);
+ S.shortWO.forEach(w=>{const left=w.codes.filter(c=>L[c].av<0&&!openPO(c));if(left.length)a.push(['bad',`${w.id} is short of ${left.map(c=>INV[c][0]).join(', ')}`,'go','planning:mrp'])});
+ S.pos.filter(p=>p.status==='gate').forEach(p=>a.push(['warn',`Truck for ${p.id} waiting at the gate: ${INV[p.code][0]}`,'grn',p.id]));
+ const low=Object.keys(INV).filter(c=>INV[c][1]!=='Utility'&&L[c].on<INV[c][4]&&!openPO(c));
+ if(low.length)a.push(['warn',`${low.length} item${low.length>1?'s':''} below reorder point: ${low.slice(0,3).map(c=>INV[c][0]).join(', ')}${low.length>3?' and more':''}`,'filt','low']);
+ S.tickets.filter(k=>k.status==='planned'&&k.opened-now()<24*36e5).forEach(k=>a.push(['warn',`Preventive maintenance due on ${ASSET(k.asset)[2].toLowerCase()} in ${Math.max(0,Math.round((k.opened-now())/36e5))} h`,'go','maint']));
+ S.spares.filter(s=>s[2]<s[3]).forEach(s=>a.push(['warn',`Spare below minimum: ${s[0]}`,'go','maint']));
+ const pend=S.batches.filter(b=>b.status==='pending').length;if(pend)a.push(['warn',`${pend} lots in quarantine waiting for release`,'go','quality']);
+ S.orders.filter(o=>o.status==='short').forEach(o=>a.push(['warn',`${o.id} for ${o.to} is only part allocated`,'go','sales:orders']));
+ S.orders.filter(o=>o.status==='new'&&dayDiff(o.due)<=0).forEach(o=>a.push(['warn',`${o.id} is due today and not allocated`,'go','sales:orders']));
+ return a}
+function renderAlerts(a=alertList()){$('#alerts').innerHTML=a.map(([k,t,act,v])=>`<li><button class="al" data-act="${act}" data-v="${esc(v)}"><span class="chip ${k}">${k==='bad'?'Act now':'Watch'}</span><span>${esc(t)}</span></button></li>`).join('')||'<li class="sub">Nothing needs attention.</li>'}
+const LV={bad:'var(--red)',warn:'var(--amber)',ok:'var(--green)',info:'var(--blue)'};
+function renderFeed(){$('#feed').innerHTML=S.feed.slice(0,40).map(f=>`<li><time>${hmMs(f.t)}</time><i style="--k:${LV[f.lvl]}"></i><span>${esc(f.text)}</span></li>`).join('')}
+const oCases=o=>o.lines.reduce((s,l)=>s+l.cases,0),oVal=o=>o.lines.reduce((s,l)=>s+l.cases*SKUS[l.sku].price,0);
+function renderDue(){$('#due').innerHTML=S.orders.filter(o=>o.status!=='dispatched'&&dayDiff(o.due)<=1).map(o=>`<button class="due" data-act="go" data-v="sales:orders"><span><b>${o.id}</b> ${esc(o.to)}, ${esc(o.city)}</span><small>${fmt(oCases(o))} cases, due ${dueTxt(o.due).toLowerCase()}</small>${chip(o.status)}</button>`).join('')||'<p class="sub">Everything due has shipped.</p>'}
+function showDash(){updDash();drawMap();renderAlerts();renderFeed();renderDue()}
+
+/* ================= line dialog ================= */
+function openLine(id){S.sel.line=id;renderLine();const d=$('#dlgLine');if(!d.open)d.showModal()}
+function renderLine(){const l=LN(S.sel.line),t=T(),i=info(l,t),b=i.b,d=S.down[l.id],nx=sched().find(x=>x.line===l.id&&x.start>t);
+ let h=`<div class="dh"><h2>${l.name}</h2>${chip(i.st)}</div>`;
+ if(b&&b.type==='wo'){const m=made(b,t);h+=`<p class="sub">${b.id} · ${esc(SKUS[b.sku].n)}</p><span class="pbar" style="margin-top:12px"><span style="width:${m/b.qty*100}%;background:${l.c}"></span></span><dl class="facts"><div><dt>Packed</dt><dd>${fmt(m)} of ${fmt(b.qty)} cases</dd></div><div><dt>Speed now</dt><dd>${fmt(i.speed)} a minute</dd></div><div><dt>Rated</dt><dd>${fmt(l.rated/60)} a minute</dd></div><div><dt>Expected end</dt><dd>${when(endOf(b))}</dd></div></dl>`}
+ else if(b)h+=`<p class="sub">${esc(b.label)} until ${when(b.start+b.dur)}</p>`;
+ h+=`<h3 style="font-size:18px;margin-top:14px">OEE ${Math.round(i.oee*100)}% today</h3><div class="oee">${[['Availability',i.A],['Performance',i.P],['Quality',i.Q]].map(([n,v])=>`<div><span>${n}</span><span class="pbar"><span style="width:${v*100}%;background:var(--ink)"></span></span><b>${Math.round(v*100)}%</b></div>`).join('')}</div>`;
+ if(d){const k=tkOfLine(l.id);h+=`<div class="stop"><b>Stopped ${mins(d.since)} min</b><p>${esc(d.reason)}.${k?` Ticket ${k.id}, ${k.tech?k.tech+' working on it':'waiting for a technician'}.`:' Minor stop.'}</p><button class="btn pri" data-act="fix">Resolve and restart</button></div>`}
+ else if(i.st==='running')h+=`<label class="fld">Reason for a stop<select id="lnR">${REASONS.map((r,k)=>`<option value="${k}">${r[0]}</option>`).join('')}</select></label><div class="acts" style="margin-top:10px"><button class="btn" data-act="stop">Report stop</button></div>`;
+ if(nx)h+=`<p class="note" style="margin-top:14px">Next: ${nx.type==='wo'?esc(SKUS[nx.sku].n)+', '+fmt(nx.qty)+' cases':esc(nx.label)} at ${when(nx.start)}</p>`;
+ $('#lineBody').innerHTML=h+`<div class="acts" style="justify-content:flex-end"><button class="btn" data-act="close">Close</button></div>`}
+
+/* ================= executive ================= */
+function stdCost(k){const s=SKUS[k],r=RECIPES[s.rec],lpc=s.pack*s.ml/1000;return r.items.reduce((a,[c,q])=>a+q*INV[c][9],0)/1000*lpc+PACKS[s.pk].reduce((a,[c,q])=>a+q*INV[c][9],0)+LN(s.line).conv}
+const todayCases=k=>S.invoices.filter(i=>i.today).reduce((a,i)=>a+i.lines.filter(l=>l.sku===k).reduce((x,l)=>x+l.cases,0),0);
+function renderExec(){const mo=new Date(now()).toLocaleDateString('en-GB',{month:'long'});
+ const rows=Object.keys(SKUS).map(k=>{const s=SKUS[k],c=MTD[k]+todayCases(k),std=stdCost(k),act=std*(1+VAR[k]/100);return{k,s,c,rev:c*s.price,std,act,imp:c*(act-std)}});
+ const rev=rows.reduce((a,r)=>a+r.rev,0),stdT=rows.reduce((a,r)=>a+r.c*r.std,0),actT=rows.reduce((a,r)=>a+r.c*r.act,0),gm=1-actT/rev,gs=1-stdT/rev,top=[...rows].sort((a,b)=>b.imp-a.imp),cs=rows.reduce((a,r)=>a+r.c,0);
+ $('#exHead').textContent=`${mo} gross margin is ${dec(gm*100,1)}%, ${dec((gs-gm)*100,1)} points under standard`;
+ $('#exSub').textContent=`Most of the gap comes from ${DRV[top[0].k]} and ${DRV[top[1].k]} prices. Month to date, updated live as trucks dispatch.`;
+ $('#exK').innerHTML=K([['Net revenue, month to date',cr(rev),`${fmt(cs)} cases sold`],['Gross margin',dec(gm*100,1)+'%',`standard ${dec(gs*100,1)}%`],['Cost above standard',cr(actT-stdT),'month to date'],['On time in full, 30 days','96.4%','target 95%']]);
+ const days=[...OEE13,Math.round(plantOEE()*100)];
+ $('#exOee').innerHTML=days.map((v,i)=>{const h=Math.max(4,(v-60)/35*100);return`<div class="c${i===13?' t':''}" style="--h:${h}%"><div style="height:${h}%"></div><em>${v}</em><span>${i===13?'Now':addD(tday(),i-13).getDate()}</span></div>`}).join('')+`<div class="tl" style="bottom:${(78-60)/35*100}%"></div>`;
+ const mx=Math.max(...rows.map(r=>r.c));
+ $('#exMix').innerHTML=[...rows].sort((a,b)=>b.c-a.c).map(r=>`<div class="br"><span>${esc(r.s.n)}</span><span class="bt"><span style="width:${r.c/mx*100}%;background:${LN(r.s.line).c}"></span></span><b>${fmt(r.c)}</b></div>`).join('');
+ $('#exVar').innerHTML=`<thead><tr><th>Product</th><th class="n">Cases</th><th class="n">Standard</th><th class="n">Actual</th><th class="n">Variance</th><th class="n">Impact</th><th>Main driver</th></tr></thead><tbody>${top.map(r=>`<tr><td>${esc(r.s.n)}</td><td class="n">${fmt(r.c)}</td><td class="n">${inr(r.std)}</td><td class="n">${inr(r.act)}</td><td class="n${VAR[r.k]>2?' neg':''}">${VAR[r.k]>0?'+':''}${dec(VAR[r.k],1)}%</td><td class="n">${r.imp<0?'−':''}${inr(Math.abs(r.imp))}</td><td>${DRV[r.k]}</td></tr>`).join('')}</tbody>`;
+ const u=util();
+ $('#exUtil').innerHTML=K([['Water',u.lit?dec(u.ratio,2)+' L per L':'–','target 1.70'],['Energy',u.lit?dec(u.kwhP,0)+' kWh':'–','target 45 kWh'],['CO₂',u.lit?dec(u.co2P,1)+' kg':'–','target 7.2 kg'],['Effluent',u.lit?dec(u.effP,2)+' m³':'–','target 1.00 m³']]);
+ const out=Object.values(S.empties).reduce((a,e)=>a+e.out,0);
+ $('#exWc').innerHTML=K([['Raw material cover','18 days','target 15'],['Finished goods cover','9 days','target 10'],['Debtor days','21','target 25'],['Bottle deposits held',inr(out*4),`${fmt(out)} bottles in trade at ₹4`]])}
+
+/* ================= planning ================= */
+const SPAN=36;let gScr=false;
+function renderPlanning(){const tb=S.tab.planning;tabs('#plTabs','planning',[['schedule','Schedule'],['mrp','Material plan (MRP)'],['capacity','Capacity and forecast']]);['schedule','mrp','capacity'].forEach(k=>$('#pl-'+k).hidden=k!==tb);if(tb==='schedule')renderProd();else if(tb==='mrp')renderMrp();else{renderFc();renderLoad()}}
+function renderGantt(){const t=T(),bl=sched();
+ const sh=`<div class="gsh"><span></span><div>${[[0,8,'A'],[8,16,'B'],[16,24,'C'],[24,32,'A'],[32,36,'B']].map(([a,b,s])=>`<span style="left:${a/SPAN*100}%;width:${(b-a)/SPAN*100}%">Shift ${s}${a%24===0?', '+dS(at(a)):''}</span>`).join('')}</div></div>`;
+ const ax=`<div class="gax"><span></span>${Array.from({length:18},(_,k)=>`<span>${hm(k*2)}</span>`).join('')}</div>`;
+ const rows=LINES.map(l=>`<div class="grow"><div class="glab"><i style="background:${l.c}"></i>${l.short}</div><div class="gtr">${bl.filter(b=>b.line===l.id&&b.start<SPAN).map(b=>{const st=stat(b,t),txt=b.type==='wo'?`${SKUS[b.sku].s} · ${fmt(b.qty)}`:b.label;return`<button class="blk ${b.type} ${st}${S.sel.wo===b.id?' sel':''}" data-act="wo" data-v="${b.id}" style="left:${b.start/SPAN*100}%;width:${Math.min(b.dur,SPAN-b.start)/SPAN*100}%;--c:${l.c};--tc:${l.tc}" title="${esc(txt+', '+hm(b.start)+' to '+hm(b.start+b.dur))}">${esc(txt)}</button>`}).join('')}<span class="now" style="left:${t/SPAN*100}%"></span></div></div>`).join('');
+ $('#gantt').innerHTML=sh+ax+rows}
+function renderWo(){const t=T(),bl=sched();let b=bl.find(x=>x.id===S.sel.wo)||bl.find(x=>x.type==='wo'&&['running','down'].includes(stat(x,t)))||bl.find(x=>x.type==='wo');S.sel.wo=b.id;const l=LN(b.line);
+ if(b.type!=='wo'){$('#woD').innerHTML=`<div class="dh"><div><h3>${esc(b.label)}</h3><p class="sub">${l.name} · ${when(b.start)} to ${when(b.start+b.dur)} · ${dec(b.dur,1)} hours</p></div>${chip(stat(b,t)==='running'?b.type:stat(b,t))}</div><p>${CIPTXT[b.type]}</p>`;return}
+ const s=SKUS[b.sku],st=stat(b,t),m=made(b,t),left=Math.max(0,b.qty-m),req=reqFor(b.sku,left),L=ledger();
+ $('#woD').innerHTML=`<div class="dh"><div><h3>${b.id} · ${esc(s.n)}</h3><p class="sub">${l.name} · shift ${shiftOf(b.start)} start · batch lot ${b.line}-${ymd(at(b.start))}</p></div>${chip(st)}</div>
+ <dl class="facts"><div><dt>Planned</dt><dd>${fmt(b.qty)} cases</dd></div><div><dt>Packed</dt><dd>${fmt(m)} cases</dd></div><div><dt>Liquid</dt><dd>${fmt(b.qty*s.pack*s.ml/1000)} L</dd></div><div><dt>Start</dt><dd>${when(b.start)}</dd></div><div><dt>End</dt><dd>${when(endOf(b))}</dd></div><div><dt>Run time</dt><dd>${dec(b.dur,1)} hours</dd></div></dl>
+ <span class="pbar"><span style="width:${m/b.qty*100}%;background:${l.c}"></span></span>
+ <h3 style="font-size:18px;margin-top:20px">${left>0?`Materials still to issue for ${fmt(left)} cases`:'All materials issued'}</h3>
+ ${left>0?`<div class="scroll"><table style="margin-top:8px"><thead><tr><th>Component</th><th class="n">To issue</th><th class="n">On hand</th></tr></thead><tbody>${Object.entries(req).map(([c,q])=>{const v=INV[c];return`<tr><td>${esc(v[0])}</td><td class="n">${fmt(q)} ${v[3]}</td><td class="n">${c==='WTR'?'Plant supply':fmt(L[c].on)+' '+v[3]}</td></tr>`}).join('')}</tbody></table></div>`:''}`}
+function renderWoT(){const t=T();$('#woT').innerHTML=`<thead><tr><th>Work order</th><th>Product</th><th>Line</th><th class="n">Cases</th><th>Start</th><th>End</th><th>Status</th></tr></thead><tbody>${sched().filter(b=>b.type==='wo').sort((a,b)=>a.start-b.start).map(b=>`<tr data-act="wo" data-v="${b.id}" class="${S.sel.wo===b.id?'sel':''}"><td><b>${b.id}</b></td><td>${esc(SKUS[b.sku].n)}</td><td>${b.line}</td><td class="n">${fmt(b.qty)}</td><td>${when(b.start)}</td><td>${when(endOf(b))}</td><td>${chip(stat(b,t))}</td></tr>`).join('')}</tbody>`}
+function renderProd(){renderGantt();renderWo();renderWoT();if(!gScr){gScr=true;const g=$('#gw');requestAnimationFrame(()=>{g.scrollLeft=Math.max(0,84+(g.scrollWidth-84)*T()/SPAN-g.clientWidth/3)})}}
+$('#woSku').innerHTML=Object.entries(SKUS).map(([c,v])=>`<option value="${c}">${esc(v.n)}</option>`).join('');
+let woP=null;
+function woPlan(){const sku=$('#woSku').value,q=Math.max(0,Math.round(+$('#woQty').value||0)),s=SKUS[sku],l=LN(s.line),bl=sched().filter(b=>b.line===l.id),last=bl.at(-1),lw=[...bl].reverse().find(b=>b.type==='wo'),co=last.type==='wo'&&lw.sku===sku?0:1,start=last.start+last.dur+co,dur=q*s.pack/(l.rated*.85),req=reqFor(sku,q),L=ledger(),short=[];
+ const rows=Object.entries(req).map(([c,n])=>{const v=INV[c];if(c==='WTR')return`<tr><td>${esc(v[0])}</td><td class="n">${fmt(n)} L</td><td class="n">Plant supply</td><td><span class="chip ok">OK</span></td></tr>`;const av=L[c].av,sh=n>av,po=openPO(c);if(sh)short.push(c);return`<tr><td>${esc(v[0])}</td><td class="n">${fmt(n)} ${v[3]}</td><td class="n${av<0?' neg':''}">${fmt(av)} ${v[3]}</td><td>${sh?(po?`<span class="chip info">${po.id}</span>`:`<span class="chip bad">Short ${fmt(n-Math.max(av,0))} ${v[3]}</span>`):'<span class="chip ok">OK</span>'}</td></tr>`}).join('');
+ $('#woLine').innerHTML=`Runs on <b>${l.name}</b>${co?' after a 1-hour changeover':''}, ${when(start)} to ${when(start+dur)}, ${dec(dur,1)} hours.`;
+ $('#woChk').innerHTML=`<thead><tr><th>Component</th><th class="n">Needed</th><th class="n">Free stock</th><th>Check</th></tr></thead><tbody>${rows}</tbody>`;
+ $('#woPo').hidden=!short.filter(c=>!openPO(c)).length;
+ $('#woMsg').textContent=q<100?'Enter at least 100 cases.':short.length?`${short.length} component${short.length>1?'s are':' is'} short. You can still release; the order stays flagged until stock arrives.`:'Every component is covered by free stock.';
+ woP={sku,q,l,short}}
+function mrp(){const L=ledger(),g={};Object.entries(MPS3).forEach(([k,q])=>{const r=reqFor(k,q);for(const c in r)g[c]=(g[c]||0)+r[c]});
+ return Object.keys(INV).filter(c=>INV[c][1]!=='Utility').map(c=>{const v=INV[c],gross=Math.max(0,L[c].res)+(g[c]||0),on=L[c].on,oo=S.pos.filter(p=>p.code===c&&['sent','transit','gate'].includes(p.status)).reduce((s,p)=>s+p.qty,0),proj=on+oo-gross,net=Math.max(0,v[4]*.5-proj),sug=net>0?Math.ceil(net/v[11])*v[11]:0,daily=gross/3.5,cover=daily>0?(on+oo-v[4]*.5)/daily:99,by=addD(tday(),Math.floor(cover)-v[10]);return{c,v,gross,on,oo,proj,sug,cover,by,late:sug>0&&by<tday()}}).sort((a,b)=>(b.sug>0)-(a.sug>0)||a.cover-b.cover)}
+function renderMrp(){const m=mrp(),n=m.filter(x=>x.sug>0).length,late=m.filter(x=>x.late).length;
+ $('#mrpHead').textContent=n?`${n} material${n>1?'s':''} need ordering${late?`, ${late} already inside supplier lead time`:''}`:'Every material is covered for the next two days';$('#poAll').disabled=!n;
+ $('#mrpT').innerHTML=`<thead><tr><th>Material</th><th class="n">Gross need</th><th class="n">On hand</th><th class="n">On order</th><th class="n">Projected</th><th class="n">Suggested</th><th>Order by</th><th></th></tr></thead><tbody>${m.map(x=>`<tr id="mrp-${x.c}"><td><b>${esc(x.v[0])}</b><span class="code">${esc(x.v[8])}, lead time ${x.v[10]} days</span></td><td class="n">${fmt(x.gross)} ${x.v[3]}</td><td class="n">${fmt(x.on)}</td><td class="n">${fmt(x.oo)}</td><td class="n${x.proj<x.v[4]*.5?' neg':''}">${fmt(x.proj)}</td><td class="n">${x.sug?fmt(x.sug)+' '+x.v[3]:''}</td><td>${x.sug?(x.late?'<span class="chip bad">Late, expedite</span>':dueTxt(x.by)):'<span class="chip ok">Covered</span>'}</td><td>${x.sug?`<button class="btn sm pri" data-act="mrppo" data-v="${x.c}">Create PO</button>`:''}</td></tr>`).join('')}</tbody>`;
+ const mx=Math.max(...Object.values(MPS3));$('#mpsB').innerHTML=Object.entries(MPS3).map(([k,q])=>`<div class="br"><span>${esc(SKUS[k].n)}</span><span class="bt"><span style="width:${q/mx*100}%;background:${LN(SKUS[k].line).c}"></span></span><b>${fmt(q)} cases</b></div>`).join('')}
+function renderFc(){const n0=new Date(now()),m=[];for(let k=-11;k<=6;k++){const d=new Date(n0.getFullYear(),n0.getMonth()+k,1);m.push({d,f:k>=0,v:k<0?PA[d.getMonth()]:PF[d.getMonth()]})}
+ const mn=d=>d.toLocaleDateString('en-GB',{month:'short'}),my=d=>d.toLocaleDateString('en-GB',{month:'short',year:'numeric'}),A=m.filter(x=>!x.f),F=m.filter(x=>x.f),over=F.filter(x=>x.v>CAP);
+ if(over.length){const p=over.map(x=>Math.round((x.v-CAP)/CAP*100)),lo=Math.min(...p),hi=Math.max(...p),ex=over.reduce((s,x)=>s+x.v-CAP,0),sp=F.slice(0,F.indexOf(over[0])).filter(x=>CAP-x.v>.1),idle=sp.reduce((s,x)=>s+CAP-x.v,0);
+  $('#fHead').textContent=`${mn(over[0].d)}${over.length>1?'–'+mn(over.at(-1).d):''} ${over.at(-1).d.getFullYear()} demand runs ${lo===hi?lo:lo+'–'+hi}% above plant capacity`;
+  $('#fNote').textContent=sp.length?`Pre-build about ${dec(ex,2)} M cases ${sp.length>1?`between ${mn(sp[0].d)} and ${mn(sp.at(-1).d)}`:'in '+mn(sp[0].d)}, when ${dec(idle,2)} M cases of capacity sit idle. Cans keep 12 months, PET and cartons 6 to 9.`:`The peak needs ${dec(ex,2)} M cases more than the plant can make. Plan a third shift on Line 2 or a co-packer.`}
+ else{$('#fHead').textContent=`Forecast demand stays within plant capacity through ${my(F.at(-1).d)}`;$('#fNote').textContent='No pre-build needed on the current forecast.'}
+ $('#fgl').innerHTML=`<div style="grid-column:span ${A.length}">Actual, ${my(A[0].d)} to ${my(A.at(-1).d)}</div><div style="grid-column:span ${F.length}">Forecast, ${my(F[0].d)} to ${my(F.at(-1).d)}</div>`;
+ $('#fc').innerHTML=m.map(x=>`<div class="fcol${x.f?' f':''}" title="${my(x.d)}: ${dec(x.v,2)} M cases"><div class="fb" style="height:${x.v/MX*100}%"><i style="height:${x.v>CAP?(x.v-CAP)/x.v*100:0}%"></i></div><span class="fl"><b>${mn(x.d)}</b><em>${mn(x.d)[0]}</em></span></div>`).join('')+`<div class="cap" style="bottom:${CAP/MX*100}%"><span>Capacity ${dec(CAP,2)} M cases a month</span></div>`}
+function renderLoad(){$('#loadB').innerHTML=LOAD7.map(([id,h])=>{const l=LN(id),p=h/154*100;return`<div class="br"><span>${l.name}</span><span class="bt"><span style="width:${p}%;background:${p>92?'var(--red)':'var(--ink)'}"></span></span><b>${Math.round(p)}%, ${h} of 154 h</b></div>`}).join('')}
+
+/* ================= recipes ================= */
+function renderRecipe(){const sku=S.sel.sku,s=SKUS[sku],r=RECIPES[s.rec],Lt=Math.max(0,+$('#rL').value||0),k=Lt/1000,cases=Lt*1000/(s.ml*s.pack),L=ledger(),lpc=s.pack*s.ml/1000;
+ $('#rSkus').innerHTML=Object.entries(SKUS).map(([c,v])=>`<button class="pill" data-act="sku" data-v="${c}" aria-pressed="${c===sku}">${esc(v.n)}</button>`).join('');
+ $('#rTg').innerHTML=[['Brix',r.brix?dec(r.brix,1)+' °Bx':'0 °Bx'],['CO₂',r.co2?dec(r.co2,1)+' vol':'Still'],['pH',dec(r.ph,1)],['This batch fills',fmt(Math.floor(cases))+' cases']].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
+ $('#rSteps').innerHTML=r.steps.map(x=>`<div class="step">${x}</div>`).join('');
+ $('#rLiq').innerHTML=`<thead><tr><th>Ingredient</th><th class="n">Per 1,000 L</th><th class="n">This batch</th><th class="n">Free stock</th></tr></thead><tbody>${r.items.map(([c,q])=>{const v=INV[c],n=q*k,av=L[c].av;return`<tr><td>${esc(v[0])}<span class="code">${c==='WTR'?'From water treatment':'Lot '+S.lot[c]}</span></td><td class="n">${dec(q,q<10?2:0)} ${v[3]}</td><td class="n">${dec(n,n<100?1:0)} ${v[3]}</td><td class="n${c!=='WTR'&&av<n?' neg':''}">${c==='WTR'?'Plant supply':fmt(av)+' '+v[3]}</td></tr>`}).join('')}</tbody>`;
+ $('#rPk').innerHTML=`<thead><tr><th>Component</th><th class="n">Per case</th><th class="n">This batch</th><th class="n">Free stock</th></tr></thead><tbody>${PACKS[s.pk].map(([c,q])=>{const v=INV[c],n=q*Math.floor(cases),av=L[c].av;return`<tr><td>${esc(v[0])}<span class="code">Lot ${S.lot[c]}</span></td><td class="n">${q<1?dec(q,3):fmt(q)} ${v[3]}</td><td class="n">${fmt(n)} ${v[3]}</td><td class="n${av<n?' neg':''}">${fmt(av)} ${v[3]}</td></tr>`}).join('')}${s.pk==='glass'?'<tr><td colspan="4" class="note">Returnable bottles come from the float and are not costed per case.</td></tr>':''}</tbody>`;
+ const liq=r.items.reduce((a,[c,q])=>a+q*INV[c][9],0)/1000*lpc,pk=PACKS[s.pk].reduce((a,[c,q])=>a+q*INV[c][9],0),conv=LN(s.line).conv,tot=liq+pk+conv;
+ $('#rCost').innerHTML=K([['Liquid',inr(liq),'per case'],['Packaging',inr(pk),'per case'],['Conversion',inr(conv),'labour, energy, overhead'],['Margin at list price',Math.round((1-tot/s.price)*100)+'%',`list ${inr(s.price)} a case`]]);
+ const q=c=>(r.items.find(x=>x[0]===c)||[0,0])[1],add=q('SUG')/10,sug=add+q('MPP')*.14/10,na=q('BKS')*.38*100+q('SBZ')*.16*100+q('MIN')*.2*100;
+ $('#rNut').innerHTML=K([['Energy',fmt(sug*4)+' kcal'],['Total sugars',dec(sug,1)+' g'],['Added sugar',dec(add,1)+' g'],['Sodium',fmt(na)+' mg']]);
+ $('#rReg').innerHTML=[['HSN code',s.hsn],['GST',s.gst+'%'],['Shelf life',Math.round(s.life/30)+' months'],['Pack',`${s.pack} × ${s.ml} ml`],['Line',LN(s.line).name]].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+ $('#rVer').innerHTML=r.ver.map(([v,st,n])=>`<li><b>${v}</b>${chip(st.startsWith('Current')?'released':'done').replace(/>[^<]+</,'>'+st+'<')} <span class="code">${esc(n)}</span></li>`).join('')}
+
+/* ================= inventory ================= */
+function renderTanks(){const L=ledger(),list=[...S.tanks.map(k=>[k.id,k.n,k.lvl/k.cap*100,k.cap,'L',k.col,k.st==='batch'?'Batching':'']),['TW-1','Treated water',72+4*Math.sin(now()/36e5),250000,'L','#5aa0ff',''],['CO₂','Bulk CO₂',L.CO2.on/20000*100,20000,'kg','#9ba4b3','']];
+ $('#tanks').innerHTML=list.map(t=>{const lv=Math.max(0,Math.min(100,t[2]));return`<div class="tank"><div class="tk"><span style="height:${lv}%;background:${t[5]}"></span>${t[6]?`<em>${t[6]}</em>`:''}</div><b>${t[0]}</b><span>${t[1]}</span><small>${Math.round(lv)}%, ${fmt(lv/100*t[3])} ${t[4]}</small></div>`}).join('')}
+function renderInv(){renderTanks();$('#iFilt').innerHTML=[['all','All materials'],['raw','Raw materials'],['pack','Packaging'],['low','Below reorder'],['fg','Finished goods']].map(([k,n])=>`<button class="pill" data-act="filt" data-v="${k}" aria-pressed="${S.sel.filt===k}">${n}</button>`).join('');renderInvT()}
+function renderInvT(){const L=ledger(),f=S.sel.filt,q=$('#iS').value.trim().toLowerCase();
+ if(f==='fg'){const rows=S.fg.filter(x=>!q||(x.lot+' '+SKUS[x.sku].n).toLowerCase().includes(q)).sort((a,b)=>a.sku.localeCompare(b.sku)||a.made-b.made);
+  $('#iT').innerHTML=`<thead><tr><th>Product</th><th>Lot</th><th class="n">Free cases</th><th class="n">Allocated</th><th>Status</th><th>Best before</th><th>Location</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(SKUS[x.sku].n)}</td><td><b>${x.lot}</b></td><td class="n">${fmt(x.cases)}</td><td class="n">${fmt(x.alloc)}</td><td>${chip(x.status)}</td><td>${dY(addD(x.made,SKUS[x.sku].life))}</td><td>${x.bay}</td></tr>`).join('')}</tbody>`;return}
+ const rows=Object.entries(INV).filter(([c,v])=>v[1]!=='Utility'&&(f==='all'||(f==='raw'&&v[1]==='Raw')||(f==='pack'&&v[1]==='Pack')||(f==='low'&&L[c].on<v[4]))&&(!q||(v[0]+' '+S.lot[c]+' '+v[8]).toLowerCase().includes(q)));
+ $('#iT').innerHTML=`<thead><tr><th>Item</th><th>Latest lot</th><th class="n">On hand</th><th class="n">Reserved</th><th class="n">Free</th><th class="n">Reorder at</th><th>Expiry</th><th>Supply</th></tr></thead><tbody>${rows.map(([c,v])=>{const x=L[c],low=x.on<v[4],po=openPO(c);return`<tr id="inv-${c}"><td><b>${esc(v[0])}</b><span class="code">${esc(v[5])}, ${esc(v[8])}</span></td><td>${S.lot[c]}</td><td class="n">${fmt(x.on)} ${v[3]}</td><td class="n">${fmt(x.res)}</td><td class="n${x.av<0?' neg':''}">${fmt(x.av)}</td><td class="n">${fmt(v[4])}</td><td>${v[7]?dY(addD(day0,v[7])):'None'}</td><td>${po?`<span class="chip info">${po.id}, ${ST[po.status][0].toLowerCase()}</span>`:low?`<button class="btn sm" data-act="po" data-v="${c}">Raise PO</button>`:'<span class="chip ok">Stocked</span>'}</td></tr>`}).join('')||'<tr><td colspan="8" class="sub">No items match.</td></tr>'}</tbody>`}
+
+/* ================= procurement ================= */
+function renderProcure(){const open=S.pos.filter(p=>!['received','rejected'].includes(p.status)),val=open.reduce((a,p)=>a+p.qty*INV[p.code][9],0),inb=S.pos.filter(p=>['transit','gate'].includes(p.status)||(p.got&&dayDiff(p.got)===0)).sort((a,b)=>(a.got||a.eta)-(b.got||b.eta)),gate=S.pos.filter(p=>p.status==='gate').length;
+ $('#pK').innerHTML=K([['Open purchase orders',cr(val),open.length+' orders'],['Trucks today',fmt(inb.length),'in transit, at the gate or received'],['At the gate now',fmt(gate),gate?'goods receipt pending':'gate is clear'],['Supplier on time, 90 days','93.1%','target 95%']]);
+ $('#inb').innerHTML=inb.map(p=>{const v=INV[p.code];return`<li><time>${hmMs(p.got||p.eta)}</time><div><b>${p.id} · ${esc(v[0])}</b><span style="display:block">${fmt(p.qty)} ${v[3]} from ${esc(v[8])}${p.status==='transit'?', expected '+whenMs(p.eta):p.status==='received'?', lot '+p.lot:''}</span></div><div>${p.status==='gate'?`<button class="btn sm pri" data-act="grn" data-v="${p.id}">Record receipt</button>`:chip(p.status)}</div></li>`}).join('')||'<li><span>No trucks expected today.</span></li>';
+ $('#poT').innerHTML=`<thead><tr><th>Order</th><th>Material</th><th class="n">Quantity</th><th class="n">Value</th><th>Supplier</th><th>Expected</th><th>Status</th><th></th></tr></thead><tbody>${[...S.pos].sort((a,b)=>b.id.localeCompare(a.id)).map(p=>{const v=INV[p.code];return`<tr id="po-${p.id}"><td><b>${p.id}</b></td><td>${esc(v[0])}</td><td class="n">${fmt(p.qty)} ${v[3]}</td><td class="n">${inr(p.qty*v[9])}</td><td>${esc(v[8])}</td><td>${p.status==='received'?'Lot '+p.lot:whenMs(p.eta)}</td><td>${chip(p.status)}</td><td>${p.status==='sent'?`<button class="btn sm" data-act="ship" data-v="${p.id}">Mark shipped</button>`:p.status==='gate'?`<button class="btn sm pri" data-act="grn" data-v="${p.id}">Record receipt</button>`:''}</td></tr>`}).join('')}</tbody>`;
+ $('#supT').innerHTML=`<thead><tr><th>Supplier</th><th>Supplies</th><th class="n">On time</th><th class="n">Rejected</th><th class="n">Price vs contract</th><th>Rating</th></tr></thead><tbody>${SUPS.map(s=>`<tr><td><b>${s[0]}</b></td><td>${s[1]}</td><td class="n${s[2]<90?' neg':''}">${s[2]}%</td><td class="n">${dec(s[3],1)}%</td><td class="n${s[4]>2?' neg':''}">${s[4]>0?'+':''}${dec(s[4],1)}%</td><td><span class="chip ${s[5]==='A'?'ok':'warn'}">${s[5]}</span></td></tr>`).join('')}</tbody>`}
+function openGrn(id){const p=S.pos.find(x=>x.id===id);if(!p||p.status==='received')return;S.sel.grn=id;const v=INV[p.code],cs=IQC[p.code]||IQC._;
+ $('#grnH').textContent=`Goods receipt for ${p.id}`;$('#grnS').textContent=`${v[0]} from ${v[8]}. Ordered ${fmt(p.qty)} ${v[3]}.`;$('#grnQ').value=p.qty;
+ $('#grnC').innerHTML=cs.map(([n,u,lo,hi,def],i)=>lo==null?`<label class="ck"><span class="cn">${n}</span><select id="g-${i}"><option${def==='Pass'?' selected':''}>Pass</option><option>Fail</option></select><span class="cs">Must pass</span><span class="cr" id="gr-${i}"></span></label>`:`<label class="ck"><span class="cn">${n}</span><input id="g-${i}" type="number" step="0.01" value="${def}" inputmode="decimal"><span class="cs">${lo} to ${hi} ${u}</span><span class="cr" id="gr-${i}"></span></label>`).join('');
+ grnEval();if(!$('#dlgGrn').open)$('#dlgGrn').showModal()}
+function grnEval(){const p=S.pos.find(x=>x.id===S.sel.grn),cs=IQC[p.code]||IQC._;let ok=true;cs.forEach(([,,lo,hi],i)=>{const el=$('#g-'+i),pass=lo==null?el.value==='Pass':inSpec(parseFloat(el.value),lo,hi);ok=ok&&pass;$('#gr-'+i).innerHTML=pass?'<span class="chip ok">Pass</span>':'<span class="chip bad">Fail</span>'});ok=ok&&+$('#grnQ').value>0;$('#grnOk').disabled=!ok;$('#grnMsg').textContent=ok?'All checks pass. Accepting posts the stock and creates a new lot.':'A failed check blocks acceptance. Reject the load or re-test.';return ok}
+
+/* ================= quality ================= */
+const curBatch=()=>S.batches.find(x=>x.lot===S.sel.batch)||S.batches[0];
+function release(b){b.status='released';const f=S.fg.find(x=>x.lot===b.lot);if(f&&f.status!=='blocked')f.status='avail';feed('qc',`${b.lot} released: ${fmt(b.cases)} cases now available to sell`,'ok');toast(`${b.lot} released`)}
+function openDev(b,title,root,capa){const id='DV-0'+dvN++;S.devs.unshift({id,lot:b.lot,title,owner:'QA, P. Nair',opened:now(),due:addD(tday(),7).getTime(),status:'investigating',root,capa});b.dev=id;feed('qc',`${id} opened on ${b.lot}: ${title}`,'warn');return id}
+function renderQ(){S.sel.batch=curBatch().lot;$('#qList').innerHTML=S.batches.map(b=>`<button class="qi${b.lot===S.sel.batch?' sel':''}" data-act="batch" data-v="${b.lot}"><b>${b.lot}</b><span>${esc(SKUS[b.sku].n)}, ${fmt(b.cases)} cases</span>${chip(b.status)}</button>`).join('');renderQD();renderDevs();renderSamp();renderSpcCtl();drawSpc()}
+function renderQD(){const b=curBatch(),dis=b.status==='released'?' disabled':'';
+ $('#qDetail').innerHTML=`<div class="dh"><div><h3>${b.lot}</h3><p class="sub">${esc(SKUS[b.sku].n)} · ${fmt(b.cases)} cases · made ${dY(b.made)}${b.dev?' · '+b.dev:''}</p></div>${chip(b.status)}</div>
+ <div class="checks">${specs(b.sku).map(([k,n,u,lo,hi,d])=>`<label class="ck"><span class="cn">${n}</span><input id="q-${k}" data-k="${k}" type="number" step="${d===1?'0.1':'0.01'}" value="${b.r[k]}" inputmode="decimal"${dis}><span class="cs">${dec(lo,d)} to ${dec(hi,d)} ${u}</span><span class="cr" id="qr-${k}"></span></label>`).join('')}
+ <label class="ck"><span class="cn">Micro</span><select id="q-micro"${dis}>${['Pending','Pass','Fail'].map(o=>`<option${o===b.micro?' selected':''}>${o}</option>`).join('')}</select><span class="cs">Under 10 cfu/ml, no yeast or mould</span><span class="cr" id="qr-micro"></span></label></div>
+ <p class="note" id="qNote"></p><div class="acts"><button class="btn pri" data-act="rel" id="qRel">Release lot</button><button class="btn" data-act="hold" id="qHold">Place on hold</button>${b.status==='hold'&&!b.dev?'<button class="btn" data-act="devnew">Open deviation</button>':''}<button class="btn" data-act="trace" data-v="${b.lot}">Trace this lot</button></div>`;qEval()}
+function qEval(){const b=curBatch();let all=true;specs(b.sku).forEach(([k,,,lo,hi])=>{const ok=inSpec(b.r[k],lo,hi);all=all&&ok;$('#qr-'+k).innerHTML=ok?'<span class="chip ok">In spec</span>':'<span class="chip bad">Out of spec</span>'});
+ $('#qr-micro').innerHTML=b.micro==='Pass'?'<span class="chip ok">Clear</span>':b.micro==='Fail'?'<span class="chip bad">Failed</span>':'<span class="chip warn">Incubating</span>';
+ const rel=b.status==='released';$('#qRel').disabled=rel||!all||b.micro!=='Pass';$('#qRel').textContent=rel?'Released':'Release lot';$('#qHold').disabled=rel||b.status==='hold';
+ $('#qNote').textContent=rel?'Released to available stock.':!all?'Out-of-spec readings block release.'+(b.note?' '+b.note+'.':''):b.micro!=='Pass'?(b.micro==='Fail'?'Micro failed. Hold the lot and open a deviation.':'Release waits for micro. '+b.note+'.'):'Every check passes. Ready to release.'+(b.note?' '+b.note+'.':'')}
+function renderDevs(){$('#devT').innerHTML=`<thead><tr><th>Deviation</th><th>Issue</th><th>Root cause and CAPA</th><th>Status</th><th></th></tr></thead><tbody>${S.devs.map(d=>`<tr><td><b>${d.id}</b><span class="code">${d.lot}</span></td><td>${esc(d.title)}<span class="code">${esc(d.owner)}, due ${dS(new Date(d.due))}</span></td><td>${esc(d.root)}<span class="code">${esc(d.capa)}</span></td><td>${chip(d.status)}</td><td>${d.status!=='closed'?`<button class="btn sm" data-act="devclose" data-v="${d.id}">Close</button>`:''}</td></tr>`).join('')}</tbody>`}
+function renderSamp(){$('#sampT').innerHTML=`<thead><tr><th>Time</th><th>Line</th><th>Product</th><th class="n">Brix</th><th class="n">CO₂</th><th class="n">Fill</th><th>Result</th></tr></thead><tbody>${S.samples.slice(0,10).map(s=>`<tr><td>${hmMs(s.t)}<span class="code">${s.src}</span></td><td>${s.line}</td><td>${SKUS[s.sku].s}</td><td class="n">${dec(s.brix,2)}</td><td class="n">${s.co2==null?'–':dec(s.co2,2)}</td><td class="n">${dec(s.fill,1)}</td><td>${s.ok?'<span class="chip ok">In spec</span>':'<span class="chip bad">Out</span>'}</td></tr>`).join('')||'<tr><td colspan="7" class="sub">Samples arrive every hour from each running line. Speed up the plant to see them.</td></tr>'}</tbody>`}
+function renderSpcCtl(){const r=RECIPES[SKUS[S.sel.spcSku].rec];$('#spcSku').innerHTML=Object.entries(SKUS).map(([k,v])=>`<button class="pill" data-act="spcsku" data-v="${k}" aria-pressed="${k===S.sel.spcSku}">${v.s}</button>`).join('');$('#spcPar').innerHTML=[['brix','Brix'],...(r.co2?[['co2','CO₂']]:[]),['fill','Fill volume']].map(([k,n])=>`<button class="pill" data-act="spcpar" data-v="${k}" aria-pressed="${k===S.sel.spcPar}">${n}</button>`).join('')}
+function drawSpc(){const sku=S.sel.spcSku,sp=specs(sku).find(x=>x[0]===S.sel.spcPar)||specs(sku)[0],[k,nm,u,lo,hi,d]=sp,data=S.spc[sku].slice(-24).filter(x=>x[k]!=null),svg=$('#spc'),W=Math.max(300,$('#spcW').clientWidth),H=230;if(!data.length)return;
+ const span=hi-lo,vals=data.map(x=>x[k]),ymin=Math.min(lo-span*.5,...vals),ymax=Math.max(hi+span*.5,...vals),pl=6,pr=150,pt=14,pb=30,N=Math.max(1,data.length-1),x=i=>pl+i*(W-pl-pr)/N,y=v=>pt+(ymax-v)/(ymax-ymin)*(H-pt-pb),tg=(lo+hi)/2;
+ $('#spcH').textContent=`Control chart: ${nm}, ${SKUS[sku].n}, last ${data.length} samples`;
+ let h=`<rect x="${pl}" y="${y(hi)}" width="${W-pl-pr}" height="${y(lo)-y(hi)}" fill="var(--soft)"/>`;
+ [[hi,'Upper limit','var(--red)'],[tg,'Target','var(--mute)'],[lo,'Lower limit','var(--red)']].forEach(([v,l,c],i)=>h+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-width="1.5" stroke-dasharray="${i===1?'0':'6 4'}"/><text x="${W-pr+8}" y="${y(v)+4}">${l} ${dec(v,d)}</text>`);
+ h+=`<polyline points="${data.map((v,i)=>x(i)+','+y(v[k])).join(' ')}" fill="none" stroke="var(--blue)" stroke-width="2.5"/>`+data.map((v,i)=>{const bad=!inSpec(v[k],lo,hi),near=!bad&&(v[k]>hi-span*.15||v[k]<lo+span*.15);return`<circle cx="${x(i)}" cy="${y(v[k])}" r="${bad||near?6:4}" fill="${bad?'var(--red)':near?'var(--amber)':'var(--bg)'}" stroke="${bad||near?'var(--ink)':'var(--blue)'}" stroke-width="2"><title>${hmMs(v.t)}: ${v[k]} ${u}</title></circle>`}).join('');
+ [0,Math.floor(N/2),N].forEach((i,j)=>h+=`<text x="${x(i)}" y="${H-8}" text-anchor="${j===0?'start':j===2?'end':'middle'}">${hmMs(data[i].t)}</text>`);
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=h}
+
+/* ================= maintenance ================= */
+function renderMaint(){const bd=S.tickets.filter(k=>k.type==='Breakdown'),cl=bd.filter(k=>k.status==='closed'),run=560+Math.max(0,T())*4,mtbf=run/Math.max(1,bd.length),mttr=cl.reduce((a,k)=>a+k.mins,0)/Math.max(1,cl.length),open=S.tickets.filter(k=>['open','progress'].includes(k.status)).length;
+ $('#mK').innerHTML=K([['Mean time between failures',dec(mtbf,0)+' h','last 7 days, all lines'],['Mean time to repair',dec(mttr,0)+' min','target 30 min'],['Preventive work on time','94%','last 30 days'],['Open work orders',fmt(open),open?'being worked':'none open']]);
+ const ord={open:0,progress:1,planned:2,closed:3},list=[...S.tickets].sort((a,b)=>ord[a.status]-ord[b.status]||(a.status==='closed'?b.closed-a.closed:a.opened-b.opened)),shown=[...list.filter(k=>k.status!=='closed'),...list.filter(k=>k.status==='closed').slice(0,5)];
+ $('#tkT').innerHTML=`<thead><tr><th>Work order</th><th>Asset</th><th>Type</th><th>Issue</th><th>Opened</th><th>Technician</th><th>Status</th><th></th></tr></thead><tbody>${shown.map(k=>{const a=ASSET(k.asset);return`<tr id="tk-${k.id}"><td><b>${k.id}</b></td><td>${esc(a[2])}<span class="code">${a[0]}, ${a[1]==='UT'?'Utilities':LN(a[1]).name}</span></td><td>${k.type}</td><td>${esc(k.reason)}</td><td>${k.status==='planned'?'Due '+whenMs(k.opened):whenMs(k.opened)}</td><td>${k.tech||'–'}</td><td>${chip(k.status)}${k.status==='closed'?`<span class="code">${k.mins} min</span>`:''}</td><td>${k.status==='open'?`<button class="btn sm pri" data-act="assign" data-v="${k.id}">Assign</button>`:k.status==='progress'?`<button class="btn sm" data-act="tclose" data-v="${k.id}">Close</button>`:k.status==='planned'?`<button class="btn sm" data-act="tstart" data-v="${k.id}">Start now</button>`:''}</td></tr>`}).join('')}</tbody>`;
+ const grp=[...LINES.map(l=>[l.id,l.name,l.c]),['UT','Utilities','var(--mute)']];
+ $('#assets').innerHTML=grp.map(([id,n,c])=>`<div class="agrp"><b><i style="background:${c}"></i>${n}</b><div class="atiles">${ASSETS.filter(a=>a[1]===id).map(a=>{const dn=S.tickets.some(k=>k.asset===a[0]&&k.type==='Breakdown'&&k.status!=='closed'),hl=hrsLeft(a),hc=dn?'var(--red)':a[3]<80?'var(--red)':a[3]<88?'var(--amber)':'var(--green)';return`<div class="at"><b>${esc(a[2])}</b><small>${a[0]}${dn?' · <span class="neg">breakdown open</span>':''}</small><span class="pbar"><span style="width:${dn?15:a[3]}%;background:${hc}"></span></span><small>Health ${dn?'down':a[3]+'%'} · ${hl<0?'PM overdue':'PM in '+Math.round(hl)+' h'}</small></div>`}).join('')}</div></div>`).join('');
+ const pm=ASSETS.filter(a=>hrsLeft(a)<72).sort((a,b)=>a[4]-b[4]);
+ $('#pmT').innerHTML=`<thead><tr><th>Asset</th><th>Task</th><th>Due in</th><th></th></tr></thead><tbody>${pm.map(a=>{const k=S.tickets.find(x=>x.asset===a[0]&&x.type==='Preventive'&&x.status!=='closed');return`<tr><td><b>${esc(a[2])}</b><span class="code">${a[0]}</span></td><td>${esc(PMTASK[a[0]]||'Routine service')}</td><td>${Math.max(0,Math.round(hrsLeft(a)))} h</td><td>${k?`<span class="chip info">${k.id}</span>`:`<button class="btn sm" data-act="pmplan" data-v="${a[0]}">Plan</button>`}</td></tr>`}).join('')}</tbody>`;
+ $('#spT').innerHTML=`<thead><tr><th>Part</th><th>For</th><th class="n">On hand</th><th class="n">Minimum</th><th></th></tr></thead><tbody>${S.spares.map((s,i)=>`<tr><td><b>${s[0]}</b></td><td>${esc(ASSET(s[1])[2])}</td><td class="n${s[2]<s[3]?' neg':''}">${s[2]}</td><td class="n">${s[3]}</td><td>${s[2]<s[3]?`<button class="btn sm" data-act="spare" data-v="${i}">Reorder</button>`:'<span class="chip ok">OK</span>'}</td></tr>`).join('')}</tbody>`}
+
+/* ================= traceability ================= */
+function blockLot(lot){const f=S.fg.find(x=>x.lot===lot);if(!f)return;f.status='blocked';feed('qc',`${lot} blocked for mock recall: ${fmt(f.cases+f.alloc)} cases held in the warehouse`,'bad');toast(`${lot} blocked`)}
+function copyList(lot){const f=S.fg.find(x=>x.lot===lot),txt=`Recall notice, lot ${f.lot} (${SKUS[f.sku].n})\n`+f.ships.map(x=>`${x.to}: ${x.cases} cases, ${x.dn}, ${dS(new Date(x.date))}`).join('\n');navigator.clipboard.writeText(txt).then(()=>toast('Distributor list copied'),()=>toast('Copy was blocked here. Select the list on screen instead.'))}
+function renderTrace(){if(!S.sel.lot)S.sel.lot=S.fg[0].lot;$('#tLot').value=S.sel.lot;$('#tChips').innerHTML=S.fg.map(f=>`<button class="pill" data-act="lot" data-v="${f.lot}" aria-pressed="${f.lot===S.sel.lot}">${f.lot}</button>`).join('');traceOut()}
+function traceOut(){const f=S.fg.find(x=>x.lot.toLowerCase()===S.sel.lot.toLowerCase());if(!f){$('#tOut').innerHTML='<p class="sub" style="margin-top:20px">No finished lot has that code. Pick one of the lots above.</p>';return}
+ const s=SKUS[f.sku],r=RECIPES[s.rec],l=LN(f.line),b=S.batches.find(x=>x.lot===f.lot);
+ const ins=[[`Syrup batch SY-${ymd(f.made)}-${f.line.slice(1)}`,`Blended ${dS(f.made)}, released by QA`],...r.items.map(([c])=>c==='WTR'?['Treated water',`Log WT-${ymd(f.made)}, chlorine and TDS in limit`]:[INV[c][0],`Lot ${INV[c][6]}, ${INV[c][8]}`]),...PACKS[s.pk].map(([c])=>[INV[c][0],`Lot ${INV[c][6]}, ${INV[c][8]}`])];
+ const shipped=f.ships.reduce((a,x)=>a+x.cases,0),wh=f.cases+f.alloc,dist=[...new Set(f.ships.map(x=>x.to))];
+ const outs=[...f.ships.map(x=>[x.to,`${fmt(x.cases)} cases on ${x.dn}, ${dS(new Date(x.date))}`]),...(f.alloc?[['Allocated, still in our warehouse',`${fmt(f.alloc)} cases picked for open orders`]]:[]),...(f.cases?[['Free stock in our warehouse',`${fmt(f.cases)} cases, ${f.bay}`]]:[])];
+ $('#tOut').innerHTML=`<div class="tr3"><div><h3>Made from</h3><ul class="tl" style="--c:${l.c}">${ins.map(([a,b])=>`<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join('')}</ul></div>
+ <div class="lotc"><span>Finished lot</span><b>${f.lot}</b><span>${esc(s.n)}</span><span>${l.name}, made ${dY(f.made)}</span><span>Best before ${dY(addD(f.made,s.life))}</span>${chip(f.status)}${b?`<button class="lnk" data-act="qb" data-v="${f.lot}">QC record: ${ST[b.status][0]}</button>`:''}</div>
+ <div><h3>Went to</h3><ul class="tl" style="--c:${l.c}">${outs.map(([a,b])=>`<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join('')}</ul></div></div>
+ <div id="recall"><h2>Mock recall</h2><div class="kpis"><div><span>Cases produced</span><b>${fmt(shipped+wh)}</b></div><div><span>Still in our warehouse</span><b>${fmt(wh)}</b></div><div><span>Shipped</span><b>${fmt(shipped)}</b><small>${dist.length} distributor${dist.length===1?'':'s'} to notify</small></div><div><span>Status</span><b>${ST[f.status][0]}</b></div></div>
+ <div class="acts">${f.status==='blocked'?'<span class="chip bad">Lot blocked in the warehouse</span>':`<button class="btn pri" data-act="block" data-v="${f.lot}">Block lot in warehouse</button>`}<button class="btn" id="cpBtn" data-act="copy" data-v="${f.lot}"${dist.length?'':' disabled'}>Copy distributor list</button></div></div>`}
+
+/* ================= sales and dispatch ================= */
+function allocate(o){const short=[];o.lines.forEach(ln=>{let need=ln.cases-o.alloc.filter(a=>a.sku===ln.sku).reduce((s,a)=>s+a.cases,0);S.fg.filter(f=>f.sku===ln.sku&&f.status==='avail'&&f.cases>0).sort((a,b)=>a.made-b.made).forEach(f=>{if(need<=0)return;const x=Math.min(need,f.cases);f.cases-=x;f.alloc+=x;const e=o.alloc.find(a=>a.lot===f.lot);if(e)e.cases+=x;else o.alloc.push({sku:ln.sku,lot:f.lot,cases:x});need-=x});if(need>0)short.push({sku:ln.sku,need})});o.short=short;o.status=short.length?'short':'allocated';feed('sales',`${o.id} ${short.length?'part allocated':'allocated'} from the oldest lots first`,short.length?'warn':'ok');return short}
+function dispatch(o){const dn='DN-'+dnN++;o.alloc.forEach(a=>{const f=S.fg.find(x=>x.lot===a.lot);f.alloc-=a.cases;f.ships.push({to:o.to+', '+o.city,cases:a.cases,dn,date:now()})});o.status='dispatched';o.dn=dn;
+ const lines=o.lines.map(l=>({sku:l.sku,cases:o.alloc.filter(a=>a.sku===l.sku).reduce((s,a)=>s+a.cases,0)})).filter(l=>l.cases>0),inv={id:'INV/26-27/'+invN++,so:o.id,to:o.to,city:o.city,date:now(),lines,ewb:'EWB-0'+(840+S.invoices.length),dn,veh:'Truck T-'+String(4+S.invoices.length%9).padStart(2,'0'),today:true};S.invoices.unshift(inv);o.inv=inv.id;
+ const jj=lines.find(l=>l.sku==='JJ250G');if(jj){const e=S.empties[o.to]||(S.empties[o.to]={out:0,ret:0,rate:90,brk:1.5});e.out+=jj.cases*24}
+ feed('sales',`${o.id} dispatched on ${dn} with invoice ${inv.id}: ${fmt(lines.reduce((s,l)=>s+l.cases,0))} cases to ${o.to}`,'ok');return inv}
+const invTot=i=>{const tx=i.lines.reduce((a,l)=>a+l.cases*SKUS[l.sku].price,0),g=i.lines.reduce((a,l)=>a+l.cases*SKUS[l.sku].price*SKUS[l.sku].gst/100,0);return{tx,g,tot:tx+g}};
+function atp(o){const cut=(o.due-ws.getTime())/36e5+18,t=T(),idx=S.orders.indexOf(o);return o.lines.map(ln=>{const need=ln.cases-o.alloc.filter(a=>a.sku===ln.sku).reduce((s,a)=>s+a.cases,0);if(need<=0)return null;
+ const free=S.fg.filter(f=>f.sku===ln.sku&&f.status==='avail').reduce((s,f)=>s+f.cases,0),ahead=S.orders.filter((x,j)=>x!==o&&x.status!=='dispatched'&&(x.due<o.due||(x.due===o.due&&j<idx))).reduce((s,x)=>s+x.lines.filter(l=>l.sku===ln.sku).reduce((a,l)=>a+l.cases,0)-x.alloc.filter(a=>a.sku===ln.sku).reduce((a,b)=>a+b.cases,0),0);
+ const nw=Math.max(0,Math.min(need,free-ahead)),wos=sched().filter(b=>b.type==='wo'&&b.sku===ln.sku&&endOf(b)<=cut&&stat(b,t)!=='done'),prod=wos.reduce((s,b)=>s+b.qty-made(b,t),0),fromP=Math.min(need-nw,Math.max(0,prod));return{sku:ln.sku,need,now:nw,fromP,wo:wos.at(-1),gap:need-nw-fromP}}).filter(Boolean)}
+function atpTxt(o){return atp(o).map(x=>`<span style="display:block">${SKUS[x.sku].s}: ${fmt(x.now)} now${x.fromP?`, ${fmt(x.fromP)} from ${x.wo.id} by ${when(endOf(x.wo))}`:''}${x.gap?`, <span class="neg">${fmt(x.gap)} uncovered</span>`:''}</span>`).join('')}
+function shortMsg(o){return o.short.map(x=>{const t=T(),q=S.fg.find(f=>f.sku===x.sku&&f.status==='q'&&f.cases>0),w=sched().filter(b=>b.type==='wo'&&b.sku===x.sku&&stat(b,t)!=='done').at(-1);return`<p class="note">Open: ${fmt(x.need)} cases of ${SKUS[x.sku].s}. ${w?`${w.id} covers it by ${when(endOf(w))}.`:''}${q?` Lot ${q.lot} (${fmt(q.cases)} cases) is in QC. <button class="lnk" data-act="qb" data-v="${q.lot}">Open in Quality</button>`:''}</p>`}).join('')}
+function renderSales(){const open=S.orders.filter(o=>o.status!=='dispatched'),soon=open.filter(o=>dayDiff(o.due)<=1),invT=S.invoices.filter(i=>i.today).reduce((a,i)=>a+invTot(i).tot,0),out=Object.values(S.empties).reduce((a,e)=>a+e.out,0);
+ $('#sK').innerHTML=K([['Open order value',cr(open.reduce((s,o)=>s+oVal(o),0)),open.length+' orders'],['Cases to ship in 48 hours',fmt(soon.reduce((s,o)=>s+oCases(o),0)),new Set(soon.map(o=>o.to)).size+' distributors'],['Invoiced today, with GST',inr(invT),S.invoices.filter(i=>i.today).length+' invoices'],['Returnable bottles in trade',fmt(out),'deposit ₹4 a bottle']]);
+ const tb=S.tab.sales;tabs('#slTabs','sales',[['orders','Orders'],['dispatch','Dispatch and invoices'],['empties','Returnable empties']]);['orders','dispatch','empties'].forEach(k=>$('#sl-'+k).hidden=k!==tb);
+ if(tb==='orders')$('#oT').innerHTML=`<thead><tr><th>Order</th><th>Distributor</th><th>Lines</th><th class="n">Value</th><th>Due</th><th>Available to promise</th><th>Status</th><th></th></tr></thead><tbody>${[...S.orders].reverse().map(o=>`<tr id="or-${o.id}"><td><b>${o.id}</b>${o.rush?'<span class="chip bad">Rush</span>':''}<span class="code">${o.src}</span></td><td>${esc(o.to)}<span class="code">${esc(o.city)}</span></td><td>${o.lines.map(l=>`${SKUS[l.sku].s} × ${fmt(l.cases)}`).join('<br>')}</td><td class="n">${inr(oVal(o))}</td><td>${dueTxt(o.due)}</td><td id="atp-${o.id}">${['new','short'].includes(o.status)?atpTxt(o):o.alloc.length?`<span class="code">From ${o.alloc.map(a=>a.lot+' × '+fmt(a.cases)).join(', ')}</span>`:''}</td><td>${chip(o.status)}${o.status==='short'?shortMsg(o):''}${o.inv?`<span class="code">${o.dn}, ${o.inv}</span>`:''}</td><td>${['new','short'].includes(o.status)?`<button class="btn sm pri" data-act="alloc" data-v="${o.id}">${o.status==='short'?'Retry':'Allocate'}</button>`:o.status==='allocated'?`<button class="btn sm" data-act="disp" data-v="${o.id}">Dispatch</button>`:''}</td></tr>`).join('')}</tbody>`;
+ if(tb==='dispatch'){const load=S.orders.filter(o=>o.status==='allocated'),dep=S.invoices.filter(i=>i.today);
+  $('#dockT').innerHTML=`<thead><tr><th>Dock</th><th>Truck</th><th>Order</th><th>Distributor</th><th class="n">Cases</th><th>Status</th><th></th></tr></thead><tbody>${[...load.map((o,i)=>`<tr><td>Dock ${i%3+1}</td><td>Truck T-${String(11+i).padStart(2,'0')}</td><td><b>${o.id}</b></td><td>${esc(o.to)}</td><td class="n">${fmt(oCases(o))}</td><td>${chip('loading')}</td><td><button class="btn sm pri" data-act="disp" data-v="${o.id}">Dispatch</button></td></tr>`),...dep.map(i=>`<tr><td>Gate out ${hmMs(i.date)}</td><td>${i.veh}</td><td><b>${i.so}</b></td><td>${esc(i.to)}</td><td class="n">${fmt(i.lines.reduce((a,l)=>a+l.cases,0))}</td><td>${chip('departed')}</td><td></td></tr>`)].join('')||'<tr><td colspan="7" class="sub">No trucks at the docks. Allocate an order to start loading.</td></tr>'}</tbody>`;
+  $('#invT').innerHTML=`<thead><tr><th>Invoice</th><th>Order</th><th>Distributor</th><th class="n">Taxable</th><th class="n">GST</th><th class="n">Total</th><th>E-way bill</th><th></th></tr></thead><tbody>${S.invoices.map(i=>{const v=invTot(i);return`<tr><td><b>${i.id}</b><span class="code">${whenMs(i.date)}</span></td><td>${i.so}</td><td>${esc(i.to)}</td><td class="n">${inr(v.tx)}</td><td class="n">${inr(v.g)}</td><td class="n"><b>${inr(v.tot)}</b></td><td>${i.ewb}</td><td><button class="btn sm" data-act="inv" data-v="${i.id}">View</button></td></tr>`}).join('')}</tbody>`}
+ if(tb==='empties'){const E=Object.entries(S.empties),ret=E.reduce((a,[,e])=>a+e.ret,0),rate=E.reduce((a,[,e])=>a+e.rate*e.out,0)/Math.max(1,out);
+  $('#eK').innerHTML=K([['Bottles in trade',fmt(out),'returnable 250 ml glass'],['Deposits held',inr(out*4),'₹4 a bottle'],['Returned, last 7 days',fmt(ret),'bottles back to the plant'],['Return rate',dec(rate,1)+'%','weighted by bottles out']]);
+  $('#empT').innerHTML=`<thead><tr><th>Distributor</th><th class="n">Bottles out</th><th class="n">Returned, 7 days</th><th class="n">Return rate</th><th class="n">Breakage</th><th class="n">Deposit held</th></tr></thead><tbody>${E.sort((a,b)=>b[1].out-a[1].out).map(([d,e])=>`<tr><td><b>${esc(d)}</b></td><td class="n">${fmt(e.out)}</td><td class="n">${fmt(e.ret)}</td><td class="n${e.rate<88?' neg':''}">${e.rate}%</td><td class="n${e.brk>2?' neg':''}">${dec(e.brk,1)}%</td><td class="n">${inr(e.out*4)}</td></tr>`).join('')}</tbody>`}}
+function openInv(id){const i=S.invoices.find(x=>x.id===id),v=invTot(i);
+ $('#invBody').innerHTML=`<div class="dh"><div><h2>Tax invoice ${i.id}</h2><p class="sub">${dY(new Date(i.date))} · ${i.dn} · ${i.ewb} · ${i.veh}</p></div><span class="chip info">Sample</span></div>
+ <div class="invh"><div><span class="code">From</span><b>Monsoon Springs Beverages</b>Plant 1, Maharashtra<br>GSTIN: sample</div><div><span class="code">Bill to</span><b>${esc(i.to)}</b>${esc(i.city)}, Maharashtra<br>GSTIN: sample</div></div>
+ <div class="scroll"><table><thead><tr><th>Product</th><th>HSN</th><th class="n">Cases</th><th class="n">Rate</th><th class="n">Taxable</th><th class="n">CGST</th><th class="n">SGST</th></tr></thead><tbody>${i.lines.map(l=>{const s=SKUS[l.sku],tx=l.cases*s.price,g=tx*s.gst/200;return`<tr><td>${esc(s.n)}</td><td>${s.hsn}</td><td class="n">${fmt(l.cases)}</td><td class="n">${inr(s.price)}</td><td class="n">${inr(tx)}</td><td class="n">${inr(g)}<span class="code">${s.gst/2}%</span></td><td class="n">${inr(g)}<span class="code">${s.gst/2}%</span></td></tr>`}).join('')}</tbody></table></div>
+ <dl class="facts"><div><dt>Taxable value</dt><dd>${inr(v.tx)}</dd></div><div><dt>GST</dt><dd>${inr(v.g)}</dd></div><div><dt>Invoice total</dt><dd>${inr(v.tot)}</dd></div></dl>
+ <p class="note">Intra-state supply. GST from Notification 9/2025-Central Tax (Rate). Sample document for demonstration only.</p><div class="acts" style="justify-content:flex-end"><button class="btn" data-act="close">Close</button></div>`;$('#dlgInv').showModal()}
+
+/* ================= shop-floor tablet ================= */
+function renderFloor(){const id=S.sel.floor,l=LN(id),t=T(),i=info(l,t),b=i.b,d=S.down[id];
+ $('#flLines').innerHTML=LINES.map(x=>`<button class="pill" data-act="fline" data-v="${x.id}" aria-pressed="${x.id===id}">${x.name}</button>`).join('');
+ const wo=b&&b.type==='wo'?b:null,s=wo?SKUS[wo.sku]:null,nx=sched().find(x=>x.line===id&&x.type==='wo'&&x.start>t),stc={running:'#00a05a',down:'#e6261f',cip:'#9a6a00',mnt:'#0a5cff',idle:'#5a6170'}[i.st]||'#5a6170';
+ let h=`<div class="fh"><div><span>${l.name} · Shift ${shiftOf(t)}</span><b>${wo?esc(s.n):b?esc(b.label):'No work scheduled'}</b><span>${wo?wo.id+' · lot '+wo.line+'-'+ymd(at(wo.start)):''}</span></div><span class="stt" id="flSt" style="--k:${stc}">${ST[i.st][0]}</span></div>`;
+ if(wo)h+=`<div class="fgr"><div><span>Cases packed</span><div class="big" id="flC">0</div><span id="flOf"></span><span class="pbar"><span id="flB" style="background:${l.c}"></span></span></div><div><span>Speed, per minute</span><div class="big2" id="flS">0</div><span>rated ${fmt(l.rated/60)}</span><span class="pbar"><span id="flSB" style="background:#eef1f5"></span></span></div></div>`;
+ if(d){const k=tkOfLine(id);h+=`<div class="stopi"><b style="font-size:20px">Stopped ${mins(d.since)} min: ${esc(d.reason)}</b><span style="color:#c9cfd9">${k?`Maintenance ticket ${k.id}${k.tech?', '+k.tech+' on the way':', waiting for a technician'}`:'Minor stop, no ticket needed'}</span><button class="xb go" data-act="flgo">Restart line</button></div>`}
+ else if(i.st==='running')h+=S.flStop?`<div class="stopi"><b style="font-size:20px">Why is the line stopping?</b><div class="rgrid">${REASONS.map((r,k)=>`<button data-act="flr" data-v="${k}">${r[0]}</button>`).join('')}</div><button class="gb" data-act="flx">Cancel</button></div>`:`<button class="xb stop" data-act="flstop">Stop the line</button>`;
+ else if(b)h+=`<p style="font-size:18px;margin:0">${esc(b.label)} until ${when(b.start+b.dur)}.</p>`;
+ const key=id+(nx?nx.id:''),done=S.check[key]||[];
+ h+=`<div class="flg"><div><h3>${nx?`Changeover checklist for ${esc(SKUS[nx.sku].s)} at ${when(nx.start)}`:'Changeover checklist'}</h3><div class="cl">${CHECK.map((c,k)=>`<label><input type="checkbox" data-ck="${k}" data-key="${key}"${done.includes(k)?' checked':''}> ${c}</label>`).join('')}</div><span id="flCk" style="color:#9ba4b3">${done.length} of ${CHECK.length} done</span></div>
+ <div><h3>Log a QC sample</h3>${wo?`<div class="sq"><label>Brix<input id="fsB" type="number" step="0.01" value="${RECIPES[s.rec].brix}" inputmode="decimal"></label>${RECIPES[s.rec].co2?`<label>CO₂ vol<input id="fsC" type="number" step="0.01" value="${RECIPES[s.rec].co2}" inputmode="decimal"></label>`:''}<label>Fill ml<input id="fsF" type="number" step="0.1" value="${(s.ml*1.006).toFixed(1)}" inputmode="decimal"></label></div><button class="gb" data-act="flsample">Log sample</button>`:'<p style="margin:0;color:#9ba4b3">No product running.</p>'}
+ <h3 style="margin-top:8px">Shift handover note</h3><textarea id="flN" placeholder="What the next shift needs to know">${esc(S.notes[id]||'')}</textarea><button class="gb" data-act="flnote">Save note</button></div></div>`;
+ $('#flScr').innerHTML=h;updFloor()}
+function updFloor(){const id=S.sel.floor,l=LN(id),t=T(),i=info(l,t),b=i.b;if(!$('#flSt'))return;if($('#flSt').textContent!==ST[i.st][0]){renderFloor();return}if(b&&b.type==='wo'&&$('#flC')){const m=made(b,t);$('#flC').textContent=fmt(m);$('#flOf').textContent=`of ${fmt(b.qty)} cases, ${Math.round(m/b.qty*100)}%`;$('#flB').style.width=m/b.qty*100+'%';$('#flS').textContent=fmt(i.speed);$('#flSB').style.width=i.speed/(l.rated/60)*100+'%'}}
+
+/* ================= client stories ================= */
+let SL='L4',lastTk=null,RO=null,RW=null,PP=null,QD=null;
+const rq=()=>{if(RW)return sched().find(b=>b.id===RW)?.qty||3000;const x=RO&&atp(RO)[0];return Math.max(3000,Math.ceil(((x&&x.gap)||0)/500)*500)};
+const QL=()=>S.batches.find(b=>b.sku==='LM330C')?.lot;
+function storyLine(p){const t=T(),ok=id=>{const b=curB(id,t);return b&&b.type==='wo'&&(!S.down[id]||!S.down[id].minor)};return ok(p)?p:LINES.map(l=>l.id).find(ok)||p}
+function ensureDown(id){const d=S.down[id];if(d&&d.minor)resolve(id);if(!S.down[id])stopLine(id,{reason:{L4:'Crowner jam at filler outfeed',L1:'Capper chuck fault',L2:'Seamer jam at can infeed',L3:'Straw applicator fault'}[id],key:'cap',since:now()-6*6e4});lastTk=S.down[id]?.ticket||lastTk}
+const STORIES=[
+{id:'tour',title:'Quick tour of every module',sub:'Twelve stops, one per screen. About five minutes.',steps:[
+ {v:'dashboard',sel:'#mapW',t:'Plant live. Four filling lines run like metro lines from the syrup room to the warehouse. Counters, OEE and the activity feed update by themselves. Try 60× in the top bar.'},
+ {v:'exec',sel:'#exK',t:'Executive view: revenue, margin and cost variance month to date, plus utilities per litre. No month-end spreadsheet.'},
+ {v:'planning:schedule',sel:'#gw',t:'Planning: a 36-hour schedule across three shifts with CIP and changeovers. New work orders check every component before release.'},
+ {v:'planning:mrp',sel:'#mrpT',t:'MRP nets the schedule and the next two days of the master plan against stock and open purchase orders, with order-by dates from supplier lead times.'},
+ {v:'recipes',sel:'#rLiq',t:'Recipes scale to any batch. Packaging, cost per case, margin, nutrition and GST classification all come from one formulation.'},
+ {v:'inventory',sel:'#tanks',t:'Tanks drain as the lines run and refill when the syrup room batches. Stock is by lot, with expiry and reorder points.'},
+ {v:'procure',sel:'#inb',t:'Procurement tracks trucks to the gate. Goods receipt runs incoming QC before any stock is posted.'},
+ {v:'quality',sel:'#qDetail',t:'Quality: lots release only when every check is in spec and micro is clear. In-line samples and control charts update live.'},
+ {v:'maint',sel:'#tkT',t:'Maintenance: machine stops open breakdown tickets by themselves. MTBF, MTTR and preventive plans run on real runtime.'},
+ {v:'trace',sel:'.tr3',t:'Traceability: from a finished lot back to every input lot and forward to every distributor, with a mock recall.'},
+ {v:'sales:orders',sel:'#oT',t:'Sales: available-to-promise on every order, oldest-first allocation, GST invoices with e-way bills, and returnable empties.'},
+ {v:'floor',sel:'#floorTab',t:'The shop-floor tablet: operators stop and restart lines, log samples and tick changeover checklists. All of it lands in the ERP live.'}]},
+{id:'break',title:'A breakdown on the glass line',sub:'Stop, automatic ticket, repair and the OEE impact.',steps:[
+ {v:'dashboard',pre(){SL=storyLine('L4');ensureDown(SL)},sel:()=>`.lc[data-v="${SL}"]`,t:()=>`${LN(SL).name} has stopped: ${S.down[SL]?.reason.toLowerCase()||'a machine fault'}. The stop, its reason and the work order were logged automatically.`},
+ {v:'maint',pre(){lastTk=S.down[SL]?.ticket||lastTk},sel:()=>'#tk-'+lastTk,t:()=>`Maintenance already has breakdown ticket ${lastTk}. The asset, line and critical spares are on it.`,act(){const k=S.tickets.find(x=>x.id===lastTk);if(k&&k.status==='open')assign(k,'R. Patil')},btn:'Assign a technician'},
+ {v:'maint',sel:()=>'#tk-'+lastTk,t:'The technician clears the jam and closes the ticket. The line restarts, and downtime and repair time are captured.',act(){const k=S.tickets.find(x=>x.id===lastTk);if(k&&k.status!=='closed')closeTicket(k)},btn:'Close the ticket'},
+ {v:'dashboard',sel:()=>`.lc[data-v="${SL}"]`,t:()=>`${LN(SL).name} is running again. Availability already carries the lost minutes, so the shift report needs no spreadsheet.`},
+ {v:'floor',pre(){S.sel.floor=SL},sel:'#floorTab',t:'Operators see the same line on their tablet and log stops, samples and handover notes themselves.'}]},
+{id:'rush',title:'A rush order from modern trade',sub:'Available-to-promise, a new production run and a confirmed order.',steps:[
+ {v:'sales:orders',pre(){const o2=S.orders.find(x=>x.id==='SO-8842');if(o2&&o2.status==='new')allocate(o2);if(!RO){RO=newOrder(now(),{d:1,lines:[['LM330C',1e6]],off:1,rush:true,quiet:true});const x=atp(RO)[0];RO.lines[0].cases=Math.max(6000,Math.ceil((x.now+x.fromP+2200)/500)*500);feed('sales',`Rush order ${RO.id} from ${RO.to}: ${fmt(RO.lines[0].cases)} cases of lemon soda for tomorrow`,'warn')}},sel:()=>'#or-'+RO.id,t:()=>`A rush order lands from the distributor app: ${RO.id}, ${fmt(RO.lines[0].cases)} cases of lemon soda for tomorrow.`},
+ {v:'sales:orders',sel:()=>'#atp-'+RO.id,t:()=>{const a=atp(RO)[0];return a?`Available-to-promise: ${fmt(a.now)} cases from free stock now${a.fromP?`, ${fmt(a.fromP)} from production`:''}${a.gap?`, and ${fmt(a.gap)} with no production planned`:''}.`:'The order is fully covered.'}},
+ {v:'planning:schedule',sel:()=>`.blk[data-v="${RW}"]`,t:()=>`The planner adds a ${fmt(rq())}-case lemon run on Line 2 after the overnight maintenance window. The material check passes, so it releases straight away.`,act(){if(!RW){RW=addWO('LM330C',rq());S.sel.wo=RW;feed('line',`${RW} released to Line 2 for ${RO.id}`,'info')}},btn:'Add the run'},
+ {v:'sales:orders',sel:()=>'#or-'+RO.id,t:()=>`${RO.id} is confirmed: free stock allocated oldest-first now, and the balance promised from ${RW||'the new run'}.`,act(){if(RO.status==='new')allocate(RO)},btn:'Allocate and confirm'}]},
+{id:'pulp',title:'Mango pulp runs short',sub:'MRP suggestion, purchase order, truck at the gate, incoming QC and stock.',steps:[
+ {v:'planning:mrp',sel:'#mrp-MPP',t:()=>{const m=mrp().find(x=>x.c==='MPP');return m.sug?`MRP nets the next two days of mango runs against stock and open orders. Pulp is short: it suggests ${fmt(m.sug)} kg from Pulpco Foods, ${m.late?'already inside the 3-day lead time':'to order by '+dueTxt(m.by).toLowerCase()}.`:'MRP shows mango pulp covered: an order is already open.'}},
+ {v:'procure',sel:()=>'#po-'+(PP?PP.id:''),t:()=>`One tap turns the suggestion into ${PP?PP.id:'a purchase order'} to Pulpco Foods.`,act(){const m=mrp().find(x=>x.c==='MPP');PP=openPO('MPP')||createPO('MPP',m.sug||15000)},btn:'Create the PO'},
+ {v:'procure',sel:()=>'#po-'+(PP?PP.id:''),t:'Pulpco confirms dispatch. The truck’s arrival time is tracked against the order.',act(){if(PP.status==='sent'){PP.status='transit';PP.eta=now()+20*6e4;feed('gate',`${PP.id} shipped by Pulpco Foods, ETA ${hmMs(PP.eta)}`,'info')}},btn:'Supplier ships'},
+ {v:'procure',sel:'#inb',t:'The truck reaches the gate. Stores opens the goods receipt and QA samples the pulp.',act(){if(PP.status==='transit'||PP.status==='sent'){PP.status='gate';PP.eta=now();feed('gate',`Truck for ${PP.id} at the gate: mango pulp`,'warn')}},btn:'Truck arrives'},
+ {v:'procure',sel:()=>'#po-'+(PP?PP.id:''),t:'Incoming QC checks Brix, acidity and micro on the pulp. Accept it and the stock posts with a new lot number, and the mango work orders are no longer short.',act(){openGrn(PP.id)},skip(){if(PP.status!=='received'){if(PP.status!=='gate')PP.status='gate';receivePO(PP,PP.qty)}},btn:'Open goods receipt'},
+ {v:'inventory',pre(){S.sel.filt='raw'},sel:'#inv-MPP',t:'Inventory shows the new lot straight away, and MRP stops asking for pulp.'}]},
+{id:'qc',title:'A batch fails on CO₂',sub:'QC hold, deviation, retest, release and the orders it unblocks.',steps:[
+ {v:'quality',pre(){S.sel.batch=QL()},sel:'#qDetail',t:()=>{const b=S.batches.find(x=>x.lot===QL());return `Lemon soda lot ${b.lot} is ${ST[b.status][0].toLowerCase()}: 3 of 12 samples were low on CO₂. ${fmt(b.cases)} cases cannot ship until it is resolved.`}},
+ {v:'quality',sel:'#devT',t:()=>`QA opens deviation ${QD||''}: root cause carbonator pressure drift, with a CAPA owner and due date.`.replace('deviation :','a deviation:'),act(){const b=S.batches.find(x=>x.lot===QL());QD=b.dev||openDev(b,'CO₂ below spec on 3 of 12 samples','Carbonator pressure drift on Line 2','Pressure alarm limit tightened; daily calibration check')},btn:'Open a deviation'},
+ {v:'quality',pre(){S.sel.batch=QL()},sel:'#q-co2',t:'The retest on retained samples reads 3.08 vol, inside spec.',act(){const b=S.batches.find(x=>x.lot===QL());b.r.co2=3.08;b.note='Retest passed on retained samples'},btn:'Enter the retest'},
+ {v:'quality',sel:'#qRel',t:'Release the lot. Its cases become sellable, and the deviation stays linked to the batch record.',act(){const b=S.batches.find(x=>x.lot===QL());if(b.status!=='released')release(b)},btn:'Release the lot'},
+ {v:'sales:orders',sel:'#oT',t:'Orders waiting on lemon soda can now be allocated from the released lot.'}]},
+{id:'recall',title:'A mock recall in two minutes',sub:'Trace a shipped lot both ways, block stock, notify distributors.',steps:[
+ {v:'trace',pre(){S.sel.lot=S.fg[0].lot},sel:'.tr3',t:()=>`Cola lot ${S.fg[0].lot}: back to the sugar, concentrate, CO₂ and packaging lots inside it, and forward to every distributor that received it.`},
+ {v:'trace',sel:'#recall',t:()=>{const f=S.fg[0],sh=f.ships.reduce((a,x)=>a+x.cases,0);return`Mock recall: ${fmt(sh+f.cases+f.alloc)} cases made, ${fmt(f.cases+f.alloc)} still in our warehouse, ${fmt(sh)} shipped to ${new Set(f.ships.map(x=>x.to)).size} distributors.`}},
+ {v:'trace',sel:'#recall',t:'Block the warehouse stock so nobody can pick it.',act(){if(S.fg[0].status!=='blocked')blockLot(S.fg[0].lot)},btn:'Block the lot'},
+ {v:'trace',sel:'#cpBtn',t:'Copy the distributor list, with cases and delivery notes, for the recall notice. Done in under two minutes.',act(){copyList(S.fg[0].lot)},skip(){},btn:'Copy the list'}]},
+{id:'month',title:'Month-end on one screen',sub:'Margin, cost variance, utilities and the season ahead.',steps:[
+ {v:'exec',sel:'#exK',t:()=>$('#exHead').textContent+'. Revenue and volume update live as trucks dispatch.'},
+ {v:'exec',sel:'#exVar',t:'Cost per case against standard, by product. Mango pulp and orange concentrate prices drive most of the gap.'},
+ {v:'exec',sel:'#exUtil',t:'Utilities per 1,000 litres made, from today’s production: water, energy, CO₂ and effluent against target.'},
+ {v:'planning:capacity',sel:'#fc',t:()=>$('#fHead').textContent+'. '+$('#fNote').textContent}]}];
+let story=null,stepI=0,stDone={};
+function renderStoryList(){$('#storyList').innerHTML=STORIES.map(s=>`<button data-act="story" data-v="${s.id}"><b>${esc(s.title)}</b><span>${esc(s.sub)} ${s.steps.length} steps.</span></button>`).join('')}
+function startStory(id){story=STORIES.find(s=>s.id===id);stepI=0;stDone={};const d=$('#dlgStory');if(d.open)d.close();try{localStorage.setItem('bw2-story','on')}catch(e){}showStep()}
+function showStep(){const s=story.steps[stepI];s.pre&&s.pre();go(s.v);renderStoryBar();respot(true)}
+function renderStoryBar(){if(!story){$('#story').hidden=true;return}const s=story.steps[stepI],can=s.act&&!stDone[stepI];$('#story').hidden=false;$('#stT').textContent=story.title;$('#stN').textContent=`Step ${stepI+1} of ${story.steps.length}`;$('#stX').textContent=typeof s.t==='function'?s.t():s.t;$('#stB').disabled=stepI===0;$('#stD').hidden=!can;if(can)$('#stD').textContent=s.btn||'Do it';$('#stF').textContent=stepI===story.steps.length-1?'Finish':'Next';$('#stF').className='btn sm'+(can?'':' pri')}
+function sdo(){const s=story.steps[stepI];if(s.act&&!stDone[stepI]){s.act();stDone[stepI]=1;refresh();renderStoryBar();respot(true)}}
+function snext(){const s=story.steps[stepI];if(s.act&&!stDone[stepI]){(s.skip||s.act)();stDone[stepI]=1}if(stepI<story.steps.length-1){stepI++;showStep()}else{exitStory();toast('Story finished. The plant keeps running.')}}
+function exitStory(){story=null;renderStoryBar();$$('.spot').forEach(e=>e.classList.remove('spot'));try{localStorage.setItem('bw2-story','off')}catch(e){}}
+function respot(scroll){$$('.spot').forEach(e=>e.classList.remove('spot'));if(!story)return;const s=story.steps[stepI],sel=typeof s.sel==='function'?s.sel():s.sel;let el=null;try{el=sel&&$(sel)}catch(e){}if(!el)return;if(el.tagName==='INPUT')el=el.closest('label')||el;el.classList.add('spot');if(scroll)setTimeout(()=>el.scrollIntoView({block:'center',inline:'center',behavior:reduce?'auto':'smooth'}),40)}
+
+/* ================= routing, actions, clock ================= */
+const VIEWS=['dashboard','exec','planning','recipes','inventory','procure','quality','maint','trace','sales','floor'];
+const RENDER={dashboard:showDash,exec:renderExec,planning:renderPlanning,recipes:renderRecipe,inventory:renderInv,procure:renderProcure,quality:renderQ,maint:renderMaint,trace:renderTrace,sales:renderSales,floor:renderFloor};
+function route(){const h=location.hash.slice(1),nv=VIEWS.includes(h)?h:'dashboard',ch=nv!==view;view=nv;$$('.view').forEach(s=>s.hidden=s.id!=='v-'+view);$$('#nav a').forEach(a=>a.hash==='#'+view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));RENDER[view]();if(ch)$('#main').scrollTop=0;if(story)respot(false)}
+function go(v){const[a,tb]=v.split(':');if(tb)S.tab[a]=tb;if(location.hash.slice(1)!==a)location.hash=a;route()}
+function refresh(){RENDER[view]();if(story)respot(false)}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.disabled)return;const a=el.dataset.act,v=el.dataset.v;let k,o,p,b;
+ switch(a){
+ case 'spd':setSpeed(+v);toast(+v?`Plant running at ${v}× speed`:'Plant paused');break;
+ case 'bell':go('dashboard');setTimeout(()=>$('#alerts').scrollIntoView({block:'center',behavior:reduce?'auto':'smooth'}),60);break;
+ case 'stories':renderStoryList();$('#dlgStory').showModal();break;
+ case 'story':startStory(v);break;
+ case 'sback':if(stepI>0){stepI--;showStep()}break;
+ case 'snext':snext();break;
+ case 'sdo':sdo();break;
+ case 'sexit':exitStory();break;
+ case 'reset':location.reload();break;
+ case 'close':el.closest('dialog').close();break;
+ case 'line':openLine(v);break;
+ case 'fix':resolve(S.sel.line);renderLine();refresh();break;
+ case 'stop':{const r=REASONS[+$('#lnR').value];stopLine(S.sel.line,{reason:r[0],key:r[1],minor:r[2]});renderLine();refresh();break}
+ case 'go':case 'tab':go(v);break;
+ case 'grn':openGrn(v);break;
+ case 'wo':S.sel.wo=v;renderGantt();renderWo();renderWoT();break;
+ case 'newwo':$('#woSku').value='MG200T';$('#woQty').value=4000;woPlan();$('#dlgWo').showModal();break;
+ case 'wopo':woP.short.forEach(c=>{if(!openPO(c))createPO(c,suggestQty(c))});woPlan();toast('Purchase orders sent for the shortages');break;
+ case 'po':p=createPO(v,suggestQty(v));toast(`${p.id} sent to ${INV[v][8]}`);renderInvT();break;
+ case 'mrppo':{const m=mrp().find(x=>x.c===v);p=createPO(v,m.sug);toast(`${p.id} sent to ${INV[v][8]}`);renderMrp();break}
+ case 'poall':{const m=mrp().filter(x=>x.sug>0);m.forEach(x=>createPO(x.c,x.sug));toast(`${m.length} purchase orders sent`);renderMrp();break}
+ case 'ship':p=S.pos.find(x=>x.id===v);p.status='transit';p.eta=Math.min(p.eta,now()+40*6e4);feed('gate',`${p.id} shipped by ${INV[p.code][8]}, ETA ${hmMs(p.eta)}`,'info');renderProcure();break;
+ case 'grnrej':p=S.pos.find(x=>x.id===S.sel.grn);p.status='rejected';feed('gate',`${p.id} rejected at incoming QC and returned to ${INV[p.code][8]}`,'bad');$('#dlgGrn').close();toast(`${p.id} load rejected`);refresh();break;
+ case 'sku':S.sel.sku=v;renderRecipe();break;
+ case 'filt':S.sel.filt=v;go('inventory');break;
+ case 'batch':S.sel.batch=v;renderQ();break;
+ case 'qb':S.sel.batch=v;go('quality');break;
+ case 'rel':release(curBatch());renderQ();break;
+ case 'hold':b=curBatch();b.status='hold';b.note=b.note||'Held by QA for review';{const f=S.fg.find(x=>x.lot===b.lot);if(f)f.status='q'}feed('qc',`${b.lot} placed on hold`,'bad');renderQ();break;
+ case 'devnew':openDev(curBatch(),'Out-of-spec result at release','Under investigation','To be agreed at QA review');renderQ();break;
+ case 'devclose':{const d=S.devs.find(x=>x.id===v);d.status='closed';feed('qc',`${d.id} closed with CAPA: ${d.capa}`,'ok');renderQ();break}
+ case 'spcsku':S.sel.spcSku=v;if(!RECIPES[SKUS[v].rec].co2&&S.sel.spcPar==='co2')S.sel.spcPar='brix';renderSpcCtl();drawSpc();break;
+ case 'spcpar':S.sel.spcPar=v;renderSpcCtl();drawSpc();break;
+ case 'trace':case 'lot':S.sel.lot=v;go('trace');break;
+ case 'block':blockLot(v);renderTrace();break;
+ case 'copy':copyList(v);break;
+ case 'alloc':{o=S.orders.find(x=>x.id===v);const sh=allocate(o);toast(sh.length?`${o.id} part allocated, ${fmt(sh.reduce((s,x)=>s+x.need,0))} cases still open`:`${o.id} allocated from the oldest lots first`);renderSales();break}
+ case 'disp':{o=S.orders.find(x=>x.id===v);const iv=dispatch(o);toast(`${o.id} dispatched on ${iv.dn}, invoice ${iv.id}`);renderSales();break}
+ case 'inv':openInv(v);break;
+ case 'assign':k=S.tickets.find(x=>x.id===v);assign(k);renderMaint();break;
+ case 'tclose':k=S.tickets.find(x=>x.id===v);closeTicket(k);renderMaint();break;
+ case 'tstart':k=S.tickets.find(x=>x.id===v);k.opened=now();assign(k);renderMaint();break;
+ case 'pmplan':{const as=ASSET(v);k=newTicket(as[1],as[0],'Preventive',PMTASK[as[0]]||'Routine service');k.status='planned';k.opened=now()+Math.max(1,hrsLeft(as))*36e5;feed('maint',`${k.id} planned for ${as[2].toLowerCase()}`,'info');renderMaint();break}
+ case 'spare':{const s=S.spares[+v];s[2]+=s[3]*2;feed('stock',`Spare reordered and issued from central stores: ${s[0]}`,'ok');renderMaint();break}
+ case 'fline':S.sel.floor=v;S.flStop=false;renderFloor();break;
+ case 'flstop':S.flStop=true;renderFloor();break;
+ case 'flx':S.flStop=false;renderFloor();break;
+ case 'flr':{const r=REASONS[+v];stopLine(S.sel.floor,{reason:r[0],key:r[1],minor:r[2]});S.flStop=false;toast(r[2]?'Minor stop logged':'Stop logged and maintenance ticket opened');renderFloor();break}
+ case 'flgo':resolve(S.sel.floor);renderFloor();break;
+ case 'flsample':{const l=LN(S.sel.floor),bb=curB(l.id,T());if(!bb||bb.type!=='wo')break;const vv={brix:parseFloat($('#fsB').value),co2:$('#fsC')?parseFloat($('#fsC').value):null,fill:parseFloat($('#fsF').value)};toast(sample(l,bb,now(),vv,'Tablet')?'Sample logged: in spec':'Sample out of spec: QA alerted');break}
+ case 'flnote':feed('line',`${LN(S.sel.floor).name} handover note saved`,'info');toast('Handover note saved');break;
+ }
+ if(story&&!['sdo','snext','sback','story'].includes(a))respot(false)});
+$('#woForm').addEventListener('input',woPlan);
+$('#woForm').addEventListener('submit',e=>{e.preventDefault();woPlan();if(woP.q<100)return;const id=addWO(woP.sku,woP.q);if(woP.short.length)S.shortWO.push({id,codes:woP.short});S.sel.wo=id;$('#dlgWo').close();feed('line',`${id} released to ${woP.l.name}: ${fmt(woP.q)} cases of ${SKUS[woP.sku].s}`,'info');renderProd();const b=sched().find(x=>x.id===id),g=$('#gw');toast(`${id} released to ${woP.l.name}, starts ${when(b.start)}`);g.scrollLeft=Math.max(0,84+(g.scrollWidth-84)*Math.min(b.start,SPAN)/SPAN-g.clientWidth/2)});
+$('#grnF').addEventListener('input',grnEval);$('#grnF').addEventListener('change',grnEval);
+$('#grnF').addEventListener('submit',e=>{e.preventDefault();if(!grnEval())return;const p=S.pos.find(x=>x.id===S.sel.grn);receivePO(p,+$('#grnQ').value);$('#dlgGrn').close();toast(`${p.id} received, lot ${p.lot}`);if(story){const s=story.steps[stepI];if(s.skip&&s.act)stDone[stepI]=1;renderStoryBar()}refresh()});
+$('#rL').addEventListener('input',renderRecipe);
+$('#iS').addEventListener('input',renderInvT);
+$('#qDetail').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;curBatch().r[k]=parseFloat(e.target.value);qEval()});
+$('#qDetail').addEventListener('change',e=>{if(e.target.id==='q-micro'){curBatch().micro=e.target.value;qEval()}});
+$('#tForm').addEventListener('submit',e=>{e.preventDefault();S.sel.lot=$('#tLot').value.trim();renderTrace()});
+$('#flScr').addEventListener('change',e=>{const c=e.target.dataset.ck;if(c==null)return;const key=e.target.dataset.key,l=S.check[key]||(S.check[key]=[]);if(e.target.checked){if(!l.includes(+c))l.push(+c)}else l.splice(l.indexOf(+c),1);$('#flCk').textContent=`${l.length} of ${CHECK.length} done`;if(l.length===CHECK.length)feed('line',`${LN(S.sel.floor).name} changeover checklist complete`,'ok')});
+$('#flScr').addEventListener('input',e=>{if(e.target.id==='flN')S.notes[S.sel.floor]=e.target.value});
+$('#randEv').addEventListener('change',e=>{S.rand=e.target.checked;toast(S.rand?'Random plant events on':'Random plant events off')});
+$$('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
+let n=0;
+function tick(){engine();n++;const t=T(),d=new Date(now());
+ $('#hDate').textContent=d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});$('#hTime').textContent=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});$('#hShift').textContent=shiftOf(t);
+ pJit={};LINES.forEach(l=>pJit[l.id]=.985+rnd()*.03);
+ const s=LINES.map(l=>info(l,t).st).join(),ch=s!==sig;sig=s;const al=alertList();$('#bellN').textContent=al.length;
+ const fast=!CLK.paused&&CLK.sp>=10;
+ if(view==='dashboard'){updDash();if(ch)drawMap();if(ch||n%3===0){renderAlerts(al);renderFeed();renderDue()}}
+ else if(view==='planning'){if(S.tab.planning==='schedule'&&(ch||n%(fast?3:20)===0)){renderGantt();renderWoT()}else if(S.tab.planning==='mrp'&&n%10===0)renderMrp()}
+ else if(view==='exec'){if(n%5===0)renderExec()}
+ else if(view==='inventory'){if(n%2===0)renderTanks();if(n%12===0)renderInvT()}
+ else if(view==='procure'){if(n%3===0)renderProcure()}
+ else if(view==='quality'){if(n%3===0)renderSamp();if(n%9===0)drawSpc()}
+ else if(view==='maint'){if(n%3===0)renderMaint()}
+ else if(view==='sales'){if(n%5===0)renderSales()}
+ else if(view==='floor')updFloor();
+ if($('#dlgLine').open&&n%5===0&&!$('#lnR'))renderLine();
+ if(story){respot(false);if(n%3===0)renderStoryBar()}
+ if(T()>=35.9&&!CLK.paused){setSpeed(0);toast('End of the 36-hour plan. Reset the demo from Client stories to start again.')}}
+
+/* ================= boot ================= */
+[[-96,'line','Shift handover complete: four lines staffed, no open safety items','ok'],[-81,'maint','PM completed on A-904 boiler, 2.5 h','ok'],[-63,'stock','Batch SY-411 released by QA into ST-02','ok'],[-44,'sales','New order SO-8845 from Vidarbha Beverages Depot via the distributor app','info'],[-31,'line','Line 2 minor stop, 3 min: can jam on conveyor','warn'],[-22,'qc','Line 1 sample Cola 300: all checks in spec','ok'],[-8,'gate','PO-4462 sugar truck left Sweetfield Sugars, on schedule','info']].forEach(([m,k,t,l])=>feed(k,t,l,T0+m*6e4));
+{const t=T(),bb=['L4','L1','L2','L3'].map(id=>curB(id,t)).find(x=>x&&x.type==='wo'&&t-x.start>.3&&x.start+x.dur-t>.5);if(bb)stopLine(bb.line,{reason:{L4:'Crowner jam at filler outfeed',L1:'Capper chuck fault',L2:'Seamer jam at can infeed',L3:'Straw applicator fault'}[bb.line],key:'cap',since:now()-14*6e4})}
+setSpeed(1);
+const roMap=new ResizeObserver(()=>{if(view==='dashboard')drawMap()});roMap.observe($('#mapW'));
+const roSpc=new ResizeObserver(()=>{if(view==='quality')drawSpc()});roSpc.observe($('#spcW'));
+window.addEventListener('hashchange',route);
+route();tick();setInterval(tick,1000);
+requestAnimationFrame(loop);
+let auto='on';try{auto=localStorage.getItem('bw2-story')||'on'}catch(e){}
+if(auto!=='off')startStory('tour');
+}
+</script>
+</body>
+</html>
