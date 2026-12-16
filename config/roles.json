@@ -1,0 +1,293 @@
+{
+  "_comment": "Seed definition of built-in roles. The database is the authority at run time. See erp_roles.md. Permission format: module.resource.action, '*' matches one segment. Scopes: org, site, department, team, self. approvalLimit is in rupees.",
+  "roles": [
+    {
+      "key": "managing_director",
+      "name": "Managing Director",
+      "level": 1,
+      "approvalLimit": 100000000000,
+      "description": "Organisation-wide visibility and strategic control.",
+      "grants": [
+        {
+          "scope": "org",
+          "permissions": [
+            "*.*.*"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "finance_head",
+      "name": "Finance Head",
+      "level": 3,
+      "approvalLimit": 100000000000,
+      "description": "Money control: final approval of plant expenses after the Managing Director, payments, ledger and payroll preparation.",
+      "grants": [
+        {
+          "scope": "org",
+          "permissions": [
+            "finance.accounts.*",
+            "finance.journals.*",
+            "finance.payments.*",
+            "finance.statements.*",
+            "finance.expenses.view",
+            "finance.expenses.approve",
+            "finance.expenses.export",
+            "sales.invoices.view",
+            "sales.invoices.export",
+            "sales.customers.view",
+            "sales.sales_orders.view",
+            "procurement.purchase_orders.view",
+            "procurement.purchase_orders.export",
+            "procurement.suppliers.view",
+            "hr.employees.view",
+            "hr.salary.view",
+            "hr.payroll.view",
+            "hr.payroll.create",
+            "hr.payroll.edit",
+            "hr.payroll.approve",
+            "hr.payroll.export",
+            "hr.payslips.view",
+            "inventory.items.view",
+            "inventory.lots.view",
+            "inventory.cost.view"
+          ]
+        },
+        {
+          "scope": "self",
+          "permissions": [
+            "hr.attendance.view",
+            "hr.attendance.clock",
+            "hr.leave.view",
+            "hr.leave.create",
+            "hr.leave.edit",
+            "hr.payslips.view"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "procurement_manager",
+      "name": "Procurement Manager",
+      "level": 4,
+      "approvalLimit": 0,
+      "description": "Suppliers and follow-up of deliveries. Purchase orders are raised by the Managing Director.",
+      "grants": [
+        {
+          "scope": "org",
+          "permissions": [
+            "procurement.suppliers.*",
+            "procurement.purchase_orders.view",
+            "procurement.purchase_orders.export",
+            "inventory.items.view",
+            "inventory.items.create",
+            "inventory.items.edit",
+            "inventory.lots.view",
+            "inventory.moves.view",
+            "inventory.cost.view",
+            "production.work_orders.view"
+          ]
+        },
+        {
+          "scope": "self",
+          "permissions": [
+            "hr.attendance.view",
+            "hr.attendance.clock",
+            "hr.leave.view",
+            "hr.leave.create",
+            "hr.leave.edit",
+            "hr.payslips.view"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "quality_manager",
+      "name": "Quality Manager",
+      "level": 4,
+      "approvalLimit": 0,
+      "description": "Specifications, inspections, lot release, deviations and recalls.",
+      "grants": [
+        {
+          "scope": "org",
+          "permissions": [
+            "quality.*.*",
+            "inventory.items.view",
+            "inventory.lots.view",
+            "inventory.moves.view",
+            "production.work_orders.view",
+            "production.bom.view"
+          ]
+        },
+        {
+          "scope": "self",
+          "permissions": [
+            "hr.attendance.view",
+            "hr.attendance.clock",
+            "hr.leave.view",
+            "hr.leave.create",
+            "hr.leave.edit",
+            "hr.payslips.view"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "site_manager",
+      "name": "Plant Manager",
+      "level": 5,
+      "approvalLimit": 0,
+      "description": "Runs one plant: production, stock, maintenance and people. Raises plant expenses and accepts allocated purchase orders.",
+      "grants": [
+        {
+          "scope": "site",
+          "permissions": [
+            "production.*.*",
+            "inventory.lots.view",
+            "inventory.lots.edit",
+            "inventory.lots.export",
+            "inventory.items.view",
+            "inventory.moves.view",
+            "inventory.moves.export",
+            "maintenance.*.*",
+            "quality.inspections.view",
+            "quality.deviations.view",
+            "quality.specs.view",
+            "quality.traceability.view",
+            "procurement.purchase_orders.view",
+            "procurement.purchase_orders.accept",
+            "procurement.suppliers.view",
+            "procurement.goods_receipts.create",
+            "sales.sales_orders.view",
+            "operations.tasks.*",
+            "hr.attendance.clock",
+            "hr.leave.create",
+            "hr.leave.edit",
+            "hr.payslips.view",
+            "hr.employees.view",
+            "hr.attendance.view",
+            "hr.attendance.export",
+            "hr.leave.view",
+            "hr.leave.approve",
+            "finance.expenses.view",
+            "finance.expenses.create",
+            "finance.expenses.edit",
+            "finance.expenses.export"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "supervisor",
+      "name": "Shift Supervisor",
+      "level": 6,
+      "approvalLimit": 0,
+      "description": "Accepts released work orders, runs the lines and approves the leave of line operators.",
+      "grants": [
+        {
+          "scope": "site",
+          "permissions": [
+            "production.work_orders.view",
+            "production.work_orders.edit",
+            "production.lines.view",
+            "production.lines.control",
+            "production.bom.view",
+            "inventory.items.view",
+            "inventory.lots.view",
+            "maintenance.assets.view",
+            "maintenance.tickets.view",
+            "maintenance.tickets.create",
+            "maintenance.tickets.edit",
+            "quality.inspections.view",
+            "quality.inspections.create",
+            "quality.specs.view"
+          ]
+        },
+        {
+          "scope": "team",
+          "permissions": [
+            "operations.tasks.view",
+            "operations.tasks.create",
+            "operations.tasks.edit",
+            "operations.tasks.progress",
+            "hr.attendance.view",
+            "hr.leave.view",
+            "hr.leave.approve"
+          ]
+        },
+        {
+          "scope": "self",
+          "permissions": [
+            "hr.attendance.clock",
+            "hr.leave.create",
+            "hr.leave.edit",
+            "hr.payslips.view",
+            "hr.leave.view"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "maintenance_technician",
+      "name": "Maintenance Technician",
+      "level": 7,
+      "approvalLimit": 0,
+      "description": "Works maintenance tickets for one site.",
+      "grants": [
+        {
+          "scope": "site",
+          "permissions": [
+            "maintenance.assets.view",
+            "maintenance.tickets.view",
+            "maintenance.tickets.create",
+            "maintenance.tickets.edit"
+          ]
+        },
+        {
+          "scope": "self",
+          "permissions": [
+            "operations.tasks.view",
+            "operations.tasks.progress",
+            "hr.attendance.view",
+            "hr.attendance.clock",
+            "hr.leave.view",
+            "hr.leave.create",
+            "hr.leave.edit",
+            "hr.payslips.view"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "worker",
+      "name": "Line Operator",
+      "level": 7,
+      "approvalLimit": 0,
+      "description": "Own tasks, attendance, leave and payslips; can report a machine fault.",
+      "grants": [
+        {
+          "scope": "site",
+          "permissions": [
+            "maintenance.assets.view",
+            "maintenance.tickets.create"
+          ]
+        },
+        {
+          "scope": "self",
+          "permissions": [
+            "maintenance.tickets.view",
+            "production.work_orders.view",
+            "operations.tasks.view",
+            "operations.tasks.progress",
+            "hr.attendance.view",
+            "hr.attendance.clock",
+            "hr.leave.view",
+            "hr.leave.create",
+            "hr.leave.edit",
+            "hr.payslips.view"
+          ]
+        }
+      ]
+    }
+  ]
+}

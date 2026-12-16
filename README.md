@@ -1,0 +1,33 @@
+# Brimworks Beverage ERP
+
+Manufacturing ERP for a beverage bottler. Node 24 or later; no packages to install.
+
+## Try it with sample data
+```
+npm run seed     # prints the accounts and a one-time password
+npm start        # http://127.0.0.1:3000
+```
+Sign in as `md@example.com`, `plant@example.com`, `worker@example.com` and others to see role differences. All names and figures are fictional.
+
+## Start an empty system
+Set `ERP_ADMIN_EMAIL`, then `npm run setup` and `npm start`. Add sites, departments, items and users from the screens. To start over, stop the server and delete `var/`.
+
+## Settings (environment variables)
+| Name | Default | |
+|---|---|---|
+| `PORT`, `HOST` | `3000`, `127.0.0.1` | |
+| `ERP_DATA_DIR` | `./var` | Database, files, key |
+| `ERP_SECRET_KEY` | generated file | Encrypts integration credentials |
+| `ERP_SECURE_COOKIE` | off | Set to `1` behind HTTPS |
+| `ERP_COMPANY_NAME` | Monsoon Springs Beverages | Printed on exports |
+| `ERP_ALLOW_PRIVATE_INTEGRATIONS` | off | Allow connectors to private addresses |
+
+## Layout
+`server/` API and business rules · `web/` interface · `config/` roles · `tests/` (`npm test`) · `docs/`
+
+The original plant simulation (`index.html`, `app.js`, `core/`, `data/`, `modules/`, `simulation/`, `styles/`) is unchanged. It is no longer linked from the ERP menu; a signed-in user can still open it at `/demo/`.
+
+The ERP has its own visual screens built on ERP records: Plant live (line map and material levels), Schedule board, Shop floor, Control charts, Equipment health, dashboard charts and a chart summary above each list. The sample seed includes two weeks of invented history so the charts have data.
+
+## Documentation
+[Audit](docs/ERP_SYSTEM_AUDIT.md) · [Status and limits](docs/ERP_IMPLEMENTATION_STATUS.md) · [Roles](config/erp_roles.md) · [API](docs/ERP_API_DOCUMENTATION.md) · [Database](docs/ERP_DATABASE_ARCHITECTURE.md) · [Integrations](docs/ERP_INTEGRATION_ARCHITECTURE.md)

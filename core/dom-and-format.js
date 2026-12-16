@@ -11,19 +11,8 @@
     "'": '&#39;'
   })[c]);
 
-  const fmt = n => Math.round(n).toLocaleString('en-IN');
-  const dec = (n, d) => Number(n).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const inr = n => '₹' + fmt(n);
-  const cr = n => '₹' + dec(n / 1e7, 2) + ' Cr';
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const rnd = Math.random;
-  const g3 = () => rnd() + rnd() + rnd() - 1.5;
-  let sd = 11;
-  const srnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-  const sg3 = () => srnd() + srnd() + srnd() - 1.5;
-  const pick = a => a[Math.floor(rnd() * a.length)];
-
+  
   const ST = {
     running: ['Running', 'ok'],
     down: ['Stopped', 'bad'],
@@ -40,7 +29,7 @@
     blocked: ['Blocked', 'bad'],
     new: ['New', 'info'],
     short: ['Part allocated', 'bad'],
-    allocated: ['Allocated', 'warn'],
+    allocated: ['Allocated ', 'warn'],
     dispatched: ['Dispatched', 'ok'],
     sent: ['Sent to supplier', 'info'],
     transit: ['In transit', 'info'],
