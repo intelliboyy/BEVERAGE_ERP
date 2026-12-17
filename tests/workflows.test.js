@@ -147,12 +147,12 @@ test('leave approval writes attendance; payroll deducts unpaid days', async () =
   ok(await as.finance.act('payroll_runs', run.data.id, 'build'), 'build');
   const slip = app.db.get('SELECT * FROM payslips WHERE run_id = ? AND employee_id = ?', run.data.id, emp);
   assert.equal(slip.deductions, Math.round(2400000 * 2 / 28));
-  assert.equal((await as.worker.get('/api/r/payslips')).data.total, 0, 'hidden until approved');
+  assert.ok((await as.worker.get('/api/r/payslips')).data.rows.every(p => p.run_id !== run.data.id), 'hidden until approved');
   ok(await as.finance.act('payroll_runs', run.data.id, 'submit'), 'submit');
   const a2 = id('approvals', "entity = 'payroll_runs' AND entity_id = ?", run.data.id);
   assert.equal((await as.finance.post(`/api/approvals/${a2}`, { decision: 'approved' })).status, 403, 'finance prepared it');
   ok(await as.md.post(`/api/approvals/${a2}`, { decision: 'approved' }), 'approve payroll');
-  assert.equal((await as.worker.get('/api/r/payslips')).data.total, 1);
+  assert.ok((await as.worker.get('/api/r/payslips')).data.rows.some(p => p.run_id === run.data.id), 'visible once approved');
   ok(await as.finance.act('payroll_runs', run.data.id, 'pay'), 'pay');
   assertIntegrity();
 });

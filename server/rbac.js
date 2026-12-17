@@ -57,11 +57,15 @@ function load(user) {
   };
 }
 
+/* Held only when named exactly: a wildcard such as the Managing Director's *.*.* does not include it. */
+const EXPLICIT = ['hr.employees.create'];
+const covered = (pattern, permission) => (EXPLICIT.includes(permission) ? pattern === permission : matches(pattern, permission));
+
 /** Set of data scopes in which the user holds a permission. Empty means not allowed. Deny always wins. */
 function scopes(user, permission) {
   if (user.overrides.some(o => o.effect === 'deny' && matches(o.permission, permission))) return new Set();
-  const out = new Set(user.grants.filter(g => matches(g.permission, permission)).map(g => g.scope));
-  for (const o of user.overrides) if (o.effect === 'allow' && matches(o.permission, permission)) out.add(o.scope);
+  const out = new Set(user.grants.filter(g => covered(g.permission, permission)).map(g => g.scope));
+  for (const o of user.overrides) if (o.effect === 'allow' && covered(o.permission, permission)) out.add(o.scope);
   return out;
 }
 
@@ -105,4 +109,4 @@ function scopeWhere(user, permission, shape = {}) {
   return parts.length ? { sql: `(${parts.join(' OR ')})`, params } : { sql: '0', params: [] };
 }
 
-module.exports = { SCOPES, ACTIONS, syncRoles, load, matches, scopes, can, require: require_, approvalLimit, scopeWhere };
+module.exports = { SCOPES, ACTIONS, EXPLICIT, syncRoles, load, matches, scopes, can, require: require_, approvalLimit, scopeWhere };

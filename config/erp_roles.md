@@ -110,3 +110,26 @@ To use self-service (clock, leave, payslips) the login must be linked to an empl
 | `procurement.purchase_orders.allocate` | Choose which plant receives a purchase order | Managing Director |
 
 Restarting a line that has a breakdown also needs permission to edit maintenance tickets.
+
+## Additional roles
+
+| Role | Scope | Does |
+|---|---|---|
+| HR Manager | All plants | The only role that adds employees (`hr.employees.create` is never implied by a wildcard). Employee records, attendance, leave. |
+| Sales Manager | All plants | Customers, quotations, sales orders. |
+
+## Requests and approval rules
+
+The Managing Director sets who decides each kind of request under **Admin > Approval rules**. Defaults:
+
+| Kind | First | Second |
+|---|---|---|
+| Plant expense | Managing Director | Finance Head |
+| Material, raised by a supervisor | Plant Manager | Managing Director |
+| Material, raised by a plant manager | Procurement Manager (with a supplier quote) | Managing Director |
+| Spare part | Plant Manager | |
+| Lab spend (becomes a plant expense when approved) | Plant Manager | |
+| Leave | The requester's manager | |
+| Payroll run | Managing Director | |
+
+Approval is decided by these rules (role and plant). Nobody approves their own request, two steps need two people, and purchase orders are raised only by the Managing Director.

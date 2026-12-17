@@ -27,11 +27,26 @@ export const s = (tag, props, ...children) => build(document.createElementNS(SVG
 
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/* This tab's own sign-in: kept across a refresh, not shared with other tabs. */
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, '0')).join('');
+let tab = sessionStorage.getItem('erp-tab');
+let unclaimed = !tab;
+export function newTabSession() {
+  tab = newId();
+  unclaimed = false;
+  sessionStorage.setItem('erp-tab', tab);
+}
+if (!tab) { tab = newId(); sessionStorage.setItem('erp-tab', tab); }
+/** Adds this tab to an address the browser opens itself, such as a download. */
+export const tabUrl = url => `${url}${url.includes('?') ? '&' : '?'}tab=${tab}`;
+
 export async function api(path, { method = 'GET', body, raw } = {}) {
-  const headers = {};
+  const headers = { 'x-erp-tab': tab };
+  if (unclaimed) headers['x-erp-new-tab'] = '1';
   if (state.me) headers['x-csrf-token'] = state.me.csrf;
   if (body !== undefined && !raw) headers['content-type'] = 'application/json';
   const res = await fetch('/api' + path, { method, headers, body: raw ? body : body === undefined ? undefined : JSON.stringify(body) });
+  unclaimed = false;
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && state.me) location.reload();
@@ -72,7 +87,7 @@ export const format = (v, type) => {
 };
 
 const TONE = {
-  good: ['available', 'approved', 'paid', 'received', 'completed', 'dispatched', 'done', 'closed', 'pass', 'accepted', 'converted', 'present', 'ok'],
+  good: ['ordered', 'fulfilled', 'available', 'approved', 'paid', 'received', 'completed', 'dispatched', 'done', 'closed', 'pass', 'accepted', 'converted', 'present', 'ok'],
   bad: ['blocked', 'rejected', 'cancelled', 'fail', 'absent', 'failed'],
   warn: ['pending_approval', 'pending_finance', 'pending', 'quarantine', 'in_progress', 'investigating', 'part_received', 'partial', 'open', 'allocated', 'half_day', 'queued'],
   info: ['confirmed', 'released', 'planned', 'sent', 'leave']
@@ -99,7 +114,7 @@ export function table(columns, rows, { totals, href, sort, onSort } = {}) {
     const v = row._labels?.[c.key] ?? row[c.key];
     if (c.render) return c.render(row);
     if (c.type === 'status' || c.key === 'status') return v ? chip(v) : '–';
-    return c.type === 'select' ? nice(v) : format(v, c.type);
+    return c.type === 'select' && v ? nice(v).replace(/^./, x => x.toUpperCase()) : format(v, c.type);
   };
   return h('div', { class: 'table' }, h('table', {},
     h('thead', {}, h('tr', {}, columns.map(c => h('th', { class: numeric(c) ? 'num' : null },
@@ -112,9 +127,9 @@ export function table(columns, rows, { totals, href, sort, onSort } = {}) {
         tabindex: link ? 0 : null,
         onclick: link ? e => { if (!e.target.closest('button,a,input')) location.hash = link; } : null,
         onkeydown: link ? e => { if (e.key === 'Enter' && e.target.tagName === 'TR') location.hash = link; } : null
-      }, columns.map(c => h('td', { class: numeric(c) ? 'num' : null }, cell(row, c))));
+      }, columns.map(c => h('td', { class: numeric(c) ? 'num' : null, 'data-label': c.label || '' }, cell(row, c))));
     }) : h('tr', {}, h('td', { colspan: columns.length, class: 'mute' }, 'Nothing here yet.'))),
-    totals && rows.length ? h('tfoot', {}, h('tr', {}, columns.map(c => h('td', { class: numeric(c) ? 'num' : null }, totals[c.key] == null ? '' : format(totals[c.key], c.type))))) : null));
+    totals && rows.length ? h('tfoot', {}, h('tr', {}, columns.map(c => h('td', { class: numeric(c) ? 'num' : null, 'data-label': c.label || '' }, totals[c.key] == null ? '' : format(totals[c.key], c.type))))) : null));
 }
 
 /** Modal dialog. `submit` may throw to keep the dialog open and show the message. */

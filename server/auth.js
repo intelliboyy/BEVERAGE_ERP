@@ -72,4 +72,4 @@ function changePassword(ctx, current, next) {
   audit(ctx, 'password_changed', 'users', ctx.user.id);
 }
 
-module.exports = { hashPassword, verifyPassword, checkStrength, login, logout, sessionFor, changePassword };
+module.exports = { SESSION_MAX, hashPassword, verifyPassword, checkStrength, login, logout, sessionFor, changePassword };

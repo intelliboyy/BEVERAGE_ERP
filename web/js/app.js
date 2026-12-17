@@ -1,7 +1,7 @@
 // The shell: who is signed in, the frame around every screen, and alerts.
 import { h, api, state, attempt, dialog, format } from './ui.js';
 import { signIn, choosePassword, changePassword, signOut } from './auth.js';
-import { menu } from './nav.js';
+import { menu, dock } from './nav.js';
 import { navigate, refreshLive } from './router.js';
 import { startLive, setUnread, unreadBadge, indicator } from './live.js';
 
@@ -14,20 +14,25 @@ async function notifications() {
   setUnread(0);
 }
 
+const brand = () => h('div', { class: 'brand' }, h('span', { class: 'dot' }), h('div', {}, h('b', {}, 'Brimworks'), h('small', {}, 'Beverage ERP')));
+
 function shell() {
+  const toggle = () => app.classList.toggle('open');
+  const account = () => [
+    h('button', { class: 'btn sm', onclick: changePassword }, state.me.user.name),
+    h('button', { class: 'btn sm', onclick: signOut }, 'Sign out')];
   const app = h('div', { class: 'app' },
-    h('aside', { class: 'side' },
-      h('div', { class: 'brand' }, h('span', { class: 'dot' }), h('div', {}, h('b', {}, 'Brimworks'), h('small', {}, 'Beverage ERP'))),
-      menu()),
+    h('aside', { class: 'side' }, brand(), menu(), h('div', { class: 'account phone-only' }, account())),
     h('div', {},
       h('header', { class: 'top' },
-        h('button', { class: 'btn sm menu-btn', onclick: () => app.classList.toggle('open') }, 'Menu'),
+        h('div', { class: 'phone-only' }, brand()),
         h('span', { class: 'who mute' }, new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })),
         indicator,
         h('button', { class: 'btn sm', onclick: () => attempt(notifications) }, 'Alerts', unreadBadge),
-        h('button', { class: 'btn sm', onclick: changePassword }, state.me.user.name),
-        h('button', { class: 'btn sm', onclick: signOut }, 'Sign out')),
-      h('main', {})));
+        h('span', { class: 'account desk-only' }, account())),
+      h('main', {})),
+    h('div', { class: 'scrim', onclick: toggle }),
+    dock(toggle));
   document.getElementById('root').replaceChildren(app);
 }
 
