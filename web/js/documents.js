@@ -1,5 +1,5 @@
 // The files attached to a record.
-import { h, api, attempt, toast, format } from './ui.js';
+import { h, api, attempt, toast, format, tabUrl } from './ui.js';
 
 export async function attachments(key, id, refresh) {
   const docs = await api(`/documents/${key}/${id}`);
@@ -20,8 +20,8 @@ export async function attachments(key, id, refresh) {
     h('ul', { class: 'list' }, docs.length ? docs.map(d => h('li', { 'data-key': `doc-${d.id}` },
       h('span', {}, h('b', {}, d.name), h('small', {}, `Version ${d.revision} · ${Math.ceil(d.size / 1024)} KB · ${d.uploaded_by || ''} · ${format(d.at, 'datetime')}`)),
       h('span', { class: 'acts' },
-        d.preview ? h('a', { class: 'btn sm', href: `/api/files/${d.id}?inline=1`, target: '_blank', rel: 'noopener' }, 'Preview') : null,
-        h('a', { class: 'btn sm', href: `/api/files/${d.id}` }, 'Download'),
+        d.preview ? h('a', { class: 'btn sm', href: tabUrl(`/api/files/${d.id}?inline=1`), target: '_blank', rel: 'noopener' }, 'Preview') : null,
+        h('a', { class: 'btn sm', href: tabUrl(`/api/files/${d.id}`) }, 'Download'),
         h('button', { class: 'btn sm danger', onclick: () => remove(d) }, 'Remove'))))
       : h('li', { class: 'mute' }, 'No documents attached.')),
     h('div', { class: 'tools' },

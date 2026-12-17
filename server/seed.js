@@ -76,6 +76,84 @@ function moreSamples({ ctx, act, items, lines, assets, customers, supplier, user
   }
 }
 
+/** One request at each kind of step, so every approver has something to look at. */
+function sampleRequests({ ctx, items, supplier, pune, nashik }) {
+  const raise = (actor, body) => {
+    const { id } = crud.create(ctx(actor), 'requests', body);
+    crud.act(ctx(actor), 'requests', id, 'submit', { version: 1 });
+    return id;
+  };
+  raise('supervisor', { type: 'material', site_id: pune, item_id: items.SUG, qty: 4000, description: 'Sugar for the next cola run', needed_by: addDays(today(), 4), amount: 172000 });
+  const stock = raise('plant', { type: 'material', site_id: pune, item_id: items.CAP, qty: 300000, description: 'Closures running low', needed_by: addDays(today(), 6), amount: 240000 });
+  crud.act(ctx('buyer'), 'requests', stock, 'quote', { version: 2, input: { supplier_id: supplier('Crownseal'), unit_price: 0.55, lead_days: 6 } });
+  raise('technician2', { type: 'spare', site_id: nashik, description: 'Seaming roll set for the can seamer', needed_by: addDays(today(), 3) });
+  raise('quality', { type: 'lab', site_id: pune, description: 'Brix standards and pH buffer kits', amount: 14500, needed_by: addDays(today(), 7) });
+}
+
+/** Work that has already moved through its steps, so a demo shows every stage and no screen is empty. */
+function sampleHistory({ ctx, items, supplier, pune, nashik }) {
+  const act = (actor, key, id, name, input) => crud.act(ctx(actor), key, id, name, { version: db.val(`SELECT version FROM ${key === 'leave' ? 'leave_requests' : key} WHERE id = ?`, id), input });
+  const decide = (actor, entity, id, decision = 'approved', note) =>
+    domain.decide(ctx(actor), db.val("SELECT id FROM approvals WHERE entity = ? AND entity_id = ? AND status = 'pending'", entity, id), decision, note);
+  const raise = (actor, body) => {
+    const { id } = crud.create(ctx(actor), 'requests', body);
+    act(actor, 'requests', id, 'submit');
+    return id;
+  };
+
+  /* requests: waiting for a purchase order, ordered, supplied, turned into an expense, refused */
+  const material = (actor, manager, site, code, qty, amount, description) => {
+    const id = raise(actor, { type: 'material', site_id: site, item_id: items[code], qty, amount, description, needed_by: addDays(today(), 8) });
+    decide(manager, 'requests', id);
+    decide('md', 'requests', id);
+    return id;
+  };
+  material('supervisor2', 'nashik', nashik, 'CO2', 1500, 27000, 'CO₂ refill before the weekend run');
+  const ordered = material('supervisor', 'plant', pune, 'LBC', 120000, 48000, 'Cola labels for next week');
+  act('md', 'requests', ordered, 'order', { supplier_id: supplier('Printline Labels') });
+
+  const spare = raise('technician', { type: 'spare', site_id: pune, description: 'Gripper pads for the capper', needed_by: addDays(today(), 2) });
+  decide('plant', 'requests', spare);
+  act('plant', 'requests', spare, 'fulfil');
+  const refused = raise('technician2', { type: 'spare', site_id: nashik, description: 'Spare gearbox, to keep on the shelf' });
+  decide('nashik', 'requests', refused, 'rejected', 'Raise again with a quote after the service visit');
+
+  const lab = raise('quality', { type: 'lab', site_id: nashik, description: 'Micro test media, one month', amount: 22800 });
+  decide('nashik', 'requests', lab);
+  decide('md', 'expenses', db.val('SELECT expense_id FROM requests WHERE id = ?', lab));
+
+  /* last month's payroll: Pune paid, Nashik waiting for the Managing Director */
+  const last = new Date(Date.parse(today().slice(0, 7) + '-01T00:00:00Z') - 864e5).toISOString().slice(0, 7);
+  for (const [site, finish] of [[pune, true], [nashik, false]]) {
+    const { id } = crud.create(ctx('finance'), 'payroll_runs', { period: last, site_id: site });
+    act('finance', 'payroll_runs', id, 'build');
+    act('finance', 'payroll_runs', id, 'submit');
+    if (!finish) continue;
+    decide('md', 'payroll_runs', id);
+    act('finance', 'payroll_runs', id, 'pay');
+  }
+
+  /* leave at different stages */
+  for (const [actor, from, days, type, reason, approver] of [
+    ['supervisor', 14, 1, 'casual', 'Personal work', null], ['worker2', 9, 0, 'sick', 'Medical check-up', null],
+    ['technician', 20, 2, 'earned', 'Travel home', 'plant'], ['quality', 24, 1, 'casual', 'Family function', 'md']]) {
+    const employee = db.val('SELECT e.id FROM employees e JOIN users u ON u.id = e.user_id WHERE u.email = ?', `${actor}@example.com`);
+    const { id } = crud.create(ctx(actor), 'leave', { employee_id: employee, from_date: addDays(today(), from), to_date: addDays(today(), from + days), type, reason });
+    act(actor, 'leave', id, 'submit');
+    if (approver) decide(approver, 'leave_requests', id);
+  }
+
+  /* one deviation already investigated and closed */
+  const { id: closed } = crud.create(ctx('quality'), 'deviations', {
+    title: 'Fill volume drift on the can filler', site_id: pune, due_date: addDays(today(), -2),
+    root_cause: 'Worn valve seal on head 6', capa: 'Seal replaced and the head added to weekly checks'
+  });
+  act('quality', 'deviations', closed, 'close');
+
+  /* only what still needs someone stays unread */
+  db.run("UPDATE notifications SET read_at = ? WHERE title NOT LIKE 'Approval needed%' AND title NOT LIKE '%create the purchase order' AND title NOT LIKE '%accept or reject'", nowIso());
+}
+
 function seed({ password } = {}) {
   db.open();
   rbac.syncRoles();
@@ -107,6 +185,8 @@ function seed({ password } = {}) {
     person('finance', 'Rahul Mehta', 'finance_head', pune, 'FIN', 'md', 'Finance Head', 220000);
     person('buyer', 'Imran Shaikh', 'procurement_manager', pune, 'SCM', 'md', 'Procurement Manager', 120000);
     person('quality', 'Priya Nair', 'quality_manager', pune, 'QA', 'md', 'Quality Manager', 125000);
+    person('hr', 'Neha Kulkarni', 'hr_manager', pune, 'HR', 'md', 'HR Manager', 115000);
+    person('sales', 'Vikram Rao', 'sales_manager', pune, 'SAL', 'md', 'Sales Manager', 130000);
     person('plant', 'Suresh Jadhav', 'site_manager', pune, 'PRD', 'md', 'Plant Manager, Pune', 140000);
     person('nashik', 'Meera Joshi', 'site_manager', nashik, 'PRD', 'md', 'Plant Manager, Nashik', 135000);
     person('supervisor', 'Ganesh Pawar', 'supervisor', pune, 'PRD', 'plant', 'Shift Supervisor', 55000);
@@ -286,6 +366,8 @@ function seed({ password } = {}) {
     const leave = crud.create(ctx('worker'), 'leave', { employee_id: db.val('SELECT id FROM employees WHERE user_id = ?', users.worker), from_date: addDays(today(), 10), to_date: addDays(today(), 11), type: 'casual', reason: 'Family function' });
     crud.act(ctx('worker'), 'leave', leave.id, 'submit', { version: 1 });
     moreSamples({ ctx, act: (actor, key, id, name, input) => crud.act(ctx(actor), key, id, name, { version: db.val(`SELECT version FROM ${key} WHERE id = ?`, id), input }), items, lines, assets, customers, supplier, users, dept, pune, nashik, paise });
+    sampleRequests({ ctx, items, supplier, pune, nashik, paise });
+    sampleHistory({ ctx, items, supplier, pune, nashik });
     db.run('INSERT INTO audit_log(at, action, entity) VALUES(?, ?, ?)', nowIso(), 'seed', 'database');
   });
   return pass;

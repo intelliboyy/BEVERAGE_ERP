@@ -8,6 +8,7 @@ const rbac = require('./rbac');
 const auth = require('./auth');
 const crud = require('./crud');
 const domain = require('./domain');
+const rules = require('./rules');
 const reports = require('./reports');
 const lines = require('./lines');
 const documents = require('./documents');
@@ -61,7 +62,15 @@ function readBody(req, limit) {
 }
 
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=')).filter(p => p.length === 2));
-const cookie = (value, maxAge) => `erp_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${SECURE_COOKIE ? '; Secure' : ''}`;
+const cookie = (value, maxAge, name = 'erp_session') => `${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${SECURE_COOKIE ? '; Secure' : ''}`;
+
+/* Cookies are shared by every tab of a browser, so each tab names its own session cookie.
+   Without this, signing in as someone else in one tab silently changes who the other tabs are.
+   Downloads are plain links that cannot set headers, so they pass the tab in the address. */
+function tabCookie(req, url) {
+  const tab = req.headers['x-erp-tab'] || url.searchParams.get('tab');
+  return /^[a-z0-9]{8,32}$/.test(tab || '') ? `erp_session_${tab}` : null;
+}
 
 /* Failed sign-ins per address, to slow password guessing across many accounts.
    Successful sign-ins are not counted, so a whole office behind one address is unaffected. */
@@ -102,17 +111,22 @@ const me = ctx => ({
     equipment: reports.seesPlant(ctx.user) && rbac.can(ctx.user, 'maintenance.assets.view'),
     quality: reports.seesPlant(ctx.user) && rbac.can(ctx.user, 'quality.inspections.view'),
     mrp: rbac.can(ctx.user, 'procurement.purchase_orders.create') && rbac.can(ctx.user, 'production.work_orders.view'),
-    traceability: rbac.can(ctx.user, 'quality.traceability.view')
+    traceability: rbac.can(ctx.user, 'quality.traceability.view'),
+    rules: ctx.user.level === 1 && rbac.can(ctx.user, 'admin.approvals.manage')
   }
 });
 
 route('POST', '/api/auth/login', (ctx, p, body, req, res) => {
   const s = signInFrom(ctx.ip, () => auth.login(body.email, body.password, ctx.ip));
-  json(res, 200, { data: { csrf: s.csrf } }, { 'set-cookie': cookie(s.token, s.maxAge) });
+  // The plain cookie remembers the latest sign-in, for newly opened tabs.
+  const names = ['erp_session', ctx.tabCookie].filter(Boolean);
+  json(res, 200, { data: { csrf: s.csrf } }, { 'set-cookie': names.map(n => cookie(s.token, s.maxAge, n)) });
 }, { open: true });
 route('POST', '/api/auth/logout', (ctx, p, body, req, res) => {
-  auth.logout(cookies(req).erp_session);
-  json(res, 200, { data: {} }, { 'set-cookie': cookie('', 0) });
+  const all = cookies(req);
+  const names = [ctx.tabCookie, all.erp_session === ctx.token ? 'erp_session' : null].filter(Boolean);
+  auth.logout(ctx.token);
+  json(res, 200, { data: {} }, { 'set-cookie': names.map(n => cookie('', 0, n)) });
 }, { evenIfPasswordStale: true });
 route('GET', '/api/me', ctx => me(ctx), { evenIfPasswordStale: true });
 route('POST', '/api/auth/password', (ctx, p, body) => { auth.changePassword(ctx, body.current, body.next); return {}; }, { evenIfPasswordStale: true });
@@ -190,6 +204,9 @@ route('GET', '/api/approvals', ctx => {
 });
 route('POST', '/api/approvals/:id', (ctx, p, body) => db.tx(() => { domain.decide(ctx, Number(p.id), body.decision, String(body.note || '').slice(0, 500)); return {}; }));
 
+route('GET', '/api/approval-rules', ctx => rules.list(ctx));
+route('POST', '/api/approval-rules/:key', (ctx, p, body) => rules.save(ctx, p.key, body));
+
 route('GET', '/api/notifications', ctx => ({
   unread: db.val('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL', ctx.user.id),
   items: db.all('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 30', ctx.user.id)
@@ -249,7 +266,13 @@ async function handle(req, res) {
   const ctx = { ip: req.socket.remoteAddress };
   try {
     const url = new URL(req.url, 'http://localhost');
-    const session = auth.sessionFor(cookies(req).erp_session);
+    const all = cookies(req);
+    ctx.tabCookie = tabCookie(req, url);
+    // A tab never falls back to another sign-in. Only a newly opened one may take over the latest, once.
+    const adopt = ctx.tabCookie && !all[ctx.tabCookie] && req.headers['x-erp-new-tab'] === '1';
+    ctx.token = all[ctx.tabCookie && !adopt ? ctx.tabCookie : 'erp_session'];
+    const session = auth.sessionFor(ctx.token);
+    if (adopt && session) res.setHeader('set-cookie', cookie(ctx.token, auth.SESSION_MAX / 1000, ctx.tabCookie));
     if (!url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new ApiError(405, 'method', 'Method not allowed');
       return serveStatic(req, res, url, session);

@@ -1,6 +1,8 @@
 // Form inputs built from the server's field metadata.
 import { h, api, state, toast, dialog, nice } from './ui.js';
 
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
 async function input(f, value) {
   const common = { name: f.name, required: f.required };
   if (f.type === 'ref') {
@@ -8,7 +10,11 @@ async function input(f, value) {
     if (value != null && !options.some(o => o.id === value)) options.unshift({ id: value, label: `#${value}` });
     return h('select', { ...common, value: value ?? '' }, h('option', { value: '' }, 'Choose…'), options.map(o => h('option', { value: o.id }, o.label)));
   }
-  if (f.type === 'select') return h('select', { ...common, value: value ?? (f.required ? '' : f.options[0]) }, f.required ? h('option', { value: '' }, 'Choose…') : null, f.options.map(o => h('option', { value: o }, nice(o))));
+  if (f.type === 'select') {
+    const options = (value == null && f.createOptions) || f.options;
+    const initial = value ?? (options.length === 1 ? options[0] : f.required ? '' : options[0]);
+    return h('select', { ...common, value: initial }, f.required ? h('option', { value: '' }, 'Choose…') : null, options.map(o => h('option', { value: o }, cap(nice(o)))));
+  }
   if (f.type === 'textarea') return h('textarea', { ...common, value: value ?? '' });
   if (f.type === 'bool') return h('input', { name: f.name, type: 'checkbox', checked: value === 1 || value === true });
   const types = { number: 'number', money: 'number', date: 'date', email: 'email', month: 'month', time: 'time' };
@@ -20,8 +26,17 @@ const collect = (fields, controls) => Object.fromEntries(fields.map((f, i) => [f
 
 export async function fieldSet(fields, values = {}) {
   const controls = await Promise.all(fields.map(f => input(f, values[f.name] ?? (values.id ? null : f.default ?? (f.from ? state.me.user[f.from] : null)))));
-  const node = h('div', { class: 'form' }, fields.map((f, i) => h('label', { class: 'fld' + (f.type === 'textarea' ? ' wide' : '') }, f.label + (f.required ? ' *' : ''), controls[i])));
-  return { node, read: () => collect(fields, controls) };
+  const labels = fields.map((f, i) => h('label', { class: 'fld' + (f.type === 'textarea' ? ' wide' : '') }, f.label + (f.required ? ' *' : ''), controls[i]));
+  const node = h('div', { class: 'form' }, labels);
+  // Some fields only matter for one kind of record.
+  const kind = controls[fields.findIndex(f => f.name === 'type')];
+  if (kind && fields.some(f => f.showFor)) {
+    const show = () => fields.forEach((f, i) => { if (f.showFor) labels[i].hidden = !f.showFor.includes(kind.value); });
+    kind.addEventListener('change', show);
+    show();
+  }
+  // A hidden field is sent empty.
+  return { node, read: () => Object.fromEntries(fields.map((f, i) => [f.name, labels[i].hidden ? '' : valueOf(controls[i])])) };
 }
 
 async function lineEditor(fields, existing) {

@@ -1,32 +1,64 @@
 // Sign-in, sign-out and password changes.
-import { h, api, attempt, toast, dialog } from './ui.js';
+import { h, api, attempt, toast, dialog, newTabSession } from './ui.js';
 
 const field = (label, props) => h('label', { class: 'fld' }, label, h('input', { required: true, ...props }));
-const valueOf = f => f.lastChild.value;
+const valueOf = f => f.querySelector('input').value;
 
-function authScreen(title, fields, label, submit) {
-  const error = h('p', { class: 'error', hidden: true });
-  document.getElementById('root').replaceChildren(h('div', { class: 'auth' }, h('form', {
+/** A password field with a button to check what was typed. */
+function secret(label, props) {
+  const input = h('input', { type: 'password', required: true, ...props });
+  const toggle = h('button', {
+    type: 'button', class: 'peek', 'aria-pressed': 'false',
+    onclick: () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      toggle.textContent = show ? 'Hide' : 'Show';
+      toggle.setAttribute('aria-pressed', String(show));
+    }
+  }, 'Show');
+  return h('label', { class: 'fld' }, label, h('span', { class: 'secret' }, input, toggle));
+}
+
+function authScreen({ title, subtitle, fields, label, submit, foot }) {
+  const error = h('p', { class: 'error', role: 'alert', hidden: true });
+  const button = h('button', { class: 'btn pri' }, label);
+  const form = h('form', {
     class: 'card',
     onsubmit: async e => {
       e.preventDefault();
-      try { await submit(); } catch (err) { error.textContent = err.message; error.hidden = false; }
+      error.hidden = true;
+      button.disabled = true;
+      button.classList.add('busy');
+      try { await submit(); } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        form.classList.remove('shake');
+        requestAnimationFrame(() => form.classList.add('shake'));
+      }
+      button.disabled = false;
+      button.classList.remove('busy');
     }
-  }, h('h1', {}, title), fields, error, h('button', { class: 'btn pri' }, label))));
+  }, h('span', { class: 'appicon', 'aria-hidden': 'true' }), h('div', {}, h('h1', {}, title), h('p', { class: 'mute' }, subtitle)), fields, error, button);
+  document.getElementById('root').replaceChildren(h('div', { class: 'auth' }, form, foot ? h('p', { class: 'foot' }, foot) : null));
 }
 
 export function signIn(done) {
-  const email = field('Email', { type: 'email', autocomplete: 'username' });
-  const password = field('Password', { type: 'password', autocomplete: 'current-password' });
-  authScreen('Brimworks ERP', [email, password], 'Sign in', async () => {
-    await api('/auth/login', { method: 'POST', body: { email: valueOf(email), password: valueOf(password) } });
-    await done();
+  const email = field('Email', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'none', placeholder: 'name@company.com' });
+  const password = secret('Password', { autocomplete: 'current-password' });
+  authScreen({
+    title: 'Sign in to Brimworks', subtitle: 'Beverage ERP for the Pune and Nashik plants', fields: [email, password], label: 'Sign in',
+    foot: 'Forgotten your password? Ask your administrator.',
+    submit: async () => {
+      newTabSession();
+      await api('/auth/login', { method: 'POST', body: { email: valueOf(email), password: valueOf(password) } });
+      await done();
+    }
   });
 }
 
 function passwordFields() {
-  const current = field('Current password', { type: 'password', autocomplete: 'current-password' });
-  const next = field('New password (10+ characters, letters and numbers)', { type: 'password', autocomplete: 'new-password', minlength: 10 });
+  const current = secret('Current password', { autocomplete: 'current-password' });
+  const next = secret('New password (10+ characters, letters and numbers)', { autocomplete: 'new-password', minlength: 10 });
   const save = () => api('/auth/password', { method: 'POST', body: { current: valueOf(current), next: valueOf(next) } });
   return { nodes: [current, next], save };
 }
@@ -34,7 +66,10 @@ function passwordFields() {
 /** Shown instead of the app until a temporary password is replaced. */
 export function choosePassword(done) {
   const p = passwordFields();
-  authScreen('Choose a new password', p.nodes, 'Save password', async () => { await p.save(); await done(); });
+  authScreen({
+    title: 'Choose a new password', subtitle: 'Your temporary password has to be replaced first', fields: p.nodes, label: 'Save password',
+    submit: async () => { await p.save(); await done(); }
+  });
 }
 
 export function changePassword() {

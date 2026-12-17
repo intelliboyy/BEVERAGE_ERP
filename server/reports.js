@@ -393,6 +393,12 @@ function dashboard(user) {
       kpi('Present today', one("SELECT COUNT(*) FROM attendance t WHERE $W AND date = ? AND status IN('present','half_day')", w, today()), 'number', '#/r/attendance');
     }
   }
+  if (rbac.scopes(user, 'hr.employees.view').has('org')) {
+    kpi('Employees', db.val('SELECT COUNT(*) FROM employees WHERE active = 1'), 'number', '#/r/employees');
+    kpi('Leave waiting', db.val("SELECT COUNT(*) FROM leave_requests WHERE status = 'pending_approval'"), 'number', '#/r/leave');
+    charts.push({ type: 'bars', title: 'People by department', data: db.all('SELECT d.name label, COUNT(*) value FROM employees e JOIN departments d ON d.id = e.department_id WHERE e.active = 1 GROUP BY d.id ORDER BY value DESC') });
+    charts.push({ type: 'donut', title: 'People by plant', data: db.all('SELECT s.name label, COUNT(*) value FROM employees e JOIN sites s ON s.id = e.site_id WHERE e.active = 1 GROUP BY s.id ORDER BY s.code DESC') });
+  }
   if (can('operations.tasks.view')) {
     const w = scope(user, 'operations.tasks.view', { site: 't.site_id', department: 't.department_id', owner: 't.assignee_id' });
     lists.unshift({

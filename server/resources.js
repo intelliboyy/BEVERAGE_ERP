@@ -3,7 +3,7 @@
 const db = require('./db');
 const rbac = require('./rbac');
 const domain = require('./domain');
-const { bad, conflict, nextNumber, today, nowIso } = require('./core');
+const { bad, forbidden, conflict, nextNumber, today, nowIso } = require('./core');
 
 const F = (name, label, type = 'text', extra = {}) => ({ name, label, type, ...extra });
 const req = { required: true };
@@ -397,6 +397,48 @@ define('journals', {
     for (const l of lines) { l.debit ||= 0; l.credit ||= 0; }
   },
   list: ['date', 'memo', 'site_id']
+});
+
+/* ---------- requests ---------- */
+const REQUEST = { material: 'Material', spare: 'Spare part', lab: 'Lab spend' };
+
+define('requests', {
+  module: 'operations', perm: 'operations.requests', label: 'Requests', title: 'number', search: ['number', 'description'], shape: { site: 't.site_id', owner: 't.created_by' }, number: 'RQ', editable: editableDoc,
+  fields: [F('number', 'Number', 'text', ro), sel('type', 'Type', Object.keys(REQUEST), req), site, F('description', 'What is needed', 'text', req), ref('item_id', 'Item', 'items', { showFor: ['material', 'spare'] }), F('qty', 'Quantity', 'number', { positive: true, showFor: ['material', 'spare'] }),
+    F('needed_by', 'Needed by', 'date'), F('amount', 'Estimated cost', 'money', { min: 0, showFor: ['material', 'lab'] }), ref('ticket_id', 'Maintenance ticket', 'tickets', { showFor: ['spare'] }), status, ref('po_id', 'Purchase order', 'purchase_orders', ro), ref('expense_id', 'Expense', 'expenses', ro)],
+  list: ['number', 'type', 'description', 'site_id', 'needed_by', 'status'],
+  createOptions: { type: user => Object.keys(REQUEST).filter(t => rbac.can(user, `operations.requests.${t}`)) },
+  compute(data, lines, before, ctx) {
+    const m = { ...before, ...data };
+    // Which kinds a person may raise is a permission, so it can be changed under Roles.
+    if (!rbac.can(ctx.user, `operations.requests.${m.type}`)) throw forbidden(`Your role does not raise ${REQUEST[m.type].toLowerCase()} requests`);
+    if (m.type !== 'lab' && ctx.user.level > 1 && m.site_id !== ctx.user.site_id) throw forbidden('Raise requests for your own plant');
+    if (m.type === 'material' && (!m.item_id || !m.qty)) throw bad('Choose the item and quantity');
+    if (m.type === 'lab' && !m.amount) throw bad('Give the estimated cost');
+  },
+  extra: row => ({
+    quotes: db.all('SELECT s.name supplier, q.unit_price, q.lead_days, q.note, u.name by_name FROM request_quotes q JOIN suppliers s ON s.id = q.supplier_id LEFT JOIN users u ON u.id = q.created_by WHERE q.request_id = ? ORDER BY q.unit_price', row.id)
+      .map(q => ({ ...q, unit_price: q.unit_price / 100 }))
+  }),
+  actions: [
+    action('submit', 'Send request', 'edit', is('draft'), (ctx, row) => domain.requestApproval(ctx, 'requests', row, `${REQUEST[row.type]} ${row.number}: ${row.description}`, row.amount)),
+    action('quote', 'Add supplier quote', 'quote', row => row.type === 'material' && row.status === 'pending_approval', (ctx, row, input) => {
+      if (!(Number(input.unit_price) > 0)) throw bad('Enter the quoted price');
+      db.insert('request_quotes', { request_id: row.id, supplier_id: Number(input.supplier_id), unit_price: Math.round(input.unit_price * 100), lead_days: Number(input.lead_days) || null, note: String(input.note || '').slice(0, 250) || null, created_by: ctx.user.id, at: nowIso() });
+      db.update('requests', row.id, { version: row.version + 1 });
+    }, { input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price', 'number', req), F('lead_days', 'Delivery (days)', 'number'), F('note', 'Note')] }),
+    action('order', 'Create purchase order', RAISE, row => row.type === 'material' && row.status === 'approved', (ctx, row, input) => {
+      // Loaded here: the engine itself loads this file.
+      const { id } = require('./crud').create(ctx, 'purchase_orders', {
+        supplier_id: input.supplier_id, site_id: row.site_id, expected_date: input.expected_date || row.needed_by || undefined,
+        lines: [{ item_id: row.item_id, qty: row.qty, unit_price: input.unit_price || undefined }]
+      });
+      db.update('requests', row.id, { status: 'ordered', po_id: id, version: row.version + 1 });
+      return { id: row.id, goto: `#/r/purchase_orders/${id}` };
+    }, { input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price (blank: standard cost)', 'number'), F('expected_date', 'Expected', 'date')] }),
+    action('fulfil', 'Mark as supplied', 'fulfil', row => row.type === 'spare' && row.status === 'approved', set('requests', 'fulfilled')),
+    action('cancel', 'Cancel request', 'edit', is('draft'), set('requests', 'cancelled'), { danger: true })
+  ]
 });
 
 /* ---------- organisation ---------- */

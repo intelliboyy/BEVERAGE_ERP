@@ -1,5 +1,5 @@
 // Report catalogue, a single report, and lot traceability.
-import { h, api, state, attempt, toast, table, chip, nice, format, head, card, empty, notice } from './ui.js';
+import { h, api, state, attempt, toast, table, chip, nice, format, head, card, empty, notice, tabUrl } from './ui.js';
 import { meters } from './viz.js';
 
 function catalogue() {
@@ -35,7 +35,7 @@ export async function reports(ctx) {
   const amount = report.columns.find(c => c.type === 'money');
   const label = report.columns.find(c => c.type === 'text');
   const date = (name, text) => h('label', { class: 'fld' }, text, h('input', { type: 'date', value: q[name], onchange: e => { q[name] = e.target.value; ctx.refresh(); } }));
-  const download = fmt => location.assign(`/api/reports/${key}?${new URLSearchParams({ ...q, format: fmt })}`);
+  const download = fmt => location.assign(tabUrl(`/api/reports/${key}?${new URLSearchParams({ ...q, format: fmt })}`));
 
   return [
     head(def.title, null,

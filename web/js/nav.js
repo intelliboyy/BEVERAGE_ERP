@@ -8,6 +8,7 @@ const can = name => () => state.me.can[name];
 const GROUPS = [
   ['Dashboard', null, [screen('/', 'Dashboard', () => true)]],
   ['Approvals', null, [screen('/approvals', 'Approvals', () => true)]],
+  ['Requests', null, [records('requests', 'Requests')]],
   ['Reports', null, [screen('/reports', 'Reports', () => state.me.reports.length)]],
   ['Plant', 'var(--red)', [screen('/plant', 'Live', can('plant')), screen('/schedule', 'Schedule', can('plant')),
     records('work_orders', 'Work orders'), records('production_lines', 'Lines'), records('bom_lines', 'Recipes')]],
@@ -21,7 +22,7 @@ const GROUPS = [
   ['People', 'var(--amber)', [records('employees', 'Employees'), records('attendance', 'Attendance'), records('leave', 'Leave'),
     records('payroll_runs', 'Payroll'), records('payslips', 'Payslips'), records('tasks', 'Tasks')]],
   ['Finance', 'var(--blue)', [records('expenses', 'Expenses'), records('payments', 'Payments'), records('accounts', 'Accounts'), records('journals', 'Journals')]],
-  ['Admin', 'var(--mute)', [screen('/users', 'Users', can('users')), screen('/roles', 'Roles', can('roles')),
+  ['Admin', 'var(--mute)', [screen('/users', 'Users', can('users')), screen('/roles', 'Roles', can('roles')), screen('/rules', 'Approval rules', can('rules')),
     records('sites', 'Sites'), records('departments', 'Departments'), screen('/integrations', 'Integrations', can('integrations'))]]
 ];
 
@@ -37,9 +38,17 @@ export function menu() {
     h('a', { href: `#${g.tabs[0].path}`, style: g.color ? `--c:${g.color}` : null, 'data-paths': g.tabs.map(t => t.path).join(' ') }, g.label)));
 }
 
+/** The phone's bottom bar: the first few areas, and More for the rest. */
+export function dock(more) {
+  return h('nav', { class: 'dock', 'aria-label': 'Main' },
+    visible().filter(g => g.label !== 'Reports').slice(0, 4).map(g =>
+      h('a', { href: `#${g.tabs[0].path}`, 'data-paths': g.tabs.map(t => t.path).join(' ') }, g.label === 'Dashboard' ? 'Home' : g.label)),
+    h('button', { type: 'button', class: 'more', onclick: more }, 'More'));
+}
+
 export function markNav(route) {
   const at = effective(route);
-  for (const link of document.querySelectorAll('.side nav a')) {
+  for (const link of document.querySelectorAll('.side nav a, .dock a')) {
     const on = link.dataset.paths.split(' ').some(p => covers(p, at));
     on ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current');
   }

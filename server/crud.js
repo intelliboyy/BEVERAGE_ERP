@@ -5,6 +5,7 @@ const db = require('./db');
 const rbac = require('./rbac');
 const R = require('./resources');
 const events = require('./events');
+const domain = require('./domain');
 const { bad, forbidden, notFound, conflict, audit, nextNumber } = require('./core');
 
 function resource(key) {
@@ -237,6 +238,7 @@ function detail(ctx, key, id) {
     record,
     actions: allowedActions(ctx, res, row).map(({ key, label, input, danger, note }) => ({ key, label, input, danger, note })),
     can: { edit: canEdit, delete: canDelete },
+    track: domain.track(res.table, row.id),
     ...(res.extra ? res.extra(row) : {})
   };
 }
@@ -275,7 +277,7 @@ function create(ctx, key, body) {
     const data = read(ctx.user, res.fields, body, false);
     const lines = readLines(ctx.user, res, body);
     if (res.lines && !lines?.length) throw bad('Add at least one line');
-    res.compute?.(data, lines);
+    res.compute?.(data, lines, undefined, ctx);
     Object.assign(data, res.defaults?.(ctx));
     if (res.number) data.number = nextNumber(res.number);
     if (res.fields.some(f => f.name === 'status' && f.type === 'status') && data.status === undefined) delete data.status;
@@ -311,7 +313,7 @@ function edit(ctx, key, id, body) {
     checkVersion(row, body.version);
     const data = read(ctx.user, res.fields, body, true);
     const lines = readLines(ctx.user, res, body);
-    res.compute?.(data, lines, row);
+    res.compute?.(data, lines, row, ctx);
     if (row.version != null) data.version = row.version + 1;
     db.update(res.table, row.id, data);
     if (lines) saveLines(res, row.id, lines);
@@ -362,7 +364,7 @@ function meta(user) {
       module: res.module,
       label: res.label,
       title: res.title,
-      fields: visibleFields(user, res).map(({ default: d, secret, ...f }) => ({ ...f, default: typeof d === 'function' ? d() : d })),
+      fields: visibleFields(user, res).map(({ default: d, secret, ...f }) => ({ ...f, default: typeof d === 'function' ? d() : d, createOptions: res.createOptions?.[f.name]?.(user) })),
       lines: res.lines?.fields.map(({ default: d, ...f }) => f),
       lineView: res.lineView?.map(({ default: d, ...f }) => f),
       computed: Object.entries(res.computed || {}).map(([name, c]) => ({ name, label: c.label, type: c.type })),

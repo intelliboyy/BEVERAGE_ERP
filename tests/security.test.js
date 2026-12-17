@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { start } = require('./helpers');
+const { start, PASSWORD } = require('./helpers');
 
 let app;
 const as = {};
@@ -173,4 +173,35 @@ test('input is validated and static paths cannot be traversed', async () => {
     assert.equal((await as.md.get(p)).status, 404, p);
   }
   assert.equal((await as.md.get('/demo/core/clock.js')).status, 200);
+});
+
+test('each browser tab keeps its own sign-in', async () => {
+  const jar = {};
+  const call = async (path, { tab, fresh, body, csrf } = {}) => {
+    const headers = { cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') };
+    if (tab) headers['x-erp-tab'] = tab;
+    if (fresh) headers['x-erp-new-tab'] = '1';
+    if (body) headers['content-type'] = 'application/json';
+    if (csrf) headers['x-csrf-token'] = csrf;
+    const res = await fetch(app.base + '/api' + path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body) });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(';');
+      const [name, value] = pair.split('=');
+      if (value) jar[name] = value; else delete jar[name];
+    }
+    return { status: res.status, data: (await res.json()).data };
+  };
+  const signIn = (tab, who) => call('/auth/login', { tab, body: { email: `${who}@example.com`, password: PASSWORD } });
+  const who = async (tab, fresh) => (await call('/me', { tab, fresh })).data?.user.email;
+
+  await signIn('aaaaaaaaaaaa', 'plant');
+  await signIn('bbbbbbbbbbbb', 'md');
+  assert.equal(await who('aaaaaaaaaaaa'), 'plant@example.com', 'a later sign-in elsewhere does not take over');
+  assert.equal(await who('bbbbbbbbbbbb'), 'md@example.com');
+  assert.equal(await who('cccccccccccc', true), 'md@example.com', 'a new tab takes the latest sign-in');
+
+  const me = (await call('/me', { tab: 'aaaaaaaaaaaa' })).data;
+  await call('/auth/logout', { tab: 'aaaaaaaaaaaa', csrf: me.csrf, body: {} });
+  assert.equal((await call('/me', { tab: 'aaaaaaaaaaaa' })).status, 401, 'an ended tab does not become another user');
+  assert.equal(await who('bbbbbbbbbbbb'), 'md@example.com');
 });

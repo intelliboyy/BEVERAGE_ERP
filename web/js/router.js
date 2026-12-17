@@ -9,13 +9,13 @@ import { dashboard } from './dashboard.js';
 import { approvals } from './approvals.js';
 import { reports, trace } from './reports.js';
 import { integrations } from './integrations.js';
-import { users, roles } from './admin.js';
+import { users, roles, approvalRules } from './admin.js';
 import { listPage, detailPage } from './records.js';
 import { plantLive } from './plant-live.js';
 import { schedule, qualityCharts, equipment } from './plant-views.js';
 
 const SCREENS = {
-  '': dashboard, approvals, reports, trace, integrations, users, roles,
+  '': dashboard, approvals, reports, trace, integrations, users, roles, rules: approvalRules,
   plant: plantLive, schedule, charts: qualityCharts, equipment,
   r: ctx => (ctx.args[1] ? detailPage(ctx) : listPage(ctx))
 };

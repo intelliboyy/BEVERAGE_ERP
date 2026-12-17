@@ -97,12 +97,12 @@ function saveUser(ctx, id, body) {
 function catalog() {
   const modules = {};
   for (const r of Object.values(R)) (modules[r.module] ||= new Set()).add(r.perm.split('.')[1]);
-  const extra = { finance: ['statements'], hr: ['salary'], procurement: ['goods_receipts'], inventory: ['cost'], quality: ['traceability'], admin: ['users', 'roles', 'audit'], integrations: ['connectors'], documents: ['files'] };
+  const extra = { finance: ['statements'], hr: ['salary'], procurement: ['goods_receipts'], inventory: ['cost'], quality: ['traceability'], admin: ['users', 'roles', 'audit', 'approvals'], integrations: ['connectors'], documents: ['files'] };
   for (const [m, list] of Object.entries(extra)) for (const x of list) (modules[m] ||= new Set()).add(x);
   return Object.fromEntries(Object.entries(modules).map(([m, s]) => [m, [...s].sort()]));
 }
 
-const SPECIAL = ['clock', 'progress', 'control', 'release', 'raise', 'allocate', 'accept', 'endorse'];
+const SPECIAL = ['clock', 'progress', 'control', 'release', 'raise', 'allocate', 'accept', 'endorse', 'material', 'spare', 'lab', 'quote', 'fulfil'];
 
 function checkPermission(p) {
   const [m, r, a, extra] = String(p).split('.');
@@ -113,7 +113,7 @@ function checkPermission(p) {
 
 /** Does this user hold everything the pattern expands to? */
 function holds(user, pattern) {
-  if (user.grants.some(g => g.permission === '*.*.*' && g.scope === 'org')) return true;
+  if (!rbac.EXPLICIT.includes(pattern) && user.grants.some(g => g.permission === '*.*.*' && g.scope === 'org')) return true;
   return rbac.can(user, pattern);
 }
 
@@ -158,12 +158,14 @@ function saveRole(ctx, id, body) {
       if (missing) throw forbidden(`You cannot inherit "${r.name}" because you do not hold "${missing.permission}"`);
     }
   }
+  // Grants the role already has may stay, even ones the editor does not hold (hiring belongs to HR alone).
+  const had = new Set(current ? db.all('SELECT permission FROM role_permissions WHERE role_id = ?', current.id).map(g => g.permission) : []);
   const grants = body.grants || [];
   if (!Array.isArray(grants) || grants.length > 300) throw bad('Too many permissions');
   for (const g of grants) {
     checkPermission(g.permission);
     if (!rbac.SCOPES.includes(g.scope)) throw bad('Unknown scope');
-    if (!holds(ctx.user, g.permission)) throw forbidden(`You cannot grant "${g.permission}" because you do not hold it`);
+    if (!had.has(g.permission) && !holds(ctx.user, g.permission)) throw forbidden(`You cannot grant "${g.permission}" because you do not hold it`);
   }
   return db.tx(() => {
     const row = { key, name, level, description: String(body.description || '').slice(0, 500), inherits: body.inherits || null, approval_limit: limit };

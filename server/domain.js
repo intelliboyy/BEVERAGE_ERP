@@ -4,6 +4,7 @@
 const db = require('./db');
 const rbac = require('./rbac');
 const events = require('./events');
+const rules = require('./rules');
 const { bad, conflict, forbidden, nowIso, today, addDays, round3, nextNumber, audit, notify } = require('./core');
 
 
@@ -18,11 +19,12 @@ const CHART = [
   ['2000', 'Accounts payable', 'liability'], ['2100', 'GST payable', 'liability'], ['2200', 'Salaries payable', 'liability'], ['2300', 'Expense claims payable', 'liability'],
   ['3000', 'Owner equity', 'equity'],
   ['4000', 'Product sales', 'income'], ['4100', 'Conversion cost absorbed', 'income'], ['4200', 'Stock adjustment gain', 'income'],
-  ['5000', 'Cost of goods sold', 'expense'], ['5100', 'Salaries and wages', 'expense'], ['5200', 'Repairs and maintenance', 'expense'], ['5300', 'Utilities', 'expense'], ['5400', 'Travel and office', 'expense'], ['5900', 'Stock adjustment loss', 'expense']
+  ['5000', 'Cost of goods sold', 'expense'], ['5100', 'Salaries and wages', 'expense'], ['5200', 'Repairs and maintenance', 'expense'], ['5300', 'Utilities', 'expense'], ['5500', 'Lab and testing', 'expense'], ['5400', 'Travel and office', 'expense'], ['5900', 'Stock adjustment loss', 'expense']
 ];
 
 function ensureChart() {
   for (const [code, name, type] of CHART) db.run('INSERT OR IGNORE INTO accounts(code, name, type) VALUES(?, ?, ?)', code, name, type);
+  rules.ensure();
 }
 
 const account = code => db.val('SELECT id FROM accounts WHERE code = ?', code);
@@ -100,17 +102,18 @@ function covers(user, permission, record) {
   return false;
 }
 
+/* `rule` names the approval rule in rules.js. `permission` is recorded for reference. */
 const APPROVABLE = {
   purchase_orders: { table: 'purchase_orders', permission: 'procurement.purchase_orders.approve', approved: 'approved', rejected: 'rejected' },
-  // Plant spending is approved by the Managing Director first (`permission`), then by Finance (`then`).
+  // Plant spending: by default the Managing Director, then Finance.
   expenses: {
-    table: 'expenses', permission: 'finance.expenses.endorse', then: { permission: 'finance.expenses.approve', status: 'pending_finance' }, approved: 'approved', rejected: 'rejected',
+    table: 'expenses', rule: () => 'expense', permission: 'finance.expenses.approve', approved: 'approved', rejected: 'rejected',
     onApprove(ctx, row) {
       post(ctx, { memo: `Expense ${row.number}`, lines: [[row.account_id, row.amount, 0], ['2300', 0, row.amount]], refType: 'expenses', refId: row.id, siteId: row.site_id });
     }
   },
   leave_requests: {
-    table: 'leave_requests', line: true, permission: 'hr.leave.approve', approved: 'approved', rejected: 'rejected',
+    table: 'leave_requests', rule: () => 'leave', permission: 'hr.leave.approve', approved: 'approved', rejected: 'rejected',
     onApprove(ctx, row) {
       for (let d = row.from_date; d <= row.to_date; d = addDays(d, 1)) {
         db.run('INSERT INTO attendance(employee_id, site_id, department_id, date, status) VALUES(?, ?, ?, ?, ?) ON CONFLICT(employee_id, date) DO UPDATE SET status = excluded.status',
@@ -119,12 +122,39 @@ const APPROVABLE = {
     }
   },
   payroll_runs: {
-    table: 'payroll_runs', permission: 'hr.payroll.approve', approved: 'approved', rejected: 'draft',
+    table: 'payroll_runs', rule: () => 'payroll', permission: 'hr.payroll.approve', approved: 'approved', rejected: 'draft',
     onApprove(ctx, row) {
       post(ctx, { memo: `Payroll ${row.period}`, lines: [['5100', row.total, 0], ['2200', 0, row.total]], refType: 'payroll_runs', refId: row.id, siteId: row.site_id });
     }
+  },
+  requests: {
+    table: 'requests', permission: 'operations.requests.approve', approved: 'approved', rejected: 'rejected',
+    rule(row) {
+      if (row.type !== 'material') return row.type;
+      return holdsRole(row.created_by, 'site_manager') ? 'material_plant' : 'material_supervisor';
+    },
+    check(ctx, approval, row) {
+      if (approval.role === 'procurement_manager' && !db.get('SELECT 1 FROM request_quotes WHERE request_id = ?', row.id)) {
+        throw conflict('Add at least one supplier quote before passing this on');
+      }
+    },
+    onApprove(ctx, row) {
+      if (row.type === 'lab') return labExpense(ctx, row);
+      if (row.type === 'material') notify(usersWith('procurement.purchase_orders.raise', row).filter(id => id !== ctx.user.id), `${row.number} approved: create the purchase order`, `#/r/requests/${row.id}`);
+    }
   }
 };
+
+/* An approved lab request turns into a plant expense, which follows the expense rule. */
+function labExpense(ctx, row) {
+  const number = nextNumber('EX');
+  const id = db.insert('expenses', {
+    number, date: today(), account_id: account('5500'), amount: row.amount, description: `${row.number}: ${row.description}`,
+    site_id: row.site_id, created_by: ctx.user.id
+  });
+  requestApproval(ctx, 'expenses', db.get('SELECT * FROM expenses WHERE id = ?', id), `Expense ${number}: ${row.description}`, row.amount);
+  db.run("UPDATE requests SET status = 'converted', expense_id = ? WHERE id = ?", id, row.id);
+}
 
 /* The Managing Director chooses the plant; that plant's manager accepts or sends it back. */
 const PO_LINK = id => `#/r/purchase_orders/${id}`;
@@ -160,38 +190,63 @@ function approvalRecord(entity, row) {
 }
 
 const managerOf = userId => db.val('SELECT manager_id FROM users WHERE id = ?', userId);
+const holdsRole = (userId, role) => Boolean(db.get('SELECT 1 FROM user_roles u JOIN roles r ON r.id = u.role_id WHERE u.user_id = ? AND r.key = ?', userId, role));
+/* A role with any organisation-wide grant approves for every plant; a plant role only for its own. */
+const orgWide = role => Boolean(db.get("SELECT 1 FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE r.key = ? AND p.scope = 'org'", role));
 
-// `line` requests (leave) go to the person's own manager, or the Managing Director.
-function openApproval(ctx, entity, row, title, amount, permission, requestedBy) {
-  db.insert('approvals', { entity, entity_id: row.id, title, amount, permission, requested_by: requestedBy, at: nowIso() });
+/** Whether this user is the kind of approver a step asks for. */
+function eligible(user, role, record) {
+  if (role === 'manager') {
+    const manager = record.owner_id && managerOf(record.owner_id);
+    return manager ? user.id === manager || user.level === 1 : covers(user, 'hr.leave.approve', record);
+  }
+  return user.roles.some(r => r.key === role) && (orgWide(role) || record.site_id === user.site_id);
+}
+
+const approvers = (role, record) => db.all('SELECT id, site_id, department_id FROM users WHERE active = 1').filter(u => eligible(rbac.load(u), role, record));
+
+const statusFor = (entity, role) => (entity === 'expenses' && role === 'finance_head' ? 'pending_finance' : 'pending_approval');
+
+function openApproval(ctx, entity, row, title, amount, { kind, role, next, requestedBy }) {
   const record = approvalRecord(entity, row);
-  const able = usersWith(permission, record).filter(id => id !== ctx.user.id && id !== requestedBy);
-  const manager = APPROVABLE[entity].line && managerOf(record.owner_id);
+  const others = u => u.id !== requestedBy && u.id !== ctx.user.id;
+  let able = approvers(role, record).filter(others).map(u => u.id);
+  // Nobody else can take this step: it goes to the Managing Director rather than getting stuck.
+  if (!able.length && role !== 'managing_director') {
+    role = 'managing_director';
+    if (next === role) next = null;
+    able = approvers(role, record).filter(others).map(u => u.id);
+  }
+  db.insert('approvals', { entity, entity_id: row.id, title, amount, permission: APPROVABLE[entity].permission, role, next_role: next, kind, requested_by: requestedBy, at: nowIso() });
+  // The requester's own manager hears first, when they can decide it.
+  const manager = role === 'manager' && managerOf(record.owner_id);
   notify(able.includes(manager) ? [manager] : able, `Approval needed: ${title}`, '#/approvals');
+  return role;
 }
 
 function requestApproval(ctx, entity, row, title, amount = 0) {
   const def = APPROVABLE[entity];
-  // What the Managing Director raises needs no first step from them.
-  const skip = def.then && ctx.user.level === 1;
-  db.update(def.table, row.id, { status: skip ? def.then.status : 'pending_approval', version: row.version + 1 });
-  openApproval(ctx, entity, row, title, amount, skip ? def.then.permission : def.permission, ctx.user.id);
+  const kind = def.rule(row);
+  const rule = rules.get(kind);
+  let [role, next] = [rule.first_role, rule.second_role];
+  // The first step is skipped when the requester would be its approver, or the amount is small.
+  if (next && (ctx.user.roles.some(r => r.key === role) || (amount > 0 && amount < rule.skip_below))) [role, next] = [next, null];
+  role = openApproval(ctx, entity, row, title, amount, { kind, role, next, requestedBy: ctx.user.id });
+  db.update(def.table, row.id, { status: statusFor(entity, role), version: row.version + 1 });
 }
 
 function whyNotDecide(user, approval) {
   if (approval.status !== 'pending') return 'Already decided';
-  const def = APPROVABLE[approval.entity];
-  const row = db.get(`SELECT * FROM ${def.table} WHERE id = ?`, approval.entity_id);
+  const row = db.get(`SELECT * FROM ${APPROVABLE[approval.entity].table} WHERE id = ?`, approval.entity_id);
   const record = approvalRecord(approval.entity, row);
   if (approval.requested_by === user.id || record.owner_id === user.id) return 'You cannot approve your own request';
-  if (!covers(user, approval.permission, record)) return 'Outside your approval scope';
-  if (approval.permission === def.then?.permission
-    && db.get("SELECT 1 FROM approvals WHERE entity = ? AND entity_id = ? AND status = 'approved' AND decided_by = ?", approval.entity, approval.entity_id, user.id)) {
+  if (!eligible(user, approval.role, record)) return 'This is not yours to approve';
+  if (db.get("SELECT 1 FROM approvals WHERE entity = ? AND entity_id = ? AND status = 'approved' AND decided_by = ?", approval.entity, approval.entity_id, user.id)) {
     return 'The second approval needs a different person';
   }
-  const manager = def.line && record.owner_id && managerOf(record.owner_id);
-  if (manager && manager !== user.id && user.level > 1) return 'Only their manager or the Managing Director can decide this';
-  if (approval.amount > rbac.approvalLimit(user, approval.permission)) return 'Amount is above your approval limit';
+  // Money is only released within the approving role's limit.
+  if (rules.DEFAULTS[approval.kind]?.money && !approval.next_role && approval.role !== 'manager'
+    && approval.amount > db.val('SELECT approval_limit FROM roles WHERE key = ?', approval.role)) return 'Amount is above your approval limit';
   return null;
 }
 
@@ -203,19 +258,34 @@ function decide(ctx, approvalId, decision, note) {
   if (why) throw why === 'Already decided' ? conflict(why) : forbidden(why);
   const def = APPROVABLE[a.entity];
   const row = db.get(`SELECT * FROM ${def.table} WHERE id = ?`, a.entity_id);
+  if (decision === 'approved') def.check?.(ctx, a, row);
   db.update('approvals', a.id, { status: decision, decided_by: ctx.user.id, decided_at: nowIso(), note: note || null });
   const link = `#/r/${a.entity === 'leave_requests' ? 'leave' : a.entity}/${a.entity_id}`;
   audit(ctx, decision, a.entity, a.entity_id, { note });
-  if (decision === 'approved' && def.then && a.permission === def.permission) {
-    db.update(def.table, row.id, { status: def.then.status, version: row.version + 1 });
-    openApproval(ctx, a.entity, row, a.title, a.amount, def.then.permission, a.requested_by);
-    notify([a.requested_by], `${a.title}: approved, now with Finance`, link);
+  if (decision === 'approved' && a.next_role) {
+    const role = openApproval(ctx, a.entity, row, a.title, a.amount, { kind: a.kind, role: a.next_role, next: null, requestedBy: a.requested_by });
+    db.update(def.table, row.id, { status: statusFor(a.entity, role), version: row.version + 1 });
+    notify([a.requested_by], `${a.title}: approved, now with ${rules.roleName(role)}`, link);
     return;
   }
   db.update(def.table, row.id, { status: def[decision], version: row.version + 1 });
   if (decision === 'approved') def.onApprove?.(ctx, row);
   notify([a.requested_by], `${a.title}: ${decision}`, link);
   events.emit(`${a.entity}.${decision}`, { id: row.id });
+}
+
+/** The steps a record has been through, and the one it is waiting on. */
+function track(entity, id) {
+  if (entity === 'purchase_orders' || !APPROVABLE[entity]) return undefined;
+  const steps = db.all('SELECT a.*, u.name requester, d.name decider FROM approvals a JOIN users u ON u.id = a.requested_by LEFT JOIN users d ON d.id = a.decided_by WHERE a.entity = ? AND a.entity_id = ? ORDER BY a.id', entity, id);
+  if (!steps.length) return undefined;
+  const out = [{ label: 'Raised', who: steps[0].requester, state: 'done' }];
+  for (const a of steps) {
+    out.push({ label: rules.roleName(a.role), who: a.decider, note: a.note, state: a.status === 'approved' ? 'done' : a.status === 'rejected' ? 'bad' : 'on' });
+  }
+  const last = steps[steps.length - 1];
+  if (last.status === 'pending' && last.next_role) out.push({ label: rules.roleName(last.next_role), state: '' });
+  return out;
 }
 
 /* ---------- procurement ---------- */
@@ -538,7 +608,7 @@ function createSuggestedOrders(ctx, siteId) {
 
 module.exports = {
   allocatePurchaseOrder,
-  CHART, ensureChart, post, move, createLot, onHand, usersWith, covers, requestApproval, decide, whyNotDecide,
+  CHART, ensureChart, post, move, createLot, onHand, usersWith, covers, requestApproval, decide, whyNotDecide, track,
   expectStatus, acceptAllocation, rejectAllocation, submitPurchaseOrder, receivePurchaseOrder, pay, convertQuotation, confirmOrder, allocateOrder, dispatchOrder, cancelOrder,
   materialCheck, releaseWorkOrder, completeWorkOrder, evaluate, releaseLot, rejectLot, trace, buildPayroll, payPayroll, mrp, createSuggestedOrders
 };

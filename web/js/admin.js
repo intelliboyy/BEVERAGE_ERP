@@ -124,3 +124,32 @@ export async function roles(ctx) {
         r.is_system ? null : h('button', { class: 'btn sm danger', onclick: () => remove(r) }, 'Delete')) : null)))
   ];
 }
+
+/* ---------- approval rules ---------- */
+
+async function editRule(rule, choices, refresh) {
+  const select = (value, none) => h('select', { value }, none ? h('option', { value: '' }, none) : null, choices.map(c => h('option', { value: c.key }, c.name)));
+  const first = select(rule.first_role);
+  const second = select(rule.second_role, 'No second step');
+  const skip = h('input', { type: 'number', min: 0, step: 'any', value: rule.skip_below });
+  dialog(rule.label, h('div', {}, h('div', { class: 'form' }, labelled([['First approval', first], ['Second approval', second],
+    ...(rule.amount ? [['Skip the first step under (₹, 0 = never)', skip]] : [])])),
+    h('p', { class: 'mute' }, 'Applies to requests sent from now on. Nobody can approve their own request.')), async () => {
+    await api(`/approval-rules/${rule.key}`, { method: 'POST', body: { first_role: first.value, second_role: second.value, skip_below: skip.value } });
+    toast('Rule saved');
+    await refresh();
+  });
+}
+
+export async function approvalRules(ctx) {
+  const d = await api('/approval-rules');
+  const name = key => d.roles.find(r => r.key === key)?.name || key;
+  const step = (text, kind) => h('li', { class: kind }, text);
+  return [
+    head('Approval rules', 'Who decides each kind of request. Purchase orders are always raised by the Managing Director.'),
+    h('div', { class: 'grid' }, d.rules.map(r => h('section', { class: 'card rule', 'data-key': `rule-${r.key}` },
+      h('h2', {}, r.label, h('button', { class: 'btn sm', onclick: () => editRule(r, d.roles, ctx.refresh) }, 'Edit')),
+      h('ol', { class: 'chain' }, step('Raised', 'start'), step(name(r.first_role)), r.second_role ? step(name(r.second_role)) : null),
+      r.skip_below ? h('p', { class: 'mute' }, `Under ${short(r.skip_below)} goes straight to ${name(r.second_role)}`) : null)))
+  ];
+}

@@ -1,9 +1,10 @@
 // Generic list and detail screens driven by the server's resource metadata.
-import { h, api, state, attempt, table, chip, nice, format, head, card, empty, notice, resource } from './ui.js';
+import { h, api, state, attempt, table, chip, nice, format, head, card, empty, notice, resource, tabUrl } from './ui.js';
 import { openForm, runAction } from './fields.js';
 import { insights } from './insights.js';
 import { attachments } from './documents.js';
 
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const denied = () => notice('No access', 'You do not have access to this page.');
 
 const column = (r, name) => {
@@ -46,7 +47,7 @@ export async function listPage(ctx) {
   const create = () => attempt(() => openForm(r, null, id => { if (r.can.view) location.hash = `#/r/${key}/${id}`; else ctx.refresh(); }));
 
   const title = head(r.label, null,
-    r.can.export ? ['csv', 'xlsx', 'pdf'].map(fmt => h('a', { class: 'btn sm', href: '#', onclick: e => { e.preventDefault(); location.assign(`/api/export/${key}?${query()}&format=${fmt}`); } }, fmt.toUpperCase())) : null,
+    r.can.export ? ['csv', 'xlsx', 'pdf'].map(fmt => h('a', { class: 'btn sm', href: '#', onclick: e => { e.preventDefault(); location.assign(tabUrl(`/api/export/${key}?${query()}&format=${fmt}`)); } }, fmt.toUpperCase())) : null,
     r.can.create ? h('button', { class: 'btn pri', onclick: create }, 'New') : null);
   if (!r.can.view) return [title, empty('You can create these records but not browse them.')];
 
@@ -72,9 +73,9 @@ const flowSteps = (steps, current) => h('ol', { class: 'flow' }, steps.map((step
   h('li', { class: step === current ? 'on' : steps.indexOf(current) > i ? 'done' : '' }, nice(step))));
 
 function facts(r, record) {
-  return h('dl', { class: 'facts' }, r.fields.map(f => {
+  return h('dl', { class: 'facts' }, r.fields.filter(f => !f.showFor || f.showFor.includes(record.type)).map(f => {
     const value = record._labels?.[f.name] ?? record[f.name];
-    return h('div', {}, h('dt', {}, f.label), h('dd', {}, f.type === 'status' && value ? chip(value) : f.type === 'select' ? nice(value) || '–' : format(value, f.type)));
+    return h('div', {}, h('dt', {}, f.label), h('dd', {}, f.type === 'status' && value ? chip(value) : f.type === 'select' ? cap(nice(value)) || '–' : format(value, f.type)));
   }));
 }
 
@@ -84,6 +85,13 @@ function lineTable(r, record) {
   if (record.lines.some(l => l.received_qty != null)) columns.push({ key: 'received_qty', label: 'Received', type: 'number' });
   return card('Lines', table(columns, record.lines));
 }
+
+const tracker = steps => card('Progress', h('ol', { class: 'flow track' }, steps.map(s =>
+  h('li', { class: s.state }, h('b', {}, s.label), s.who ? h('small', {}, s.who) : s.state === 'on' ? h('small', {}, 'Waiting') : null, s.note ? h('small', {}, s.note) : null))));
+
+const quoteTable = quotes => card('Supplier quotes', table([
+  { key: 'supplier', label: 'Supplier' }, { key: 'unit_price', label: 'Unit price', type: 'money' }, { key: 'lead_days', label: 'Delivery (days)', type: 'number' },
+  { key: 'note', label: 'Note' }, { key: 'by_name', label: 'Added by' }], quotes));
 
 const materialCheck = materials => card('Material check', table([
   { key: 'name', label: 'Material' }, { key: 'need', label: 'Needed', type: 'number' }, { key: 'have', label: 'Available', type: 'number' }, { key: 'uom', label: 'Unit' },
@@ -108,13 +116,15 @@ export async function detailPage(ctx) {
         d.actions.map((a, i) => h('button', { class: `btn ${a.danger ? 'danger' : i === 0 ? 'pri' : ''}`, 'data-key': `act-${a.key}`, onclick: () => run(a) }, a.label)),
         d.can.edit ? h('button', { class: 'btn', 'data-key': 'edit', onclick: edit }, 'Edit') : null,
         d.can.delete ? h('button', { class: 'btn danger', 'data-key': 'delete', onclick: remove }, 'Delete') : null,
-        r.pdf && r.can.export ? [h('a', { class: 'btn', href: `/api/print/${key}/${id}` }, 'Download PDF'), h('a', { class: 'btn', href: `/api/print/${key}/${id}?inline=1`, target: '_blank', rel: 'noopener' }, 'Print view')] : null,
+        r.pdf && r.can.export ? [h('a', { class: 'btn', href: tabUrl(`/api/print/${key}/${id}`) }, 'Download PDF'), h('a', { class: 'btn', href: tabUrl(`/api/print/${key}/${id}?inline=1`), target: '_blank', rel: 'noopener' }, 'Print view')] : null,
         key === 'lots' && state.me.can.traceability ? h('a', { class: 'btn', href: `#/trace/${id}` }, 'Trace') : null)),
     h('div', { class: 'stack-v' },
       r.flow?.includes(rec.status) ? flowSteps(r.flow, rec.status) : null,
+      d.track ? tracker(d.track) : null,
       card(null, facts(r, rec)),
       rec.lines ? lineTable(r, rec) : null,
       d.materials ? materialCheck(d.materials) : null,
+      d.quotes && rec.type === 'material' ? quoteTable(d.quotes) : null,
       await attachments(key, id, ctx.refresh))
   ];
 }

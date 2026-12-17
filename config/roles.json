@@ -85,7 +85,9 @@
             "inventory.lots.view",
             "inventory.moves.view",
             "inventory.cost.view",
-            "production.work_orders.view"
+            "production.work_orders.view",
+            "operations.requests.view",
+            "operations.requests.quote"
           ]
         },
         {
@@ -117,6 +119,76 @@
             "inventory.moves.view",
             "production.work_orders.view",
             "production.bom.view"
+          ]
+        },
+        {
+          "scope": "self",
+          "permissions": [
+            "hr.attendance.view",
+            "hr.attendance.clock",
+            "hr.leave.view",
+            "hr.leave.create",
+            "hr.leave.edit",
+            "hr.payslips.view",
+            "operations.requests.view",
+            "operations.requests.create",
+            "operations.requests.edit",
+            "operations.requests.lab"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "hr_manager",
+      "name": "HR Manager",
+      "level": 4,
+      "approvalLimit": 0,
+      "description": "The only role that adds employees. Keeps employee records, attendance and leave.",
+      "grants": [
+        {
+          "scope": "org",
+          "permissions": [
+            "hr.employees.view",
+            "hr.employees.create",
+            "hr.employees.edit",
+            "hr.employees.export",
+            "hr.salary.view",
+            "hr.attendance.view",
+            "hr.attendance.export",
+            "hr.leave.view",
+            "hr.leave.export"
+          ]
+        },
+        {
+          "scope": "self",
+          "permissions": [
+            "hr.attendance.view",
+            "hr.attendance.clock",
+            "hr.leave.view",
+            "hr.leave.create",
+            "hr.leave.edit",
+            "hr.payslips.view"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "sales_manager",
+      "name": "Sales Manager",
+      "level": 4,
+      "approvalLimit": 0,
+      "description": "Customers, quotations and sales orders.",
+      "grants": [
+        {
+          "scope": "org",
+          "permissions": [
+            "sales.customers.*",
+            "sales.quotations.*",
+            "sales.sales_orders.*",
+            "sales.invoices.view",
+            "sales.invoices.export",
+            "inventory.items.view",
+            "inventory.lots.view"
           ]
         },
         {
@@ -172,7 +244,12 @@
             "finance.expenses.view",
             "finance.expenses.create",
             "finance.expenses.edit",
-            "finance.expenses.export"
+            "finance.expenses.export",
+            "operations.requests.view",
+            "operations.requests.create",
+            "operations.requests.edit",
+            "operations.requests.material",
+            "operations.requests.fulfil"
           ]
         }
       ]
@@ -222,7 +299,12 @@
             "hr.leave.create",
             "hr.leave.edit",
             "hr.payslips.view",
-            "hr.leave.view"
+            "hr.leave.view",
+            "operations.requests.view",
+            "operations.requests.create",
+            "operations.requests.edit",
+            "operations.requests.material",
+            "operations.requests.spare"
           ]
         }
       ]
@@ -240,7 +322,8 @@
             "maintenance.assets.view",
             "maintenance.tickets.view",
             "maintenance.tickets.create",
-            "maintenance.tickets.edit"
+            "maintenance.tickets.edit",
+            "inventory.items.view"
           ]
         },
         {
@@ -253,7 +336,11 @@
             "hr.leave.view",
             "hr.leave.create",
             "hr.leave.edit",
-            "hr.payslips.view"
+            "hr.payslips.view",
+            "operations.requests.view",
+            "operations.requests.create",
+            "operations.requests.edit",
+            "operations.requests.spare"
           ]
         }
       ]

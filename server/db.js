@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, at TEXT NOT NULL, u
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, link TEXT, at TEXT NOT NULL, read_at TEXT);
 CREATE TABLE IF NOT EXISTS approvals(id INTEGER PRIMARY KEY, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, title TEXT NOT NULL, amount INTEGER NOT NULL DEFAULT 0, permission TEXT NOT NULL,
   requested_by INTEGER NOT NULL REFERENCES users(id), status TEXT NOT NULL DEFAULT 'pending', decided_by INTEGER REFERENCES users(id), decided_at TEXT, note TEXT, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS approval_rules(key TEXT PRIMARY KEY, first_role TEXT NOT NULL, second_role TEXT, skip_below INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, type TEXT NOT NULL, site_id INTEGER NOT NULL, item_id INTEGER, qty REAL, description TEXT NOT NULL, needed_by TEXT, amount INTEGER NOT NULL DEFAULT 0,
+  ticket_id INTEGER, po_id INTEGER, expense_id INTEGER, status TEXT NOT NULL DEFAULT 'draft', created_by INTEGER, version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS request_quotes(id INTEGER PRIMARY KEY, request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE, supplier_id INTEGER NOT NULL REFERENCES suppliers(id), unit_price INTEGER NOT NULL, lead_days INTEGER, note TEXT, created_by INTEGER, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sequences(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 
 CREATE TABLE IF NOT EXISTS suppliers(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, email TEXT, phone TEXT, gstin TEXT, city TEXT, state TEXT DEFAULT 'Maharashtra', external_ref TEXT, version INTEGER NOT NULL DEFAULT 1);
@@ -88,7 +92,7 @@ CREATE INDEX IF NOT EXISTS ix_audit_entity ON audit_log(entity, entity_id);
 `;
 
 /* Columns added after the first release, so existing databases gain them on start. */
-const ADDED = { purchase_orders: { allocation: 'TEXT', allocation_note: 'TEXT', allocated_by: 'INTEGER' } };
+const ADDED = { purchase_orders: { allocation: 'TEXT', allocation_note: 'TEXT', allocated_by: 'INTEGER' }, approvals: { role: 'TEXT', next_role: 'TEXT', kind: 'TEXT' } };
 
 function migrate() {
   for (const [table, columns] of Object.entries(ADDED)) {
