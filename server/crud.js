@@ -6,6 +6,7 @@ const rbac = require('./rbac');
 const R = require('./resources');
 const events = require('./events');
 const domain = require('./domain');
+const stages = require('./stages');
 const { bad, forbidden, notFound, conflict, audit, nextNumber } = require('./core');
 
 function resource(key) {
@@ -14,13 +15,22 @@ function resource(key) {
   return res;
 }
 
-const hidden = (user, f) => f.secret && !rbac.can(user, f.secret);
+const hidden = (user, f, row) => f.secret && !rbac.can(user, f.secret) && !(row && f.secretVisible?.(user, row));
 const visibleFields = (user, res) => res.fields.filter(f => !hidden(user, f));
+const fieldsForRows = (user, res) => res.fields.some(f => f.secretVisible) ? res.fields : visibleFields(user, res);
+const STATUS_OPTIONS = {
+  quotations: ['draft', 'sent', 'accepted', 'rejected'], sales_orders: ['draft', 'confirmed', 'allocated', 'part_dispatched', 'dispatched', 'cancelled'],
+  invoices: ['open', 'partial', 'paid', 'cancelled'], dispatches: ['dispatched','delivered'], supplier_bills: ['matched','mismatch'], purchase_orders: ['draft', 'pending_approval', 'rejected', 'approved', 'part_received', 'received', 'cancelled'],
+  lots: ['available', 'quarantine', 'blocked'], work_orders: ['planned', 'released', 'in_progress', 'completed', 'cancelled'],
+  deviations: ['open', 'investigating', 'closed'], tickets: ['open', 'in_progress', 'closed'], leave: ['draft', 'pending_approval', 'approved', 'rejected'],
+  tasks: ['open', 'in_progress', 'done'], payroll_runs: ['draft', 'approved', 'paid'], expenses: ['draft', 'pending_finance', 'pending_approval', 'approved', 'rejected', 'paid'],
+  requests: ['draft', 'pending_approval', 'approved', 'rejected', 'ordered', 'fulfilled'], inspections: ['pending', 'pass', 'fail']
+};
 
 /** WHERE clause for the rows of a resource the user may act on. */
 function scoped(user, res, action) {
   const w = rbac.scopeWhere(user, `${res.perm}.${action}`, res.shape);
-  if (res.where) w.sql = `(${w.sql}) AND ${res.where(user)}`;
+  if (res.where && w.sql !== '0') w.sql = `(${w.sql}) AND ${res.where(user)}`;
   return w;
 }
 
@@ -44,7 +54,23 @@ function lookupWhere(user, key) {
 const tableOf = key => (key === 'people' ? 'users' : resource(key).table);
 const titleOf = key => (key === 'people' ? 'name' : resource(key).title);
 
-function lookup(user, key, q = '') {
+/** Batches read "code · product · plant · status". For an inspection, batches waiting for the lab come first and sold-out ones are left out. */
+function lotLookup(user, q, query) {
+  const w = lookupWhere(user, 'lots');
+  const inspecting = query.for === 'inspection';
+  const keep = Number(query.keep) || 0;
+  const rows = db.all(
+    `SELECT t.id, t.code, t.status, t.qty, i.name product, s.name plant FROM lots t JOIN items i ON i.id = t.item_id JOIN sites s ON s.id = t.site_id
+     WHERE ${w.sql} AND (t.code LIKE ? OR i.name LIKE ?) ${inspecting ? 'AND (t.qty > 0 OR t.id = ?)' : ''}
+     ORDER BY ${inspecting ? "(t.status = 'quarantine') DESC, " : ''}(t.qty > 0) DESC, t.id DESC LIMIT 500`,
+    ...w.params, `%${q}%`, `%${q}%`, ...(inspecting ? [keep] : []));
+  return rows.map(r => ({ id: r.id, label: `${r.code} · ${r.product} · ${r.plant} · ${nice(r.status)}`,
+    ...(inspecting ? { group: r.status === 'quarantine' ? 'Waiting for results' : 'Other batches' } : {}) }));
+}
+const nice = v => String(v ?? '').replaceAll('_', ' ');
+
+function lookup(user, key, q = '', query = {}) {
+  if (key === 'lots' && lookupWhere(user, 'lots').sql !== '0') return lotLookup(user, q, query);
   const w = lookupWhere(user, key);
   const title = titleOf(key);
   return db.all(
@@ -60,6 +86,7 @@ function coerce(f, value) {
     return null;
   }
   const fail = why => { throw bad(`${f.label} ${why}`, { field: f.name }); };
+  if (['po_receipt', 'component_usage'].includes(f.type)) return value;
   if (['number', 'money', 'ref'].includes(f.type)) {
     const n = Number(value);
     if (typeof value === 'boolean' || !Number.isFinite(n) || Math.abs(n) > 1e13) fail('must be a number');
@@ -96,7 +123,7 @@ function read(user, fields, body, partial) {
     if (f.readonly || hidden(user, f)) continue;
     let v = coerce(f, body[f.name]);
     if (v === undefined && !partial) {
-      v = typeof f.default === 'function' ? f.default() : f.default;
+      v = typeof f.default === 'function' ? f.default(user) : f.default;
       if (v === undefined && f.from) v = user[f.from] ?? undefined;
       if (v === undefined && f.required) throw bad(`${f.label} is required`, { field: f.name });
     }
@@ -122,8 +149,8 @@ function present(user, fields, row, labels) {
   const out = { id: row.id };
   if (row.version != null) out.version = row.version;
   for (const f of fields) {
-    if (hidden(user, f)) continue;
-    let v = row[f.name];
+    if (hidden(user, f, row)) continue;
+    let v = f.virtual && f.name === 'sales_order_id' ? db.val("SELECT sales_order_id FROM order_links WHERE entity='work_orders' AND entity_id=? ORDER BY id LIMIT 1", row.id) : row[f.name];
     if (f.type === 'money' && v != null) v /= 100;
     out[f.name] = v;
     if (f.type === 'ref' && v != null) {
@@ -147,6 +174,7 @@ function list(ctx, key, query = {}, { action = 'view', all = false } = {}) {
   const res = resource(key);
   rbac.require(ctx.user, `${res.perm}.${action}`);
   const fields = visibleFields(ctx.user, res);
+  const outputFields = fieldsForRows(ctx.user, res);
   const computed = computedColumns(ctx.user, res);
   const w = scoped(ctx.user, res, action);
   const where = [w.sql];
@@ -178,11 +206,11 @@ function list(ctx, key, query = {}, { action = 'view', all = false } = {}) {
   const select = ['t.*', ...computed.map(c => `${c.sql} AS ${c.name}`)].join(', ');
   const labels = new Map();
   const rows = db.all(`SELECT ${select} ${from} ORDER BY ${sort} ${dir}, t.id ${dir} LIMIT ? OFFSET ?`, ...params, size, (page - 1) * size).map(row => {
-    const out = present(ctx.user, fields, row, labels);
+    const out = present(ctx.user, outputFields, row, labels);
     for (const c of computed) out[c.name] = row[c.name];
     return out;
   });
-  return { rows, total, page, size };
+  return { rows, total, page, size};
 }
 
 /** Raw row, only if the user may perform `action` on it. */
@@ -221,7 +249,7 @@ function detail(ctx, key, id) {
   rbac.require(ctx.user, `${res.perm}.view`);
   const row = find(ctx, res, id);
   const labels = new Map();
-  const record = present(ctx.user, visibleFields(ctx.user, res), row, labels);
+  const record = present(ctx.user, fieldsForRows(ctx.user, res), row, labels);
   if (res.lines) {
     record.lines = linesOf(res, row.id).map(l => {
       const out = present(ctx.user, res.lines.fields, l, labels);
@@ -269,6 +297,30 @@ function saveLines(res, id, lines) {
   for (const l of lines) db.insert(res.lines.table, { ...l, [parent]: id });
 }
 
+function orderLink(res, data, row) {
+  if (!['work_orders','requests'].includes(res.key)) return;
+  const links = row ? db.all('SELECT id,sales_order_id,qty FROM order_links WHERE entity=? AND entity_id=? ORDER BY id', res.key, row.id) : [];
+  const shown = res.key === 'requests' ? links.find(l => l.sales_order_id === row?.sales_order_id) : links[0];
+  const order = data.sales_order_id;
+  if (res.key === 'work_orders') delete data.sales_order_id;
+  const changed = order !== undefined && order !== (shown?.sales_order_id ?? null);
+  const site = data.site_id ?? row?.site_id;
+  if (data.site_id !== undefined || changed) {
+    const orders = links.filter(l => !changed || l.id !== shown?.id).map(l => l.sales_order_id);
+    if (changed && order) orders.push(order);
+    if (orders.some(id => db.val('SELECT site_id FROM sales_orders WHERE id=?', id) !== site)) throw bad('The order is at a different plant');
+  }
+  if (!changed) return;
+  // Linking is a way into the order, so it meets the same guard as every other way in.
+  if (order) stages.assertStage(order, res.key === 'requests' ? 'assignment' : 'incoming');
+  if (links.some(l => l.sales_order_id === order)) throw conflict('That order is already linked');
+  return id => {
+    if (shown && order) db.update('order_links', shown.id, { sales_order_id: order });
+    else if (shown) db.run('DELETE FROM order_links WHERE id=?', shown.id);
+    else if (order) domain.linkOrder(order, res.key, id, data.qty_planned ?? data.qty ?? row?.qty_planned ?? row?.qty);
+  };
+}
+
 function create(ctx, key, body) {
   const res = resource(key);
   if (!res.ops.includes('create')) throw forbidden('These records are created by the system');
@@ -277,13 +329,16 @@ function create(ctx, key, body) {
     const data = read(ctx.user, res.fields, body, false);
     const lines = readLines(ctx.user, res, body);
     if (res.lines && !lines?.length) throw bad('Add at least one line');
-    res.compute?.(data, lines, undefined, ctx);
+    res.compute?.(data, lines, undefined, ctx, body);
     Object.assign(data, res.defaults?.(ctx));
     if (res.number) data.number = nextNumber(res.number);
     if (res.fields.some(f => f.name === 'status' && f.type === 'status') && data.status === undefined) delete data.status;
     if (hasColumn(res.table, 'created_by')) data.created_by = ctx.user.id;
+    const link = orderLink(res, data);
     const id = db.insert(res.table, data);
+    link?.(id);
     if (res.lines) saveLines(res, id, lines);
+    res.afterCreate?.(ctx, id, body);
     assertInScope(ctx, res, id, 'create');
     audit(ctx, 'create', res.table, id);
     if (res.event) events.emit(res.event, { id });
@@ -315,7 +370,9 @@ function edit(ctx, key, id, body) {
     const lines = readLines(ctx.user, res, body);
     res.compute?.(data, lines, row, ctx);
     if (row.version != null) data.version = row.version + 1;
+    const link = orderLink(res, data, row);
     db.update(res.table, row.id, data);
+    link?.(row.id);
     if (lines) saveLines(res, row.id, lines);
     assertInScope(ctx, res, row.id, 'edit');
     const changed = Object.keys(data).filter(k => k !== 'version' && data[k] !== row[k]);
@@ -333,6 +390,7 @@ function remove(ctx, key, id) {
     if (res.editable && !res.editable(row)) throw conflict('This record can no longer be deleted');
     if (db.get('SELECT 1 FROM documents WHERE entity = ? AND entity_id = ? AND deleted_at IS NULL', key, row.id)) throw conflict('Remove the attached documents first');
     db.run(`DELETE FROM ${res.table} WHERE id = ?`, row.id);
+    db.run('DELETE FROM order_links WHERE entity=? AND entity_id=?', key, row.id);
     audit(ctx, 'delete', res.table, row.id, { was: row[res.title] });
     return { id: row.id };
   });
@@ -346,10 +404,19 @@ function act(ctx, key, id, actionKey, body = {}) {
     const a = res.actions.find(x => x.key === actionKey);
     if (!a) throw notFound('Unknown action');
     if (!canAct(ctx, res, a, row)) throw forbidden();
+    a.guard?.(ctx, row, body.input || {});
+    if (key === 'sales_orders' && actionKey === 'dispatch' && body.input?.client_key) {
+      const replay = domain.replayDispatch(row, body.input.client_key);
+      if (replay) return replay;
+    }
     if (!a.when(row)) throw conflict('That action is not available in the current state');
     checkVersion(row, body.version);
-    for (const f of a.input || []) coerce(f, body.input?.[f.name] ?? null);
-    const out = a.run(ctx, row, body.input || {});
+    const input = { ...body.input };
+    for (const f of a.input || []) {
+      const value = coerce(f, input[f.name] ?? null);
+      if (input[f.name] != null) input[f.name] = value;
+    }
+    const out = a.run(ctx, row, input);
     audit(ctx, actionKey, res.table, row.id);
     return out || { id: row.id };
   });
@@ -364,11 +431,16 @@ function meta(user) {
       module: res.module,
       label: res.label,
       title: res.title,
-      fields: visibleFields(user, res).map(({ default: d, secret, ...f }) => ({ ...f, default: typeof d === 'function' ? d() : d, createOptions: res.createOptions?.[f.name]?.(user) })),
+      fields: fieldsForRows(user, res).map(({ default: d, secret, secretVisible, ...f }) => ({
+        ...f,
+        ...(f.type === 'status' ? { options: f.options || (f.name === 'status' ? res.flow : res.statusOptions?.[f.name]) || STATUS_OPTIONS[res.key] || [] } : {}),
+        default: typeof d === 'function' ? d(user) : d,
+        createOptions: res.createOptions?.[f.name]?.(user)
+      })),
       lines: res.lines?.fields.map(({ default: d, ...f }) => f),
       lineView: res.lineView?.map(({ default: d, ...f }) => f),
       computed: Object.entries(res.computed || {}).map(([name, c]) => ({ name, label: c.label, type: c.type })),
-      list: res.list.filter(n => !res.fields.some(f => f.name === n && hidden(user, f))),
+      list: res.list.filter(n => !res.fields.some(f => f.name === n && hidden(user, f) && !f.secretVisible)),
       flow: res.flow,
       pdf: !!res.pdf,
       can: {
@@ -379,4 +451,4 @@ function meta(user) {
     }));
 }
 
-module.exports = { resource, list, detail, find, create, edit, remove, act, lookup, meta, canAct, visibleFields };
+module.exports = { resource, list, detail, find, create, edit, remove, act, lookup, meta, canAct, visibleFields, fieldsForRows };

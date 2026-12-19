@@ -16,7 +16,7 @@ if (db.val('SELECT COUNT(*) FROM users')) {
   process.exit(0);
 }
 
-const email = process.env.ERP_ADMIN_EMAIL || 'admin@example.com';
+const email = process.env.ERP_ADMIN_EMAIL || 'admin@brimworks.internal';
 const password = process.env.ERP_ADMIN_PASSWORD || crypto.randomBytes(12).toString('base64url') + '7a';
 auth.checkStrength(password);
 db.tx(() => {

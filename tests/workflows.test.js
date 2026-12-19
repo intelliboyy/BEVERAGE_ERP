@@ -3,13 +3,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const zlib = require('node:zlib');
-const { start } = require('./helpers');
+const fs = require('node:fs');
+const path = require('node:path');
+const { start, clearOrder } = require('./helpers');
 
 let app;
 const as = {};
 test.before(async () => {
   app = await start();
-  for (const n of ['md', 'finance', 'plant', 'nashik', 'supervisor', 'quality', 'buyer', 'worker']) as[n] = await app.signIn(n);
+  for (const n of ['md', 'finance', 'plant', 'lubumbashi', 'supervisor', 'quality', 'buyer', 'hr', 'technician', 'worker']) as[n] = await app.signIn(n);
   as.sales = as.md; // head office handles sales
 });
 test.after(() => app.stop());
@@ -29,24 +31,58 @@ test('seeded data is consistent', assertIntegrity);
 
 test('procure: order, approve, receive, pay', async () => {
   const sugar = id('items', "code = 'SUG'");
-  const site = id('sites', "code = 'PUN'");
+  const site = id('sites', "code = 'KIN'");
   const before = val('SELECT SUM(qty) FROM lots WHERE item_id = ? AND site_id = ?', sugar, site);
-  const po = await as.md.post('/api/r/purchase_orders', { supplier_id: id('suppliers', "name = 'Sweetfield Sugars'"), site_id: site, lines: [{ item_id: sugar, qty: 1000 }] });
+  const po = await as.md.post('/api/r/purchase_orders', { supplier_id: id('suppliers', "name = 'Sucrerie Mbali SARL'"), site_id: site, lines: [{ item_id: sugar, qty: 1000 }] });
   ok(po, 'create');
-  assert.equal(val('SELECT total FROM purchase_orders WHERE id = ?', po.data.id), 1000 * 4200 * 1.18);
-  assert.equal((await as.plant.act('purchase_orders', po.data.id, 'receive', { quality: 'pass' })).status, 409, 'not before approval');
+  assert.equal(val('SELECT total FROM purchase_orders WHERE id = ?', po.data.id), 1000 * 175266 * 1.16);
+  assert.equal((await as.plant.act('purchase_orders', po.data.id, 'receive')).status, 409, 'not before approval');
   ok(await as.md.act('purchase_orders', po.data.id, 'submit'), 'submit');
-  assert.equal((await as.buyer.act('purchase_orders', po.data.id, 'receive', { quality: 'pass' })).status, 403, 'the plant receives, not procurement');
-  assert.equal((await as.plant.act('purchase_orders', po.data.id, 'receive', { quality: 'fail' })).status, 400);
-  ok(await as.plant.act('purchase_orders', po.data.id, 'receive', { quality: 'pass', lot_code: 'SUG-TEST' }), 'receive');
+  const approval = id('approvals', "entity = 'purchase_orders' AND entity_id = ? AND status = 'pending'", po.data.id);
+  ok(await as.finance.post('/api/approvals/' + approval, { decision: 'approved' }), 'Finance approves');
+  assert.equal((await as.buyer.act('purchase_orders', po.data.id, 'receive')).status, 403, 'the plant receives, not procurement');
+  // Receipt no longer takes a quality answer: everything waits in quarantine until Quality inspects it.
+  ok(await as.plant.act('purchase_orders', po.data.id, 'receive', { lot_code: 'SUG-TEST' }), 'receive');
   assert.equal(val('SELECT SUM(qty) FROM lots WHERE item_id = ? AND site_id = ?', sugar, site), before + 1000);
+  const received = id('lots', "code = 'SUG-TEST' AND item_id = ?", sugar);
+  assert.equal(val('SELECT status FROM lots WHERE id = ?', received), 'quarantine');
+  assert.equal((await as.finance.act('purchase_orders', po.data.id, 'pay', { amount: 100 })).status, 409, 'no payment while the delivery is uninspected');
+  const inspection = await as.quality.post('/api/r/inspections', { lot_id: received, site_id: site, appearance: 'pass', quantity_ok: 'pass', certificate_ok: 'pass' });
+  ok(inspection, 'inspect delivery');
+  ok(await as.quality.act('inspections', inspection.data.id, 'release'), 'release delivery');
   assert.equal((await as.finance.act('purchase_orders', po.data.id, 'pay', { amount: 1e9 })).status, 400, 'no overpayment');
-  ok(await as.finance.act('purchase_orders', po.data.id, 'pay', { amount: 49560 }), 'pay');
+
+  const payment = await as.finance.act('purchase_orders', po.data.id, 'pay', { amount: 100 });
+  ok(payment, 'pay before a bill');
+  assert.match(payment.data.warning, /no matched supplier bill/i);
+  assert.equal(val('SELECT paid FROM purchase_orders WHERE id = ?', po.data.id), 10000);
+
+  const journals = val('SELECT COUNT(*) FROM journals');
+  const bill = async (bill_no, amount) => {
+    const result = await as.finance.post('/api/r/supplier_bills', { bill_no, purchase_order_id: po.data.id, amount });
+    ok(result, bill_no);
+    const detail = await as.finance.get('/api/r/supplier_bills/' + result.data.id);
+    ok(detail, bill_no);
+    return detail.data.record;
+  };
+  const mismatch = await bill('MBALI-LOW', 100);
+  assert.equal(mismatch.status, 'mismatch');
+  assert.match(mismatch.note, /Bill amount differs from the unbilled received value including tax/);
+  assert.equal((await bill('MBALI-1000', 2033085.60)).status, 'matched');
+  const duplicate = await bill('MBALI-REPEAT', 2033085.60);
+  assert.equal(duplicate.status, 'mismatch');
+  assert.match(duplicate.note, /No unbilled receipt is available/);
+  assert.equal(val('SELECT COUNT(*) FROM journals'), journals);
+
+  const balance = await as.finance.act('purchase_orders', po.data.id, 'pay', { amount: 2032985.60 });
+  ok(balance, 'pay remaining balance');
+  assert.equal(balance.data.warning, undefined);
+  assert.equal(val('SELECT paid FROM purchase_orders WHERE id = ?', po.data.id), 203308560);
   assertIntegrity();
 });
 
 test('make: release checks material, completion consumes lots, quality gates sale', async () => {
-  const site = id('sites', "code = 'PUN'");
+  const site = id('sites', "code = 'KIN'");
   const product = id('items', "code = 'OR330C'");
   const line = id('production_lines', "code = 'L2'");
   const huge = await as.plant.post('/api/r/work_orders', { product_id: product, line_id: line, qty_planned: 1e6 });
@@ -66,6 +102,7 @@ test('make: release checks material, completion consumes lots, quality gates sal
     const so = await as.sales.post('/api/r/sales_orders', { customer_id: customer, site_id: site, lines: [{ item_id: product, qty: 100 }] });
     ok(so, 'order');
     ok(await as.sales.act('sales_orders', so.data.id, 'confirm'), 'confirm');
+    clearOrder(so.data.id);
     return so.data.id;
   };
   const so = await order();
@@ -76,12 +113,14 @@ test('make: release checks material, completion consumes lots, quality gates sal
   assert.equal((await as.quality.act('inspections', bad.data.id, 'release')).status, 409, 'out of spec');
   ok(await as.quality.patch(`/api/r/inspections/${bad.data.id}`, { version: 1, brix: 11.5 }), 'retest');
   ok(await as.quality.act('inspections', bad.data.id, 'release'), 'release');
+  clearOrder(so);
   ok(await as.sales.act('sales_orders', so, 'allocate'), 'allocate');
   ok(await as.sales.act('sales_orders', so, 'dispatch'), 'dispatch');
 
   const inv = app.db.get('SELECT * FROM invoices WHERE sales_order_id = ?', so);
-  assert.equal(inv.total, 100 * 72000 * 1.4);
-  assert.equal(inv.cgst + inv.sgst, inv.total - inv.subtotal);
+  assert.equal(inv.total, Math.round(100 * 3619000 * 1.1 * 1.16));
+  assert.equal(val('SELECT SUM(tax) FROM invoice_lines WHERE invoice_id=?', inv.id), inv.total - inv.subtotal - inv.excise);
+  assert.equal(inv.excise, inv.subtotal * 0.1);
   assert.equal(inv.igst, 0);
   ok(await as.finance.act('invoices', inv.id, 'receipt', { amount: inv.total / 100 }), 'receipt');
   assert.equal(val('SELECT status FROM invoices WHERE id = ?', inv.id), 'paid');
@@ -103,15 +142,15 @@ test('make: release checks material, completion consumes lots, quality gates sal
 test('credit limit stops an order', async () => {
   const c = await as.sales.post('/api/r/customers', { name: 'Small Trader', credit_limit: 100 });
   ok(c, 'customer');
-  const so = await as.sales.post('/api/r/sales_orders', { customer_id: c.data.id, site_id: id('sites', "code = 'PUN'"), lines: [{ item_id: id('items', "code = 'CL300P'"), qty: 10 }] });
+  const so = await as.sales.post('/api/r/sales_orders', { customer_id: c.data.id, site_id: id('sites', "code = 'KIN'"), lines: [{ item_id: id('items', "code = 'CL300P'"), qty: 10 }] });
   assert.equal((await as.sales.act('sales_orders', so.data.id, 'confirm')).status, 409);
 });
 
 test('quotation converts once into a priced sales order', async () => {
-  const q = await as.sales.post('/api/r/quotations', { customer_id: id('customers', '1=1'), site_id: id('sites', "code = 'PUN'"), lines: [{ item_id: id('items', "code = 'MG200T'"), qty: 10 }] });
+  const q = await as.sales.post('/api/r/quotations', { customer_id: id('customers', '1=1'), site_id: id('sites', "code = 'KIN'"), lines: [{ item_id: id('items', "code = 'MG200T'"), qty: 10 }] });
   ok(q, 'quote');
   for (const a of ['send', 'accept', 'convert']) ok(await as.sales.act('quotations', q.data.id, a), a);
-  assert.equal(val('SELECT total FROM sales_orders WHERE quotation_id = ?', q.data.id), Math.round(10 * 45000 * 1.05));
+  assert.equal(val('SELECT total FROM sales_orders WHERE quotation_id = ?', q.data.id), Math.round(10 * 3276000 * 1.1 * 1.16));
   assert.equal((await as.sales.act('quotations', q.data.id, 'convert')).status, 409);
 });
 
@@ -133,7 +172,7 @@ test('manual journals must balance', async () => {
 });
 
 test('leave approval writes attendance; payroll deducts unpaid days', async () => {
-  const emp = id('employees', 'user_id = ?', id('users', "email = 'worker@example.com'"));
+  const emp = id('employees', 'user_id = ?', id('users', "email = 'worker@brimworks.internal'"));
   const leave = await as.worker.post('/api/r/leave', { employee_id: emp, from_date: '2027-02-01', to_date: '2027-02-02', type: 'unpaid' });
   ok(leave, 'leave');
   ok(await as.worker.act('leave', leave.data.id, 'submit'), 'submit');
@@ -142,11 +181,11 @@ test('leave approval writes attendance; payroll deducts unpaid days', async () =
   ok(await as.supervisor.post(`/api/approvals/${approval}`, { decision: 'approved' }), 'approve');
   assert.equal(val("SELECT COUNT(*) FROM attendance WHERE employee_id = ? AND status = 'unpaid_leave'", emp), 2);
 
-  const run = await as.finance.post('/api/r/payroll_runs', { period: '2027-02', site_id: id('sites', "code = 'PUN'") });
+  const run = await as.finance.post('/api/r/payroll_runs', { period: '2027-02', site_id: id('sites', "code = 'KIN'") });
   ok(run, 'run');
   ok(await as.finance.act('payroll_runs', run.data.id, 'build'), 'build');
   const slip = app.db.get('SELECT * FROM payslips WHERE run_id = ? AND employee_id = ?', run.data.id, emp);
-  assert.equal(slip.deductions, Math.round(2400000 * 2 / 28));
+  assert.equal(slip.deductions, Math.round(43200000 * 2 / 28));
   assert.ok((await as.worker.get('/api/r/payslips')).data.rows.every(p => p.run_id !== run.data.id), 'hidden until approved');
   ok(await as.finance.act('payroll_runs', run.data.id, 'submit'), 'submit');
   const a2 = id('approvals', "entity = 'payroll_runs' AND entity_id = ?", run.data.id);
@@ -158,7 +197,7 @@ test('leave approval writes attendance; payroll deducts unpaid days', async () =
 });
 
 test('material plan creates draft purchase orders', async () => {
-  const site = id('sites', "code = 'PUN'");
+  const site = id('sites', "code = 'KIN'");
   const r = await as.md.post('/api/mrp/orders', { site_id: site });
   ok(r, 'mrp');
   assert.ok(r.data.created.length > 0);
@@ -180,9 +219,18 @@ function unzip(buffer) {
   return out;
 }
 
+test('order profitability rows include a link to the order', async () => {
+  const result = await as.md.get('/api/reports/order_profitability?from=2020-01-01&to=2099-12-31');
+  ok(result, 'order profitability');
+  assert.ok(result.data.rows.length);
+  for (const row of result.data.rows) {
+    assert.equal(row.href, '#/r/sales_orders/' + id('sales_orders', 'number = ?', row.number));
+  }
+});
+
 test('every report and list exports in CSV, XLSX and PDF', async () => {
   const catalog = (await as.md.get('/api/me')).data;
-  assert.equal(catalog.reports.length, 15);
+  assert.equal(catalog.reports.length, 22);
   for (const r of catalog.reports) {
     ok(await as.md.get(`/api/reports/${r.key}`), r.key);
     for (const format of ['csv', 'xlsx', 'pdf']) {
@@ -214,6 +262,28 @@ test('dashboards differ by role', async () => {
   assert.ok(plant.includes('Work orders open') && !plant.includes('Profit this month'));
   const worker = await labels('worker');
   assert.ok(!worker.some(l => /Revenue|Profit|receivables/.test(l)));
+});
+
+test('every seeded role keeps a reachable path for each visible resource', async () => {
+  const navSource = fs.readFileSync(path.join(__dirname, '..', 'web/js/nav.js'), 'utf8');
+  const paletteSource = fs.readFileSync(path.join(__dirname, '..', 'web/js/ui.js'), 'utf8');
+  for (const role of ['md', 'finance', 'plant', 'lubumbashi', 'supervisor', 'quality', 'buyer', 'hr', 'technician', 'worker']) {
+    const me = (await as[role].get('/api/me')).data;
+    for (const resource of me.resources.filter(r => r.can.view || r.can.create)) {
+      const paletteFallback = /state\.me\?\.resources[\s\S]*path: `#\/r\/\$\{r\.key\}`/s.test(paletteSource);
+      const reachable = new RegExp(`records\\('${resource.key}'`).test(navSource) || paletteFallback;
+      assert.ok(reachable, `${role} resource ${resource.key} is not represented in navigation or the command palette`);
+    }
+    if (me.can.quality) assert.match(navSource, /screen\('\/charts'/, `${role} lost Control charts`);
+    if (me.can.plant) assert.match(navSource, /screen\('\/plant'/, `${role} lost Live plant`);
+    if (me.can.equipment) assert.match(navSource, /screen\('\/equipment'/, `${role} lost Equipment health`);
+    if (me.can.users) assert.match(navSource, /screen\('\/users'/, `${role} lost Users`);
+    if (me.can.roles) assert.match(navSource, /screen\('\/roles'/, `${role} lost Roles`);
+    if (me.can.rules) assert.match(navSource, /screen\('\/rules'/, `${role} lost Approval rules`);
+    if (me.can.integrations) assert.match(navSource, /screen\('\/integrations'/, `${role} lost Integrations`);
+    if (me.reports.length) assert.match(navSource, /screen\('\/reports'/, `${role} lost Reports`);
+    if (role === 'md') assert.match(navSource, /area\('Reports & Admin'.*reportsAdmin/s, 'md lost the Reports & Admin area');
+  }
 });
 
 test('integrations: signed inbound, idempotency, outbound delivery, retry and SSRF block', async () => {
@@ -292,17 +362,17 @@ test('integrations: signed inbound, idempotency, outbound delivery, retry and SS
 });
 
 test('head office allocates a purchase order to a plant and that plant sees it', async () => {
-  const nsk = id('sites', "code = 'NSK'");
+  const nsk = id('sites', "code = 'LUB'");
   const po = id('purchase_orders', "status = 'draft' AND site_id <> ?", nsk);
-  const before = (await as.nashik.get('/api/pulse')).data.rev;
+  const before = (await as.lubumbashi.get('/api/pulse')).data.rev;
   const version = val('SELECT version FROM purchase_orders WHERE id = ?', po);
   assert.equal((await as.plant.act('purchase_orders', po, 'allocate', { site_id: nsk })).status, 403, 'plant managers cannot allocate');
-  assert.equal((await as.nashik.get(`/api/r/purchase_orders/${po}`)).status, 404);
+  assert.equal((await as.lubumbashi.get(`/api/r/purchase_orders/${po}`)).status, 404);
   const res = await as.md.post(`/api/r/purchase_orders/${po}/actions/allocate`, { version, input: { site_id: nsk } });
   assert.equal(res.status, 200);
-  assert.equal((await as.nashik.get(`/api/r/purchase_orders/${po}`)).status, 200);
-  assert.ok((await as.nashik.get('/api/pulse')).data.rev > before);
-  assert.ok((await as.nashik.get('/api/plant')).data.incoming.some(o => o.id === po));
+  assert.equal((await as.lubumbashi.get(`/api/r/purchase_orders/${po}`)).status, 200);
+  assert.ok((await as.lubumbashi.get('/api/pulse')).data.rev > before);
+  assert.ok((await as.lubumbashi.get('/api/plant')).data.incoming.some(o => o.id === po));
 });
 
 test('a line can be stopped and started from the plant screen', async () => {
@@ -310,7 +380,7 @@ test('a line can be stopped and started from the plant screen', async () => {
   const state = async () => (await as.md.get('/api/plant')).data.lines.find(l => l.id === line);
   assert.equal((await state()).status, 'running');
   assert.equal((await as.worker.post(`/api/lines/${line}/stop`, { reason: 'x' })).status, 403);
-  assert.equal((await as.nashik.post(`/api/lines/${line}/stop`, { reason: 'x' })).status, 403, 'other plant');
+  assert.equal((await as.lubumbashi.post(`/api/lines/${line}/stop`, { reason: 'x' })).status, 403, 'other plant');
   assert.equal((await as.md.post(`/api/lines/${line}/stop`, { reason: '' })).status, 400);
   assert.equal((await as.md.post(`/api/lines/${line}/stop`, { reason: 'Changeover' })).status, 200);
   assert.equal((await state()).status, 'down');
@@ -322,33 +392,35 @@ test('a line can be stopped and started from the plant screen', async () => {
 });
 
 test('only the MD raises a purchase order; the plant accepts and receives it', async () => {
-  const pune = id('sites', "code = 'PUN'");
-  const nsk = id('sites', "code = 'NSK'");
-  const body = { supplier_id: id('suppliers', "name = 'Sweetfield Sugars'"), site_id: pune, lines: [{ item_id: id('items', "code = 'SUG'"), qty: 2000 }] };
+  const pune = id('sites', "code = 'KIN'");
+  const nsk = id('sites', "code = 'LUB'");
+  const body = { supplier_id: id('suppliers', "name = 'Sucrerie Mbali SARL'"), site_id: pune, lines: [{ item_id: id('items', "code = 'SUG'"), qty: 2000 }] };
   for (const who of ['plant', 'buyer', 'finance']) assert.equal((await as[who].post('/api/r/purchase_orders', body)).status, 403, who);
   const create = await as.md.post('/api/r/purchase_orders', body);
   ok(create, 'create');
   const po = create.data.id;
   const read = () => app.db.get('SELECT * FROM purchase_orders WHERE id = ?', po);
   ok(await as.md.act('purchase_orders', po, 'submit'), 'approve and raise');
+  const approval = id('approvals', "entity = 'purchase_orders' AND entity_id = ? AND status = 'pending'", po);
+  ok(await as.finance.post('/api/approvals/' + approval, { decision: 'approved' }), 'Finance approves');
   assert.equal(read().status, 'approved');
 
   assert.equal((await as.buyer.act('purchase_orders', po, 'allocate', { site_id: nsk })).status, 403, 'only the MD allocates');
   ok(await as.md.act('purchase_orders', po, 'allocate', { site_id: nsk }), 'allocate');
   assert.equal((await as.md.act('purchase_orders', po, 'accept')).status, 403, 'head office cannot answer for the plant');
-  assert.equal((await as.plant.act('purchase_orders', po, 'accept')).status, 404, 'no longer at Pune');
-  assert.equal((await as.nashik.act('purchase_orders', po, 'receive', { quality: 'pass' })).status, 409, 'accept first');
-  assert.equal((await as.nashik.act('purchase_orders', po, 'decline', {})).status, 400, 'needs a reason');
-  ok(await as.nashik.act('purchase_orders', po, 'decline', { reason: 'Silo full' }), 'reject');
+  assert.equal((await as.plant.act('purchase_orders', po, 'accept')).status, 404, 'no longer at Kinshasa');
+  assert.equal((await as.lubumbashi.act('purchase_orders', po, 'receive')).status, 409, 'accept first');
+  assert.equal((await as.lubumbashi.act('purchase_orders', po, 'decline', {})).status, 400, 'needs a reason');
+  ok(await as.lubumbashi.act('purchase_orders', po, 'decline', { reason: 'Silo full' }), 'reject');
   assert.equal(read().allocation, 'rejected');
   ok(await as.md.act('purchase_orders', po, 'allocate', { site_id: pune }), 'reallocate');
   ok(await as.plant.act('purchase_orders', po, 'accept'), 'accept');
-  ok(await as.plant.act('purchase_orders', po, 'receive', { quality: 'pass', lot_code: 'SUG-ALLOC' }), 'receive');
+  ok(await as.plant.act('purchase_orders', po, 'receive', { lot_code: 'SUG-ALLOC' }), 'receive');
   assertIntegrity();
 });
 
 test('a plant expense needs the MD and then Finance', async () => {
-  const pune = id('sites', "code = 'PUN'");
+  const pune = id('sites', "code = 'KIN'");
   const wo = await as.plant.post('/api/r/work_orders', { product_id: id('items', "code = 'CL300P'"), line_id: id('production_lines', "code = 'L1'"), qty_planned: 50 });
   ok(wo, 'plan');
   assert.equal((await as.supervisor.act('work_orders', wo.data.id, 'release')).status, 403, 'the plant manager releases');
@@ -372,9 +444,44 @@ test('a plant expense needs the MD and then Finance', async () => {
   assert.equal((await as.finance.act('expenses', expense.data.id, 'pay')).status, 409, 'not payable yet');
 
   const second = pending();
-  assert.equal((await decide('md', second)).status, 403, 'needs a different person');
+  assert.equal(val('SELECT role FROM approvals WHERE id = ?', second), 'finance_head', 'remaining step goes to Finance');
   ok(await decide('finance', second), 'Finance approves');
   assert.equal(status(), 'approved');
   ok(await as.finance.act('expenses', expense.data.id, 'pay'), 'pay');
   assertIntegrity();
+});
+
+test('finance forecasts and spend reports: shape and access', async () => {
+  const shapes = {
+    cash_forecast: ['week', 'inflow', 'outflow', 'net', 'closing_balance', 'basis'],
+    spend_forecast: ['month', 'category', 'forecast', 'basis'],
+    budget_vs_actual: ['category', 'budget', 'actual', 'variance', 'variance_pct'],
+    supplier_spend: ['supplier', 'spend_12m', 'open_po_value', 'on_time_pct']
+  };
+  for (const [key, cols] of Object.entries(shapes)) {
+    for (const who of ['md', 'finance']) {
+      const r = await as[who].get(`/api/reports/${key}`);
+      assert.equal(r.status, 200, `${who} ${key}`);
+      assert.ok(r.data.rows.length, `${key} has rows`);
+      for (const c of cols) assert.ok(c in r.data.rows[0], `${key}.${c}`);
+    }
+    assert.equal((await as.worker.get(`/api/reports/${key}`)).status, 403, `worker ${key}`);
+  }
+  const cash = (await as.finance.get('/api/reports/cash_forecast')).data.rows;
+  assert.equal(cash.length, 13);
+  assert.ok(cash.every(r => r.basis === 'estimate' && Math.abs(r.net - (r.inflow - r.outflow)) < 0.02));
+  const spend = (await as.finance.get('/api/reports/spend_forecast')).data.rows;
+  assert.equal(new Set(spend.map(r => r.month)).size, 3, 'three forecast months');
+  const suppliers = (await as.buyer.get('/api/reports/supplier_spend')).data.rows;
+  assert.ok(suppliers.some(r => r.supplier === 'Cartonnerie Lukaya SARL' && r.spend_12m > 0 && r.on_time_pct != null));
+});
+
+test('sample data looks real: overdue invoices, bank references, varied limits, HSN, supplier cities, spread due dates', () => {
+  assert.ok(val("SELECT COUNT(*) FROM invoices WHERE paid < total AND julianday(date('now')) - julianday(due_date) BETWEEN 10 AND 60") >= 2, 'overdue receivables');
+  assert.equal(val("SELECT COUNT(*) FROM payments WHERE reference LIKE '%sample%'"), 0, 'no placeholder references');
+  assert.ok(val("SELECT COUNT(*) FROM payments WHERE reference GLOB 'VIR *'") >= 50, 'seeded payments carry bank transfer references');
+  assert.ok(val('SELECT COUNT(DISTINCT credit_limit) FROM customers') >= 5, 'credit limits vary');
+  for (const [code, hsn] of [['SUG', '1701'], ['PF3', '3923'], ['CAP', '8309'], ['CO2', '2811'], ['LBC', '4821'], ['SHP', '4819']]) assert.equal(val('SELECT hsn FROM items WHERE code = ?', code), hsn, code);
+  assert.equal(val("SELECT COUNT(*) FROM suppliers WHERE city IS NULL OR gstin IS NULL OR city LIKE '%,%'"), 0, 'every supplier has a geo city and tax identifier');
+  assert.ok(val('SELECT COUNT(DISTINCT julianday(due_date) - julianday(date)) FROM sales_orders') >= 5, 'due dates spread');
 });

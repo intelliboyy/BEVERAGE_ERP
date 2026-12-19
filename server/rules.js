@@ -6,9 +6,10 @@ const { bad, forbidden, notFound, audit } = require('./core');
 
 /* `manager` means the requester's own manager. `money` kinds carry an amount and release funds or stock. */
 const DEFAULTS = {
+  purchase: { label: 'Purchase order', first: 'managing_director', amount: true },
   expense: { label: 'Plant expense', first: 'managing_director', second: 'finance_head', amount: true, money: true },
   material_supervisor: { label: 'Material request from a supervisor', first: 'site_manager', second: 'managing_director', amount: true },
-  material_plant: { label: 'Material request from a plant manager', first: 'procurement_manager', second: 'managing_director', amount: true },
+  material_plant: { label: 'Material request from a plant manager', first: 'finance_head', amount: true },
   spare: { label: 'Spare part request', first: 'site_manager' },
   lab: { label: 'Lab spend request', first: 'site_manager', amount: true },
   leave: { label: 'Leave', first: 'manager' },
@@ -18,6 +19,11 @@ const DEFAULTS = {
 function ensure() {
   for (const [key, r] of Object.entries(DEFAULTS)) {
     db.run('INSERT OR IGNORE INTO approval_rules(key, first_role, second_role, skip_below) VALUES(?, ?, ?, 0)', key, r.first, r.second ?? null);
+  }
+  // Plant budget requests go to Finance. Only a rule still on the old default is changed, once.
+  if (!db.get("SELECT 1 FROM sequences WHERE key = 'migration:v2_material_plant'")) {
+    db.run("UPDATE approval_rules SET first_role = 'finance_head', second_role = NULL WHERE key = 'material_plant' AND first_role = 'procurement_manager' AND second_role = 'managing_director'");
+    db.run("INSERT INTO sequences(key, value) VALUES('migration:v2_material_plant', 1)");
   }
   // Requests that were already waiting before rules existed.
   for (const [permission, kind, role] of [['finance.expenses.endorse', 'expense', 'managing_director'], ['finance.expenses.approve', 'expense', 'finance_head'],

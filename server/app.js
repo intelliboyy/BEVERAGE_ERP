@@ -10,21 +10,32 @@ const crud = require('./crud');
 const domain = require('./domain');
 const rules = require('./rules');
 const reports = require('./reports');
+const visio = require('./visio');
 const lines = require('./lines');
 const documents = require('./documents');
 const integrations = require('./integrations');
 const admin = require('./admin');
+const recipes = require('./recipes');
+const lifecycle = require('./lifecycle');
+const costs = require('./costs');
+const plantOptions = require('./plant-options');
+const forecast = require('./forecast');
+const planning = require('./planning');
+const budget = require('./budget');
+const signoffs = require('./signoff');
+const names = require('./names');
+const fx = require('./fx');
 const { FORMATS } = require('./exports');
 const { ApiError, bad, forbidden, notFound, conflict, today, nowIso, audit } = require('./core');
 
 const WEB = path.join(db.ROOT, 'web');
 const SECURE_COOKIE = process.env.ERP_SECURE_COOKIE === '1';
-const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png' };
 // The original plant demo, served unchanged to signed-in users. Only these paths are exposed.
 const DEMO = /^\/demo\/(index\.html|app\.js|client-stories\.js|(core|data|modules|simulation)\/[\w-]+\.js|styles\/([\w-]+\/)?[\w-]+\.css)?$/;
 
-const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'";
-const DEMO_CSP = CSP.replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com");
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'";
+const DEMO_CSP = CSP.replace(' https://tile.openstreetmap.org', '').replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com");
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, {
@@ -96,7 +107,8 @@ const route = (method, pattern, handler, opts = {}) =>
   routes.push({ method, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$'), handler, ...opts });
 
 const me = ctx => ({
-  user: { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email, roles: ctx.user.roles, site_id: ctx.user.site_id, department_id: ctx.user.department_id, must_change_password: ctx.user.must_change_password },
+  user: { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email, roles: ctx.user.roles, level: ctx.user.level, site_id: ctx.user.site_id, department_id: ctx.user.department_id, org_access: ctx.user.grants.some(g => g.scope === 'org'), must_change_password: ctx.user.must_change_password },
+  base_currency: fx.base?.() || db.val("SELECT value FROM settings WHERE key='base_currency'") || 'INR',
   csrf: ctx.csrf,
   resources: crud.meta(ctx.user),
   reports: reports.catalog(ctx.user),
@@ -108,10 +120,13 @@ const me = ctx => ({
     integrations: rbac.can(ctx.user, 'integrations.connectors.view'),
     manageIntegrations: rbac.can(ctx.user, 'integrations.connectors.manage'),
     plant: reports.seesPlant(ctx.user),
+    shift: rbac.can(ctx.user, 'production.lines.control'),
     equipment: reports.seesPlant(ctx.user) && rbac.can(ctx.user, 'maintenance.assets.view'),
     quality: reports.seesPlant(ctx.user) && rbac.can(ctx.user, 'quality.inspections.view'),
+    qualityWrite: rbac.can(ctx.user, 'quality.inspections.create') || rbac.can(ctx.user, 'quality.inspections.edit'),
     mrp: rbac.can(ctx.user, 'procurement.purchase_orders.create') && rbac.can(ctx.user, 'production.work_orders.view'),
     traceability: rbac.can(ctx.user, 'quality.traceability.view'),
+    visio: visio.enabled() && rbac.can(ctx.user, visio.PERMISSION),
     rules: ctx.user.level === 1 && rbac.can(ctx.user, 'admin.approvals.manage')
   }
 });
@@ -133,6 +148,10 @@ route('POST', '/api/auth/password', (ctx, p, body) => { auth.changePassword(ctx,
 
 route('GET', '/api/dashboard', ctx => reports.dashboard(ctx.user));
 route('GET', '/api/plant', ctx => reports.plant(ctx.user));
+route('POST', '/api/visio/ask', (ctx, p, body) => visio.ask(ctx, body));
+route('GET', '/api/visio/docs', ctx => visio.listDocs(ctx));
+route('POST', '/api/visio/docs', (ctx, p, body, req, res, query) => visio.uploadDoc(ctx, query.name, body), { raw: 1024 * 1024 + 1024 });
+route('DELETE', '/api/visio/docs/:id', (ctx, p) => visio.deleteDoc(ctx, p.id));
 // Every record the user may view, for the charts above each list. Same scope and field rules as the list.
 route('GET', '/api/insights/:key', (ctx, p) => crud.list(ctx, p.key, {}, { all: true }));
 route('POST', '/api/lines/:id/stop', (ctx, p, body) => lines.stop(ctx, p.id, body));
@@ -158,7 +177,7 @@ route('POST', '/api/clock', ctx => {
   });
 });
 
-route('GET', '/api/lookup/:key', (ctx, p, body, req, res, query) => crud.lookup(ctx.user, p.key, query.q));
+route('GET', '/api/lookup/:key', (ctx, p, body, req, res, query) => crud.lookup(ctx.user, p.key, query.q, query));
 route('GET', '/api/r/:key', (ctx, p, body, req, res, query) => crud.list(ctx, p.key, query));
 route('POST', '/api/r/:key', (ctx, p, body) => crud.create(ctx, p.key, body));
 route('GET', '/api/r/:key/:id', (ctx, p) => crud.detail(ctx, p.key, p.id));
@@ -199,7 +218,7 @@ route('GET', '/api/approvals', ctx => {
   const view = a => ({ ...a, amount: a.amount / 100, entity: a.entity === 'leave_requests' ? 'leave' : a.entity });
   return {
     toDecide: all.filter(a => !domain.whyNotDecide(ctx.user, a)).map(view),
-    mine: all.filter(a => a.requested_by === ctx.user.id || a.decided_by === ctx.user.id).map(view)
+    mine: all.filter(a => a.requested_by === ctx.user.id || a.submitted_by === ctx.user.id || a.decided_by === ctx.user.id).map(view)
   };
 });
 route('POST', '/api/approvals/:id', (ctx, p, body) => db.tx(() => { domain.decide(ctx, Number(p.id), body.decision, String(body.note || '').slice(0, 500)); return {}; }));
@@ -220,6 +239,60 @@ route('POST', '/api/mrp/orders', (ctx, p, body) => {
   if (!domain.covers(ctx.user, 'procurement.purchase_orders.create', { site_id: siteId })) throw forbidden();
   return db.tx(() => ({ created: domain.createSuggestedOrders(ctx, siteId) }));
 });
+function visibleOrder(ctx, id) {
+  // Quality reads the orders it must sign, without the money.
+  if (!rbac.can(ctx.user, 'sales.sales_orders.view') && rbac.can(ctx.user, 'quality.orders.view')) {
+    const row = db.get('SELECT * FROM sales_orders WHERE id = ?', Number(id));
+    if (!row) throw notFound();
+    return row;
+  }
+  rbac.require(ctx.user, 'sales.sales_orders.view');
+  return crud.find(ctx, crud.resource('sales_orders'), id);
+}
+
+route('GET', '/api/orders/network', (ctx, p, body, req, res, query) => {
+  if (!rbac.can(ctx.user, 'sales.sales_orders.view') && rbac.can(ctx.user, 'quality.orders.view')) return lifecycle.network(ctx, query);
+  rbac.require(ctx.user, 'sales.sales_orders.view');
+  const scopes = rbac.scopes(ctx.user, 'sales.sales_orders.view');
+  if (!scopes.has('org') && query.site && Number(query.site) !== ctx.user.site_id) throw notFound();
+  return lifecycle.network(ctx, query);
+});
+route('GET', '/api/orders/:id/lifecycle', (ctx, p) => lifecycle.order(ctx, visibleOrder(ctx, p.id).id));
+route('GET', '/api/orders/:id/costs', (ctx, p) => {
+  const order = visibleOrder(ctx, p.id);
+  if (!domain.covers(ctx.user, 'inventory.cost.view', order)) throw forbidden();
+  return costs.order(ctx, order.id);
+});
+route('GET', '/api/orders/:id/plant-options', (ctx, p) => plantOptions.forOrder(ctx, visibleOrder(ctx, p.id).id));
+route('GET', '/api/orders/:id/requirements', (ctx, p) => planning.requirements(ctx, p.id));
+route('POST', '/api/orders/:id/requisitions', (ctx, p, body) => planning.requisitions(ctx, p.id, body));
+route('POST', '/api/orders/:id/stock-check', (ctx, p, body) => planning.stockCheck(ctx, p.id, body));
+route('POST', '/api/orders/:id/budget/submit', (ctx, p, body) => budget.submit(ctx, p.id, body));
+route('POST', '/api/orders/:id/budget/decide', (ctx, p, body) => budget.decide(ctx, p.id, body));
+route('POST', '/api/orders/:id/signoff', (ctx, p, body) => signoffs.signoff(ctx, p.id, body));
+route('POST', '/api/orders/:id/recipe-request/withdraw', (ctx, p, body) => domain.withdrawRecipeRequest(ctx, p.id, body));
+route('POST', '/api/find-or-create/customer', (ctx, p, body) => names.findOrCreateCustomer(ctx, body));
+route('POST', '/api/find-or-create/ingredient', (ctx, p, body) => recipes.findOrCreateIngredient(ctx, body));
+route('POST', '/api/orders/:id/purchase-orders', (ctx, p, body) => budget.purchaseOrders(ctx, p.id, body));
+route('GET', '/api/forecast/demand', (ctx, p, body, req, res, query) => {
+  const production = rbac.scopes(ctx.user, 'production.work_orders.view');
+  const org = rbac.scopes(ctx.user, 'finance.statements.view').has('org') || rbac.scopes(ctx.user, 'sales.sales_orders.view').has('org') || production.has('org');
+  if (!org && !production.has('site') && !rbac.can(ctx.user, 'finance.statements.view')) throw forbidden();
+  if (!org && query.site && Number(query.site) !== ctx.user.site_id) throw notFound();
+  return forecast.demand(ctx, query);
+});
+route('GET', '/api/settings/currency', ctx => {
+  if (!fx.settingsView) throw new ApiError(501, 'not_ready', 'Not available yet');
+  return fx.settingsView(ctx);
+});
+route('POST', '/api/settings/currency', (ctx, p, body) => {
+  rbac.require(ctx.user, 'finance.accounts.edit');
+  if (!fx.saveSettings) throw new ApiError(501, 'not_ready', 'Not available yet');
+  return db.tx(() => fx.saveSettings(ctx, body));
+});
+route('POST', '/api/recipes/versions/:id/:action', (ctx, p, body) => recipes.transition(ctx, p.id, p.action, body));
+route('GET', '/api/recipes', ctx => recipes.view(ctx));
+route('POST', '/api/recipes', (ctx, p, body) => recipes.save(ctx, body));
 route('GET', '/api/trace/:id', (ctx, p) => {
   rbac.require(ctx.user, 'quality.traceability.view');
   const lot = db.get('SELECT site_id FROM lots WHERE id = ?', Number(p.id));
@@ -247,6 +320,7 @@ route('POST', '/api/hooks/:id', (ctx, p, body, req) => integrations.receive(p.id
 function serveStatic(req, res, url, session) {
   let file;
   let csp = CSP;
+  if ((url.pathname === '/demo' || url.pathname.startsWith('/demo/')) && process.env.ERP_LEGACY_VIEW !== '1') throw notFound();
   if (url.pathname === '/demo') return send(res, 302, '', { location: '/demo/' });
   if (url.pathname.startsWith('/demo/')) {
     if (!session) return send(res, 302, '', { location: '/' });
@@ -255,7 +329,7 @@ function serveStatic(req, res, url, session) {
     csp = DEMO_CSP;
   } else {
     const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-    if (!/^(index\.html|(js|css)\/[\w-]+\.(js|css)|fonts\/[\w-]+\.woff2)$/.test(rel)) throw notFound();
+    if (!/^(index\.html|(js|css)\/[\w-]+\.(js|css)|fonts\/[\w-]+\.woff2|vendor\/leaflet\/(leaflet\.(js|css)|images\/[\w-]+\.png))$/.test(rel)) throw notFound();
     file = path.join(WEB, rel);
   }
   if (!fs.existsSync(file)) throw notFound();
@@ -297,7 +371,7 @@ async function handle(req, res) {
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw bad('Body must be a JSON object');
     }
 
-    const out = match.handler(ctx, match.regex.exec(url.pathname).groups || {}, body, req, res, Object.fromEntries(url.searchParams));
+    const out = await match.handler(ctx, match.regex.exec(url.pathname).groups || {}, body, req, res, Object.fromEntries(url.searchParams));
     if (!res.writableEnded) json(res, req.method === 'POST' && url.pathname.startsWith('/api/r/') && !url.pathname.includes('/actions/') ? 201 : 200, { data: out });
   } catch (e) {
     if (res.writableEnded || res.destroyed) return;

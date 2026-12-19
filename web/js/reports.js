@@ -2,6 +2,9 @@
 import { h, api, state, attempt, toast, table, chip, nice, format, head, card, empty, notice, tabUrl } from './ui.js';
 import { meters } from './viz.js';
 
+// Report rows may point at their order; orders open their progress view.
+const orderHref = href => (typeof href === 'string' ? href.replace(/^#\/r\/sales_orders\/(\d+)/, '#/order/$1') : null);
+
 function catalogue() {
   const groups = Object.groupBy(state.me.reports, r => r.module);
   return [head('Reports'), h('div', { class: 'grid' }, Object.entries(groups).map(([m, list]) =>
@@ -25,7 +28,7 @@ export async function reports(ctx) {
   const [key] = ctx.args;
   if (!key) return catalogue();
   const def = state.me.reports.find(r => r.key === key);
-  if (!def) return notice('No access', 'You do not have access to this report.');
+  if (!def) return notice("You don't have access", `Ask ${state.me.user.roles?.map(r => r.name).join(', ') || 'an administrator'} if you need this report.`);
 
   const today = new Date().toLocaleDateString('en-CA');
   const bySite = key === 'material_plan';
@@ -45,7 +48,7 @@ export async function reports(ctx) {
     h('div', { class: 'stack-v' },
       amount && label && report.rows.length > 1 && report.rows.length <= 15
         ? card(amount.label, meters(report.rows.map(x => ({ label: x[label.key], value: Math.max(0, x[amount.key]) })), true)) : null,
-      card(report.title, empty(report.subtitle), table(report.columns, report.rows, { totals: report.totals })))
+      card(report.title, empty(report.subtitle), table(report.columns, report.rows, { totals: report.totals, href: row => orderHref(row.href) })))
   ];
 }
 

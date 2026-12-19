@@ -7,6 +7,7 @@ const net = require('node:net');
 const db = require('./db');
 const rbac = require('./rbac');
 const events = require('./events');
+const taxEngine = require('./tax');
 const { bad, notFound, conflict, ApiError, nowIso, today, addDays, audit, nextNumber } = require('./core');
 
 const CATEGORIES = ['crm', 'hrms', 'accounting', 'payroll', 'inventory', 'payments', 'banking', 'analytics', 'other'];
@@ -161,7 +162,7 @@ const HANDLERS = {
           if (!c?.external_id || !c.name) { skipped++; continue; }
           const ref = `${i.id}:${c.external_id}`;
           const row = {};
-          for (const k of ['name', 'city', 'state', 'email', 'phone', 'gstin']) if (c[k] != null) row[k] = String(c[k]).slice(0, 250);
+          for (const k of ['name', 'city', 'state', 'country', 'email', 'phone', 'gstin']) if (c[k] != null) row[k] = String(c[k]).slice(0, 250);
           const existing = db.get('SELECT id, version FROM customers WHERE external_ref = ?', ref);
           if (existing) { db.update('customers', existing.id, { ...row, version: existing.version + 1 }); changed++; }
           else { db.insert('customers', { ...row, external_ref: ref }); added++; }
@@ -246,7 +247,7 @@ function apply(i, event, d) {
     if (!d.external_id || !d.name) throw bad('external_id and name are required');
     const ref = `${i.id}:${d.external_id}`;
     const row = {};
-    for (const k of ['name', 'city', 'state', 'email', 'phone', 'gstin']) if (d[k] != null) row[k] = String(d[k]).slice(0, 250);
+    for (const k of ['name', 'city', 'state', 'country', 'email', 'phone', 'gstin']) if (d[k] != null) row[k] = String(d[k]).slice(0, 250);
     const existing = db.get('SELECT id, version FROM customers WHERE external_ref = ?', ref);
     if (existing) db.update('customers', existing.id, { ...row, version: existing.version + 1 });
     const id = existing?.id ?? db.insert('customers', { ...row, external_ref: ref });
@@ -261,17 +262,24 @@ function apply(i, event, d) {
       const item = db.get("SELECT * FROM items WHERE code = ? AND kind = 'finished'", l.item_code);
       if (!item || !(Number(l.qty) > 0)) throw bad(`Bad order line: ${l.item_code}`);
       const amount = Math.round(Number(l.qty) * item.price);
-      return { item_id: item.id, qty: Number(l.qty), unit_price: item.price, gst_rate: item.gst_rate, amount, tax: Math.round(amount * item.gst_rate / 100) };
+      return { item_id: item.id, qty: Number(l.qty), unit_price: item.price, gst_rate: item.gst_rate, excise_rate: item.excise_rate, kind: item.kind, category: item.category, amount };
     });
-    const subtotal = lines.reduce((s, l) => s + l.amount, 0);
-    const tax = lines.reduce((s, l) => s + l.tax, 0);
+    const seller = db.get('SELECT * FROM sites WHERE id = ?', site.id);
+    const buyer = db.get('SELECT * FROM customers WHERE id = ?', customer.id);
+    const result = taxEngine.compute({ seller, buyer, lines, date: today() });
+    const subtotal = result.subtotal;
+    const tax = result.tax;
     const number = nextNumber('SO');
     // Arrives as a draft: a person confirms it, so credit checks still apply.
     const id = db.insert('sales_orders', {
-      number, customer_id: customer.id, site_id: site.id, date: today(), due_date: addDays(today(), 3), subtotal, tax, total: subtotal + tax,
+      number, customer_id: customer.id, site_id: site.id, date: today(), due_date: addDays(today(), 3), subtotal, tax, total: result.total,
       source: i.name, external_ref: d.external_ref ? `${i.id}:${d.external_ref}` : null
     });
-    for (const l of lines) db.insert('so_lines', { ...l, parent_id: id });
+    const columns = new Set(db.all("PRAGMA table_info(so_lines)").map(c => c.name));
+    for (const line of result.lines) {
+      const row = Object.fromEntries(Object.entries(line).filter(([key]) => columns.has(key)));
+      db.insert('so_lines', { ...row, parent_id: id });
+    }
     return { type: 'sales_order', id, number };
   }
   throw bad('Unsupported event');

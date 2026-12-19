@@ -1,0 +1,18 @@
+{
+  "vat_classes": {
+    "standard": { "rate": 16, "group": null, "confirmed": true, "source": "FEC/DGI meeting 17 Sept 2026; LePoint.cd 9 Oct 2026", "group_status": { "confirmed": false, "source": "Awaiting DGI group confirmation" } },
+    "export": { "rate": 0, "group": null, "confirmed": false, "source": "Order lifecycle contract section 4. Export group awaiting DGI confirmation." }
+  },
+  "item_types": {
+    "classes": { "finished": "standard", "raw": "standard", "pack": "standard", "utility": "standard", "spare": "standard" },
+    "confirmed": false, "source": "Item classifications await DGI confirmation."
+  },
+  "export_excise": { "confirmed": false, "source": "Order lifecycle contract section 4; export treatment awaits confirmation" },
+  "excise_in_vat_base": { "confirmed": false, "source": "Order lifecycle contract section 4; inclusion awaits confirmation" },
+  "groups": { "A": "Exonéré et Hors champ" },
+  "excise": {
+    "mineral_water": { "rate": 5, "confirmed": false, "source": "Code des accises, 2018 consolidated version (droitcongolais.info 621.03.18); 2026 water rate disputed, 1% or 5%" },
+    "juice": { "rate": 10, "confirmed": false, "source": "Code des accises, 2018 consolidated version (droitcongolais.info 621.03.18); 2026 water rate disputed, 1% or 5%" },
+    "sweetened_drinks": { "rate": 10, "confirmed": false, "source": "Code des accises, 2018 consolidated version (droitcongolais.info 621.03.18); 2026 water rate disputed, 1% or 5%" }
+  }
+}
