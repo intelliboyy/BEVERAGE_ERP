@@ -689,7 +689,7 @@ async function main() {
       await press(quality, 'Next');
       await quality.locator('textarea').first().fill('Ten percent less for the order asked by the MD.');
       await press(quality, 'Submit for approval');
-      await quality.getByText('Sent for approval').first().waitFor();
+      for (let i = 0; i < 40 && !(await orderState(quality, orderC)).order.recipe_request.version_id; i++) await quality.waitForTimeout(250); // the saved record, not the passing message
       const version = await orderState(quality, orderC);
       check('Quality sent a custom version for this order', Boolean(version.order.recipe_request.version_id), JSON.stringify(version.order.recipe_request));
       const own = await send(quality, 'POST', `/recipes/versions/${version.order.recipe_request.version_id}/approve`, { version: 2 });
@@ -741,8 +741,8 @@ async function main() {
       const open_ = (owed.rows || []).filter(r => Number(r.balance ?? r.due ?? r.outstanding ?? 0) > 0);
       check('No supplier is owed anything', open_.length === 0, JSON.stringify({ columns: owed.columns?.map(c => c.key), open: open_.slice(0, 3) }));
       for (const [name, id] of [['A', ran.A], ['B', ran.B]]) {
-        const invs = (await data(md, '/r/invoices?size=200')).rows.filter(i => i.sales_order_id === id);
-        check(`Order ${name} has one invoice`, invs.length === 1, JSON.stringify(invs.map(i => i.number)));
+        const invs = station(await orderState(md, id), 'billing').records.filter(r => r.entity === 'invoices');
+        check(`Order ${name} has one invoice`, invs.length === 1, JSON.stringify(invs.map(i => i.label)));
       }
       const stock = (await data(md, '/reports/stock_on_hand')).rows.filter(r => r.code === 'RFN500');
       const at = site => stock.filter(r => r.site.endsWith(site) && r.status === 'available').reduce((n, r) => n + r.qty, 0);
@@ -763,7 +763,7 @@ async function main() {
       const latest = [...network.orders].sort((a, b) => b.id - a.id)[0];
       const lc = await data(md, `/orders/${latest.id}/costs`);
       const parts = Object.fromEntries((charts.cost || []).map(r => [r[0], num(r[1])]));
-      check('Chart: cost of the latest order is its cost report', !charts.cost || (eq(parts.Material, lc.incurred.material) && eq(parts.Conversion, lc.incurred.conversion) && eq(parts.Freight, lc.incurred.freight)), JSON.stringify({ parts, incurred: lc.incurred }));
+      check('Chart: cost of the latest order is its cost report', !charts.cost || (eq(parts.Material || 0, lc.incurred.material) && eq(parts.Conversion || 0, lc.incurred.conversion) && eq(parts.Freight || 0, lc.incurred.freight)), JSON.stringify({ parts, incurred: lc.incurred }));
       let stockOk = true;
       for (const row of charts.stock || []) {
         const site = network.filters.sites.find(s => String(s.name).endsWith(row[0].replace(/ plant$/, '')));
