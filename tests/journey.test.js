@@ -52,3 +52,12 @@ test('sameName ignores case and spacing; a typed new customer is added once, a p
   assert.deepEqual(calls, [['/find-or-create/customer', { name: 'Brand New Foods' }]]);
   assert.equal(await customerIdFor({ name: '' }, post), null);
 });
+
+test('every "New order" button opens the order screen where a customer can be typed, not a plain list of customers', async () => {
+  globalThis.sessionStorage ??= { getItem: () => 'test-tab', setItem() {} };
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  globalThis.location = { hash: '' };
+  const { openForm } = await import('../web/js/fields.js');
+  await openForm({ key: 'sales_orders', fields: [] }, null, () => assert.fail('no form should open'));
+  assert.equal(globalThis.location.hash, '#/order/new');
+});

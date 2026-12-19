@@ -227,10 +227,6 @@ function stepPanel(ctx, station, model) {
   const locked = station.look === 'locked' && station.locked_by;
   // The plant comparison carries the one button per plant, so the step lists none of its own.
   const buttons = station.key === 'assignment' && station.look !== 'done' ? [] : mainButtons(ctx, station, station.records || []);
-  // After a rejection the server lists no next step; the shortage is still there, so the plant can prepare new requests.
-  if (station.key === 'budget' && station.look === 'problem' && !buttons.length && requestTypes().includes('material')) {
-    buttons.push(h('button', { type: 'button', class: 'btn pri', 'data-key': 'next-requisitions-again', onclick: actionRunner(ctx, { entity: 'orders', id: order.id }, { key: 'requisitions' }) }, 'Prepare new purchase requests'));
-  }
   const body = [];
   if (station.key === 'assignment' && station.look !== 'done' && model.plant) body.push(plantPanel(ctx, order, model.plant, !locked && order.status === 'draft' && (station.next || []).some(next => next.action === 'assign')));
   if (station.key === 'materials' && model.requirements) body.push(materialPanel(model.requirements));
@@ -249,7 +245,9 @@ function stepPanel(ctx, station, model) {
       station.signoff?.result ? h('p', { class: 'mute' }, `Signed ${station.signoff.result === 'fail' ? 'as failed' : 'as passed'} by ${station.signoff.by}${station.signoff.note ? `: ${station.signoff.note}` : ''}`) : null,
       station.key === 'materials' && order.recipe_request?.status === 'open' ? h('div', { class: 'oj-recipe-request', 'data-key': 'recipe-request' },
         h('p', {}, `A new recipe has been requested from Quality: "${order.recipe_request.note}". The stock count waits for it.`),
-        state.me?.user?.level === 1 ? h('button', { type: 'button', class: 'btn sm', onclick: () => withdrawRecipe(ctx, order.id) }, 'Withdraw the request') : null) : null,
+        h('div', { class: 'acts' },
+          state.me?.can?.recipesWrite && order.lines?.[0]?.item_id ? h('a', { class: 'btn sm pri', 'data-key': 'write-recipe', href: `#/recipes?for_order=${order.id}&product=${order.lines[0].item_id}` }, 'Write the recipe') : null,
+          state.me?.user?.level === 1 ? h('button', { type: 'button', class: 'btn sm', onclick: () => withdrawRecipe(ctx, order.id) }, 'Withdraw the request') : null)) : null,
       who && !locked ? h('p', { class: 'mute' }, `With ${who}${station.since ? ', since ' + format(station.since, 'datetime') : ''}`) : null,
       buttons.length ? h('div', { class: 'acts oj-main' }, buttons) : null,
       body]);
@@ -290,7 +288,7 @@ function moneyTab(model) {
   if (!costs) return empty('Cost figures are not available to you.');
   const c = costs.currency || order.currency;
   const rows = [['Materials', 'material'], ['Production', 'conversion'], ['Freight', 'freight'], ['Total', 'total']].map(([label, key]) => ({ id: key, label, estimated: costs.estimated?.[key], incurred: costs.incurred?.[key] }));
-  return [table([{ key: 'label', label: 'Cost' }, { key: 'estimated', label: 'Estimated', render: row => money(row.estimated, c) }, { key: 'incurred', label: 'Actual so far', render: row => money(row.incurred, c) }], rows),
+  return [table([{ key: 'label', label: 'Cost' }, { key: 'estimated', label: 'Estimated', render: row => row.estimated == null ? 'No estimate yet' : money(row.estimated, c) }, { key: 'incurred', label: 'Actual so far', render: row => row.incurred == null ? 'None yet' : money(row.incurred, c) }], rows),
     h('dl', { class: 'oj-figs' }, [['Invoiced', costs.revenue?.invoiced], ['Received', costs.revenue?.received], ['Outstanding', costs.revenue?.outstanding], [costs.provisional ? 'Profit so far' : 'Profit', costs.contribution],
       ['On order with suppliers', costs.memo?.po_committed], ['Supplier bills', costs.memo?.billed], ['Paid to suppliers', costs.memo?.paid_suppliers]]
       .map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, money(value, c)))))];
@@ -361,9 +359,10 @@ export async function orderPage(ctx) {
   if (lifecycle.error) {
     // The server says which plant holds the order and who manages it; show that sentence as it is.
     const said = lifecycle.error.message;
-    const plain = said && !/^(not found|you do not have permission|request failed)/i.test(said);
-    if (lifecycle.error.status === 404) return notice('This order belongs to another plant', plain ? said : 'Open the orders list to find an order you can view.');
-    if (lifecycle.error.status === 403) return notice('This order belongs to another plant', plain ? said : 'It is not part of your work. Ask the Managing Director if you need to see it.');
+    const plain = said && /^This order belongs to the /.test(said);
+    if (plain) return notice('This order belongs to another plant', said);
+    if (lifecycle.error.status === 404) return notice('This order was not found', 'Open the orders list to find an order you can view.');
+    if (lifecycle.error.status === 403) return notice('This order is not part of your work', 'Ask the Managing Director if you need to see it.');
     return [head('Order'), unavailable(lifecycle, 'the order', ctx.refresh)];
   }
   const model = lifecycle.data;

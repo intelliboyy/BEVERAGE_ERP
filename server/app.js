@@ -126,6 +126,7 @@ const me = ctx => ({
     qualityWrite: rbac.can(ctx.user, 'quality.inspections.create') || rbac.can(ctx.user, 'quality.inspections.edit'),
     mrp: rbac.can(ctx.user, 'procurement.purchase_orders.create') && rbac.can(ctx.user, 'production.work_orders.view'),
     traceability: rbac.can(ctx.user, 'quality.traceability.view'),
+    recipesWrite: rbac.can(ctx.user, 'production.recipes.create'),
     visio: visio.enabled() && rbac.can(ctx.user, visio.PERMISSION),
     rules: ctx.user.level === 1 && rbac.can(ctx.user, 'admin.approvals.manage')
   }
@@ -247,7 +248,7 @@ function visibleOrder(ctx, id) {
     return row;
   }
   rbac.require(ctx.user, 'sales.sales_orders.view');
-  return crud.find(ctx, crud.resource('sales_orders'), id);
+  try { return crud.find(ctx, crud.resource('sales_orders'), id); } catch (e) { throw e.status === 404 && lifecycle.otherPlant(ctx, id) || e; }
 }
 
 route('GET', '/api/orders/network', (ctx, p, body, req, res, query) => {

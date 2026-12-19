@@ -230,3 +230,37 @@ test('the recipe Quality writes for an order goes onto that order once someone e
   assert.equal(db.val("SELECT status FROM requests WHERE type = 'recipe' AND sales_order_id = ?", id), 'done');
   ok(await as.plant.post(`/api/orders/${id}/stock-check`, { counts: await counts(id) }));
 });
+
+test('the order lines carry the product id and the session says who may write recipes (the screen opens the recipe builder from them)', async () => {
+  const id = ok(await as.md.post('/api/r/sales_orders', { site_id: kin, customer_id: customer, lines: [{ item_id: product, qty: 10 }] })).id;
+  assert.equal(ok(await as.quality.get(`/api/orders/${id}/lifecycle`)).order.lines[0].item_id, product);
+  assert.equal(ok(await as.quality.get('/api/me')).can.recipesWrite, true);
+  assert.equal(ok(await as.finance.get('/api/me')).can.recipesWrite, false);
+});
+
+test('allocating and shipping are not offered anywhere on the order until the lab has signed', async () => {
+  const id = await assigned(500, lub);
+  const life = ok(await as.lubumbashi.get(`/api/orders/${id}/lifecycle`));
+  const offered = life.stations.flatMap(st => [...(st.next || []).map(n => n.action), ...(st.records || []).flatMap(r => (r.actions || []).map(a => a.key))]);
+  assert.deepEqual(offered.filter(a => ['allocate', 'dispatch', 'close_short'].includes(a)), []);
+});
+
+test('a plant manager opening another plant\'s order is told whose it is and who manages it; nothing else is shown', async () => {
+  const id = await assigned(500, lub);
+  const r = await as.plant.get(`/api/orders/${id}/lifecycle`);
+  assert.equal(r.status, 404);
+  assert.match(r.error.message, /belongs to the Lubumbashi plant\. Its manager is Alain Kalala\./);
+  assert.equal(r.data, undefined);
+  const sales = await as.finance.get(`/api/orders/${id}/lifecycle`);
+  assert.doesNotMatch(sales.error?.message || '', /belongs to the/);
+});
+
+test('every sign-off, passed or failed, is written in the order history with who signed and the note', async () => {
+  const id = await assigned(500);
+  ok(await as.plant.post(`/api/orders/${id}/stock-check`, { counts: await counts(id) }));
+  ok(await as.finance.post(`/api/orders/${id}/signoff`, { stage: 'budget', result: 'fail', note: 'Check the figures again' }));
+  ok(await as.finance.post(`/api/orders/${id}/signoff`, { stage: 'budget' }));
+  const history = ok(await as.md.get(`/api/orders/${id}/lifecycle`)).history.map(h => h.text);
+  assert.ok(history.some(t => /Signed .* as failed on .*: Check the figures again/.test(t)), history.join(' | '));
+  assert.ok(history.some(t => /Signed .* as passed on /.test(t)), history.join(' | '));
+});

@@ -123,7 +123,7 @@ test('follows the order through procurement, production, inspection, shipments, 
   db.update('sales_orders', id, { status: 'part_dispatched' });
   at('dispatch', 'in_progress');
   const partial = view(id);
-  assert.deepEqual(partial.order.lines[0], { item: 'River Soda', uom: 'case', qty: 10, reserved: 6, shipped: 4, delivered: 4 });
+  assert.deepEqual(partial.order.lines[0], { item_id: product, item: 'River Soda', uom: 'case', qty: 10, reserved: 6, shipped: 4, delivered: 4 });
   assert.match(station(partial, 'dispatch').sentence, /4 of 10.*not yet invoiced/i);
   db.run("DELETE FROM order_links WHERE entity='work_orders' AND entity_id=?", wo);
   assert.ok(view(id).branches.some(b => b.kind === 'production'));

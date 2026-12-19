@@ -419,6 +419,8 @@ function machinesNote(form) {
 
 /** Create or edit dialog for a record. `done` receives the saved record's id. `prefill` fills a new record and stays editable. */
 export async function openForm(r, record, done, prefill, { hide = [] } = {}) {
+  // A new order is raised on its own screen, where the customer can be picked or typed. Every "New order" button comes here.
+  if (r.key === 'sales_orders' && !record) { location.hash = '#/order/new'; return; }
   const start = record || prefill || {};
   const main = await fieldSet(r.fields.filter(f => !f.readonly && !hide.includes(f.name)), start, {}, r.key);
   const kept = Object.fromEntries(hide.filter(name => start[name] != null).map(name => [name, start[name]]));

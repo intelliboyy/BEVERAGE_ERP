@@ -22,6 +22,7 @@ function requireView(user) {
 const DONE = new Set(['done', 'not_required']);
 const EXCEPTION = new Set(['blocked', 'failed', 'on_hold']);
 const ACTIVE_WORK = new Set(['planned', 'released', 'in_progress']);
+const LOCKED_SHIPPING = ['allocate', 'dispatch', 'close_short'];
 const OPEN_ORDERS = new Set(['confirmed', 'allocated', 'part_dispatched']);
 const OPEN_PO = new Set(['draft', 'pending_approval', 'approved', 'part_received']);
 const OPEN_REQUEST = new Set(['draft', 'pending_approval', 'approved']);
@@ -221,7 +222,7 @@ function stock(s, so, g, reservations) {
     const item = s.items.get(l.item_id);
     const reserved = Math.min(assigned.get(l.item_id) || 0, Math.max(0, round3(l.qty - l.shipped_qty)));
     assigned.set(l.item_id, round3((assigned.get(l.item_id) || 0) - reserved));
-    return { item: item?.name || 'Item', uom: item?.uom || null, qty: l.qty, reserved, shipped: l.shipped_qty, delivered: delivered.get(l.id) || 0 };
+    return { item_id: l.item_id, item: item?.name || 'Item', uom: item?.uom || null, qty: l.qty, reserved, shipped: l.shipped_qty, delivered: delivered.get(l.id) || 0 };
   });
   const products = [...by(rawLines, 'item_id')].map(([id, rows]) => {
     const key = pair(so.site_id, id);
@@ -483,12 +484,15 @@ function orderModel(ctx, s, so, detail, d) {
       started_on: hiddenSource ? null : spec.started || null, expected_on: hiddenSource ? null : expected || null,
       completed_on: current === 'done' && !hiddenSource ? spec.completed || null : null,
       blocker: spec.blocker || (current === 'delayed' ? 'Expected date has passed' : null), summary: spec.summary || label,
-      cost: null, records: detail ? permitted.map(record) : [], next
+      cost: null, records: detail ? permitted.map(ref => { const row = record(ref); return spec.hide ? { ...row, actions: row.actions.filter(a => !spec.hide.includes(a.key)) } : row; }) : [], next
     };
   }
+  const shipping = state('dispatch').look === 'locked';
   const built = STATIONS.map(meta => {
     const derived = state(meta.key);
-    const spec = specs[meta.key];
+    // While the laboratory has not signed, allocating and shipping are offered nowhere on the order (payments and deliveries stay open).
+    const base = specs[meta.key];
+    const spec = shipping ? { ...base, hide: LOCKED_SHIPPING, keys: base.keys?.filter(k => !LOCKED_SHIPPING.includes(k)) } : base;
     const first = orderActions[meta.key] || [];
     const locked = derived.look === 'locked' && !spec.always;
     const quiet = s.limited && derived.money;
@@ -612,6 +616,12 @@ function history(s, m) {
     const steps = rowsFor(s.approvals, key);
     for (const a of rowsFor(m.audit, key)) {
       if (steps.length && ['submit', 'approved', 'rejected'].includes(a.action)) continue;
+      if (a.action === 'signoff') {
+        const said = (() => { try { return JSON.parse(a.detail || '{}'); } catch { return {}; } })();
+        const stage = STATIONS.find(st => st.key === said.stage)?.label || 'a step';
+        events.push({ at: a.at, user: s.users.get(a.user_id)?.name || null, text: `Signed ${stage} as ${said.result === 'fail' ? 'failed' : 'passed'} on ${label}${said.note ? `: ${said.note}` : ''}` });
+        continue;
+      }
       const phrase = AUDIT_TEXT[a.action];
       if (phrase) events.push({ at: a.at, user: s.users.get(a.user_id)?.name || null, text: `${phrase} ${label}` });
     }
@@ -689,6 +699,15 @@ const environment = (ctx, s) => ({ ...stages.environment(), plan: so => {
   } catch { return null; }
 } });
 
+/** A plant manager opening another plant's order is told whose it is, in plain words. Nothing of the order itself is shown. */
+function otherPlant(ctx, id) {
+  const row = db.get('SELECT site_id FROM sales_orders WHERE id = ?', Number(id));
+  if (!row || row.site_id === ctx.user.site_id || !rbac.scopes(ctx.user, ORDER_VIEW).has('site')) return null;
+  const plant = String(db.val('SELECT name FROM sites WHERE id = ?', row.site_id) || '').split(' - ').pop();
+  const manager = db.val("SELECT u.name FROM users u JOIN user_roles x ON x.user_id = u.id JOIN roles r ON r.id = x.role_id WHERE r.key = 'site_manager' AND u.site_id = ? ORDER BY u.id LIMIT 1", row.site_id);
+  return plant ? notFound(`This order belongs to the ${plant} plant.${manager ? ` Its manager is ${manager}.` : ''}`) : null;
+}
+
 function order(ctx, id) {
   requireView(ctx.user);
   const soId = Number(id);
@@ -756,4 +775,4 @@ function network(ctx, query = {}) {
   };
 }
 
-module.exports = { order, network, reservations, assertStage: stages.assertStage };
+module.exports = { order, otherPlant, network, reservations, assertStage: stages.assertStage };

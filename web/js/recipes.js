@@ -169,7 +169,11 @@ export async function recipeBuilder(ctx) {
   const finished = d.items.filter(i => i.kind === 'finished');
   if (!st.view) {
     st.view = 'list';
-    if (ctx.query.get('new') === '1' && d.canEdit) { st.view = 'wizard'; st.wiz = blankWiz(); }
+    const forOrder = Number(ctx.query.get('for_order')) || null;
+    const asked = finished.find(i => String(i.id) === ctx.query.get('product'));
+    // Opened from an order's recipe request: a custom recipe for that order's product, starting from the current one.
+    if (forOrder && asked && d.canEdit) { st.view = 'wizard'; st.wiz = { ...loadWiz(d, asked.id, user), step: 1, kind: 'custom', forOrder }; }
+    else if (ctx.query.get('new') === '1' && d.canEdit) { st.view = 'wizard'; st.wiz = blankWiz(); }
     else if (finished.some(i => String(i.id) === ctx.query.get('product'))) { st.view = 'product'; st.pid = Number(ctx.query.get('product')); }
   }
   const go = (view, extra = {}) => { Object.assign(st, { view, ...extra }); ctx.refresh(); };
@@ -300,7 +304,7 @@ function wizard(ctx, d, go) {
     const body = {
       product: w.mode === 'existing' ? { id: Number(w.productId) } : { ...w.product },
       ...(w.versionId ? { version_id: w.versionId, version: w.version } : {}),
-      kind: w.kind, yield_pct: num(w.yield_pct) || 100, effective_from: w.effective_from || undefined, note: w.note,
+      kind: w.forOrder ? 'custom' : w.kind, ...(w.forOrder ? { for_order: w.forOrder } : {}), yield_pct: num(w.yield_pct) || 100, effective_from: w.effective_from || undefined, note: w.note,
       components: w.rows.map(r => ({
         component_id: r.isNew ? null : Number(r.component_id), new: r.isNew ? { ...r.newItem } : undefined,
         qty: r.unit, waste_pct: num(r.waste_pct), stage: r.stage || stageFor(r.isNew ? r.newItem.kind : kindOf(d, r.component_id)), note: r.note
