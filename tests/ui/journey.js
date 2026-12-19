@@ -706,6 +706,7 @@ async function main() {
       const after = await orderState(md, orderC);
       check('The stock count is open again for the plant', station(after, 'materials').look !== 'locked' && after.order.recipe_request?.status === 'done', JSON.stringify([station(after, 'materials').look, after.order.recipe_request]));
       await open(plant, `#/order/${orderC}?at=materials`);
+      await plant.locator('[data-key=next-stock-check]').waitFor({ timeout: 10000 }).catch(() => {}); // the open page refreshes itself
       check('The plant is offered the count again', await plant.locator('[data-key=next-stock-check]').count() === 1, (await text(plant)).slice(0, 300));
       ran.C = orderC;
     }
