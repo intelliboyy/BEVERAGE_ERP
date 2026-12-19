@@ -23,6 +23,54 @@ function syncRoles({ overwrite = false } = {}) {
         for (const p of g.permissions) db.run('INSERT OR IGNORE INTO role_permissions VALUES(?, ?, ?)', id, p, g.scope);
       }
     }
+    // Merge the Visio defaults into databases created before the permission
+    // existed. The marker makes this a one-time migration: later restarts
+    // must preserve an administrator's deliberate revocation.
+    const migration = 'migration:visio_default_grant';
+    if (!db.get('SELECT 1 FROM sequences WHERE key = ?', migration)) {
+      for (const key of ['managing_director', 'finance_head']) {
+        const role = db.get('SELECT id FROM roles WHERE key = ?', key);
+        if (role) db.run('INSERT OR IGNORE INTO role_permissions VALUES(?, ?, ?)', role.id, 'insights.visio.ask', 'org');
+      }
+      db.run('INSERT INTO sequences(key, value) VALUES(?, 1)', migration);
+    }
+    const lifecycle = 'migration:order_role_grants';
+    if (!db.get('SELECT 1 FROM sequences WHERE key = ?', lifecycle)) {
+      for (const r of roles) {
+        for (const grant of r.grants) {
+          for (const permission of grant.permissions.filter(p => p.startsWith('production.recipes.') || p.startsWith('finance.bills.'))) {
+            db.run('INSERT OR IGNORE INTO role_permissions SELECT id, ?, ? FROM roles WHERE key = ?', permission, grant.scope, r.key);
+          }
+        }
+      }
+      db.run('INSERT INTO sequences VALUES(?, 1)', lifecycle);
+    }
+    // Plant ordering, quoting, bills and fulfilment: merged once, so a later revocation stays.
+    const v2 = 'migration:v2_role_grants';
+    if (!db.get('SELECT 1 FROM sequences WHERE key = ?', v2)) {
+      const added = ['procurement.purchase_orders.order', 'sales.sales_orders.fulfil', 'operations.requests.quote', 'finance.bills.view', 'finance.bills.create', 'operations.requests.view'];
+      for (const r of roles) {
+        for (const grant of r.grants) {
+          for (const permission of grant.permissions.filter(p => added.includes(p))) {
+            db.run('INSERT OR IGNORE INTO role_permissions SELECT id, ?, ? FROM roles WHERE key = ?', permission, grant.scope, r.key);
+          }
+        }
+      }
+      db.run('INSERT INTO sequences VALUES(?, 1)', v2);
+    }
+    // Quality writes the recipe an order asked for, and reads the orders it must sign.
+    const v3 = 'migration:v3_role_grants';
+    if (!db.get('SELECT 1 FROM sequences WHERE key = ?', v3)) {
+      const added = ['production.recipes.create', 'production.recipes.edit', 'quality.orders.view'];
+      for (const r of roles) {
+        for (const grant of r.grants) {
+          for (const permission of grant.permissions.filter(p => added.includes(p))) {
+            db.run('INSERT OR IGNORE INTO role_permissions SELECT id, ?, ? FROM roles WHERE key = ?', permission, grant.scope, r.key);
+          }
+        }
+      }
+      db.run('INSERT INTO sequences VALUES(?, 1)', v3);
+    }
   });
 }
 
@@ -58,7 +106,7 @@ function load(user) {
 }
 
 /* Held only when named exactly: a wildcard such as the Managing Director's *.*.* does not include it. */
-const EXPLICIT = ['hr.employees.create'];
+const EXPLICIT = ['hr.employees.create', 'insights.visio.ask', 'production.recipes.approve'];
 const covered = (pattern, permission) => (EXPLICIT.includes(permission) ? pattern === permission : matches(pattern, permission));
 
 /** Set of data scopes in which the user holds a permission. Empty means not allowed. Deny always wins. */

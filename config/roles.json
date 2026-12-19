@@ -11,7 +11,9 @@
         {
           "scope": "org",
           "permissions": [
-            "*.*.*"
+            "*.*.*",
+            "production.recipes.approve",
+            "insights.visio.ask"
           ]
         }
       ]
@@ -27,6 +29,9 @@
           "scope": "org",
           "permissions": [
             "finance.accounts.*",
+            "finance.bills.view",
+            "finance.bills.create",
+            "finance.bills.edit",
             "finance.journals.*",
             "finance.payments.*",
             "finance.statements.*",
@@ -48,9 +53,11 @@
             "hr.payroll.approve",
             "hr.payroll.export",
             "hr.payslips.view",
+            "operations.requests.view",
             "inventory.items.view",
             "inventory.lots.view",
-            "inventory.cost.view"
+            "inventory.cost.view",
+            "insights.visio.ask"
           ]
         },
         {
@@ -77,6 +84,7 @@
           "scope": "org",
           "permissions": [
             "procurement.suppliers.*",
+            "finance.bills.view",
             "procurement.purchase_orders.view",
             "procurement.purchase_orders.export",
             "inventory.items.view",
@@ -118,7 +126,12 @@
             "inventory.lots.view",
             "inventory.moves.view",
             "production.work_orders.view",
-            "production.bom.view"
+            "production.bom.view",
+            "production.recipes.view",
+            "production.recipes.create",
+            "production.recipes.edit",
+            "production.recipes.approve",
+            "quality.orders.view"
           ]
         },
         {
@@ -249,7 +262,12 @@
             "operations.requests.create",
             "operations.requests.edit",
             "operations.requests.material",
-            "operations.requests.fulfil"
+            "operations.requests.fulfil",
+            "procurement.purchase_orders.order",
+            "sales.sales_orders.fulfil",
+            "operations.requests.quote",
+            "finance.bills.view",
+            "finance.bills.create"
           ]
         }
       ]
@@ -269,6 +287,7 @@
             "production.lines.view",
             "production.lines.control",
             "production.bom.view",
+            "production.recipes.view",
             "inventory.items.view",
             "inventory.lots.view",
             "maintenance.assets.view",

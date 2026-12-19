@@ -97,7 +97,7 @@ function saveUser(ctx, id, body) {
 function catalog() {
   const modules = {};
   for (const r of Object.values(R)) (modules[r.module] ||= new Set()).add(r.perm.split('.')[1]);
-  const extra = { finance: ['statements'], hr: ['salary'], procurement: ['goods_receipts'], inventory: ['cost'], quality: ['traceability'], admin: ['users', 'roles', 'audit', 'approvals'], integrations: ['connectors'], documents: ['files'] };
+  const extra = { finance: ['statements'], hr: ['salary'], procurement: ['goods_receipts'], inventory: ['cost'], quality: ['traceability'], admin: ['users', 'roles', 'audit', 'approvals'], integrations: ['connectors'], documents: ['files'], insights: ['visio'] };
   for (const [m, list] of Object.entries(extra)) for (const x of list) (modules[m] ||= new Set()).add(x);
   return Object.fromEntries(Object.entries(modules).map(([m, s]) => [m, [...s].sort()]));
 }

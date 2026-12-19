@@ -1,5 +1,5 @@
 // Purchase orders on their way, plant by plant, with allocation for those allowed to do it.
-import { h, api, attempt, toast, dialog, chip, format, card, empty, tone } from './ui.js';
+import { h, api, attempt, toast, dialog, chip, format, card, empty, tone, nice } from './ui.js';
 
 const act = (order, action, input = {}) =>
   api(`/r/purchase_orders/${order.id}/actions/${action}`, { method: 'POST', body: { version: order.version, input } });
@@ -39,7 +39,7 @@ const row = (o, sites, refresh) => h('div', { class: 'po', 'data-key': `po-${o.i
   h('div', {}, h('a', { href: `#/r/purchase_orders/${o.id}` }, o.number), h('small', {}, o.items ? `${o.supplier} · ${o.items}` : o.supplier)),
   h('div', {}, h('b', {}, format(o.total, 'money')), h('small', {}, o.expected_date ? `Expected ${o.expected_date}` : 'No date given')),
   h('div', { class: 'acts' }, chip(o.status),
-    o.allocation ? h('span', { class: `chip ${tone(o.allocation)}` }, `Plant: ${o.allocation}`) : null),
+    o.allocation ? h('span', { class: `chip ${tone(o.allocation)}` }, `Plant: ${nice(o.allocation)}`) : null),
   h('div', { class: 'acts' },
     o.canAnswer ? [h('button', { class: 'btn sm go', onclick: () => accept(o, refresh) }, 'Accept'), h('button', { class: 'btn sm', onclick: () => decline(o, refresh) }, 'Reject')] : null,
     o.canAllocate && sites.length > 1 ? h('button', { class: 'btn sm', onclick: () => allocate(o, sites, refresh) }, 'Allocate to plant') : null));

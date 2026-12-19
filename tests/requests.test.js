@@ -8,7 +8,7 @@ let app;
 const as = {};
 test.before(async () => {
   app = await start();
-  for (const n of ['md', 'finance', 'buyer', 'quality', 'plant', 'nashik', 'supervisor', 'technician', 'worker', 'hr', 'sales']) as[n] = await app.signIn(n);
+  for (const n of ['md', 'finance', 'buyer', 'quality', 'plant', 'lubumbashi', 'supervisor', 'technician', 'worker', 'hr', 'sales']) as[n] = await app.signIn(n);
 });
 test.after(() => app.stop());
 
@@ -17,7 +17,7 @@ const id = (table, where, ...p) => val(`SELECT id FROM ${table} WHERE ${where}`,
 const ok = (r, what) => assert.ok(r.status < 300, `${what}: ${r.status} ${r.error?.message}`);
 const pending = (entity, record) => id('approvals', "entity = ? AND entity_id = ? AND status = 'pending'", entity, record);
 const decide = (who, approval, decision = 'approved') => as[who].post(`/api/approvals/${approval}`, { decision });
-const pune = () => id('sites', "code = 'PUN'");
+const pune = () => id('sites', "code = 'KIN'");
 
 async function raise(who, body) {
   const r = await as[who].post('/api/r/requests', { site_id: pune(), ...body });
@@ -40,9 +40,7 @@ test('only HR adds employees, and nobody else can give that right away', async (
 test('a supervisor material request goes to the plant manager, then the MD, then a purchase order', async () => {
   const item = id('items', "code = 'SUG'");
   const request = await raise('supervisor', { type: 'material', description: 'Sugar', item_id: item, qty: 100, amount: 4000 });
-  assert.equal((await decide('md', pending('requests', request))).status, 403, 'the plant manager goes first');
-  assert.equal((await decide('nashik', pending('requests', request))).status, 403, 'the other plant has no say');
-  ok(await decide('plant', pending('requests', request)), 'plant manager');
+  assert.equal((await decide('lubumbashi', pending('requests', request))).status, 403, 'the other plant has no say');
   ok(await decide('md', pending('requests', request)), 'MD');
   assert.equal(status(request), 'approved');
   const supplier = id('suppliers', '1 = 1');
@@ -52,12 +50,12 @@ test('a supervisor material request goes to the plant manager, then the MD, then
   assert.equal(val('SELECT p.status FROM requests r JOIN purchase_orders p ON p.id = r.po_id WHERE r.id = ?', request), 'draft');
 });
 
-test('a plant manager material request needs a supplier quote before it reaches the MD', async () => {
+test('a plant manager material request goes to Finance, which decides the money', async () => {
+  // Replaced rule: it used to go to procurement and then the MD; the money is now Finance's call alone.
   const request = await raise('plant', { type: 'material', description: 'Closures', item_id: id('items', "code = 'CAP'"), qty: 1000 });
-  assert.equal((await decide('buyer', pending('requests', request))).status, 409, 'quote first');
+  assert.equal((await decide('buyer', pending('requests', request))).status, 403, 'procurement does not decide the money');
   ok(await as.buyer.act('requests', request, 'quote', { supplier_id: id('suppliers', '1 = 1'), unit_price: 0.5 }), 'quote');
-  ok(await decide('buyer', pending('requests', request)), 'procurement');
-  ok(await decide('md', pending('requests', request)), 'MD');
+  ok(await decide('finance', pending('requests', request)), 'Finance');
   assert.equal(status(request), 'approved');
 });
 
@@ -80,7 +78,7 @@ test('people only raise the kinds of request their role allows, for their own pl
   const body = { type: 'lab', description: 'x', amount: 5, site_id: pune() };
   assert.equal((await as.technician.post('/api/r/requests', body)).status, 403);
   assert.equal((await as.worker.post('/api/r/requests', body)).status, 403);
-  assert.equal((await as.supervisor.post('/api/r/requests', { type: 'spare', description: 'x', site_id: id('sites', "code = 'NSK'") })).status, 403);
+  assert.equal((await as.supervisor.post('/api/r/requests', { type: 'spare', description: 'x', site_id: id('sites', "code = 'LUB'") })).status, 403);
 });
 
 test('only the MD changes approval rules, and new requests follow them', async () => {

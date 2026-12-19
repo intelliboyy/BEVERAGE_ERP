@@ -16,7 +16,7 @@ async function start() {
   const base = `http://127.0.0.1:${server.address().port}`;
 
   async function signIn(name, password = PASSWORD) {
-    const res = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: name.includes('@') ? name : `${name}@example.com`, password }) });
+    const res = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: name.includes('@') ? name : `${name}@brimworks.internal`, password }) });
     const json = await res.json();
     if (!res.ok) return { status: res.status };
     const headers = { cookie: res.headers.get('set-cookie').split(';')[0], 'x-csrf-token': json.data.csrf };
@@ -52,4 +52,17 @@ async function start() {
   return { base, db, signIn, stop };
 }
 
-module.exports = { start, PASSWORD };
+/** Takes an order through the steps that need a person: the plant counts and each owner signs where there is no real work. */
+function clearOrder(id) {
+  const db = require('../server/db');
+  const rbac = require('../server/rbac');
+  const as = (stage, so) => {
+    const login = stage === 'budget' ? 'finance' : ['incoming', 'laboratory'].includes(stage) ? 'quality' : 'plant';
+    const row = db.get('SELECT * FROM users WHERE email = ?', `${login}@brimworks.internal`);
+    // The plant manager of whichever plant the order is at.
+    return { user: rbac.load(login === 'plant' ? { ...row, site_id: so.site_id } : row), ip: 'test' };
+  };
+  require('../server/signoff').clear(id, as);
+}
+
+module.exports = { start, clearOrder, PASSWORD };

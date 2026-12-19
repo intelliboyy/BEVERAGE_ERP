@@ -1,0 +1,5 @@
+{
+  "usd_rate": { "value": 2800, "confirmed": false, "source": "Editable planning rate in CDF per USD" },
+  "usd_to_inr": { "value": 83, "confirmed": false, "source": "Manual planning assumption for cross-currency conversion" },
+  "rates_to_inr": { "INR": 1, "AED": 22.7, "GBP": 106.5 }
+}

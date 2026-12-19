@@ -3,7 +3,11 @@
 const db = require('./db');
 const rbac = require('./rbac');
 const domain = require('./domain');
-const { bad, forbidden, conflict, nextNumber, today, nowIso } = require('./core');
+const bills = require('./bills');
+const taxEngine = require('./tax');
+const fx = require('./fx');
+const stages = require('./stages');
+const { bad, forbidden, conflict, locked, nextNumber, today, nowIso } = require('./core');
 
 const F = (name, label, type = 'text', extra = {}) => ({ name, label, type, ...extra });
 const req = { required: true };
@@ -13,32 +17,58 @@ const sel = (name, label, options, extra = {}) => F(name, label, 'select', { opt
 const status = F('status', 'Status', 'status', ro);
 const site = ref('site_id', 'Site', 'sites', { required: true, from: 'site_id' });
 
+/** Only finished products can be sold; ingredients and packaging are bought, not ordered by customers. */
+function finishedOnly(lines) {
+  for (const l of lines || []) {
+    const item = db.get('SELECT name, kind FROM items WHERE id = ?', Number(l.item_id));
+    if (item && item.kind !== 'finished') throw bad(`Only finished products can be sold: ${item.name}`);
+  }
+}
+
 const lineFields = () => [
   ref('item_id', 'Item', 'items', req),
   F('qty', 'Quantity', 'number', { required: true, positive: true }),
   F('unit_price', 'Unit price', 'money', { min: 0 }),
-  F('gst_rate', 'GST %', 'number', { min: 0, max: 40 })
+  F('gst_rate', 'Tax rate %', 'number', { min: 0, max: 40 })
 ];
 
 /** Prices lines from the item master when blank, and totals the header. */
-function totals(priceColumn) {
-  return (data, lines) => {
+function totals(priceColumn, direction = 'output') {
+  return (data, lines, before) => {
     if (!lines) return;
     if (!lines.length) throw bad('Add at least one line');
+    const header = { ...before, ...data };
     for (const l of lines) {
       const item = db.get('SELECT * FROM items WHERE id = ?', l.item_id);
       l.unit_price ??= item[priceColumn];
       l.gst_rate ??= item.gst_rate;
+      l.excise_rate = item.excise_rate;
+      l.kind = item.kind;
       l.amount = Math.round(l.qty * l.unit_price);
-      l.tax = Math.round(l.amount * l.gst_rate / 100);
     }
-    data.subtotal = lines.reduce((s, l) => s + l.amount, 0);
-    data.tax = lines.reduce((s, l) => s + l.tax, 0);
-    data.total = data.subtotal + data.tax;
+    const site = db.get('SELECT * FROM sites WHERE id = ?', header.site_id);
+    const partyTable = direction === 'input' ? 'suppliers' : 'customers';
+    const party = db.get(`SELECT * FROM ${partyTable} WHERE id = ?`, direction === 'input' ? header.supplier_id : header.customer_id);
+    if (direction === 'output' && site.country !== 'IN' && !party.country) throw bad('Customer country is required for a non-India site');
+    const result = taxEngine.compute({
+      seller: direction === 'input' ? party : site,
+      buyer: direction === 'input' ? site : party,
+      lines, date: header.date, direction
+    });
+    result.lines.forEach((line, i) => {
+      Object.assign(lines[i], line);
+      delete lines[i].kind;
+    });
+    data.subtotal = result.subtotal;
+    data.tax = result.tax;
+    data.total = result.total;
   };
 }
 
 const action = (key, label, permission, when, run, extra = {}) => ({ key, label, permission, when, run, ...extra });
+/** Stage guards run before the state check so an out-of-order attempt always says which stage is missing. */
+const guardOrder = key => (ctx, row) => stages.assertStage(row.id, key);
+const guardLinked = (entity, key) => (ctx, row) => stages.linkedOrders(entity, row).forEach(id => stages.assertStage(id, key));
 const is = (...s) => row => s.includes(row.status);
 const set = (table, value, extra) => (ctx, row) => db.update(table, row.id, { status: value, ...(extra ? extra(row) : {}), version: row.version + 1 });
 
@@ -58,7 +88,10 @@ function define(key, def) {
 /* ---------- sales ---------- */
 define('customers', {
   module: 'sales', perm: 'sales.customers', label: 'Customers', title: 'name', search: ['name', 'city', 'gstin'],
-  fields: [F('name', 'Name', 'text', req), F('city', 'City'), F('state', 'State', 'text', { default: 'Maharashtra' }), F('gstin', 'GSTIN'), F('email', 'Email', 'email'), F('phone', 'Phone'), F('credit_limit', 'Credit limit', 'money', { min: 0 })],
+  fields: [F('name', 'Name', 'text', req), F('city', 'City'), F('state', 'State', 'text', { default: 'Maharashtra' }), sel('country', 'Country', ['IN', 'AE', 'GB', 'CD'], { required: true, default: user => db.val('SELECT country FROM sites WHERE id = ?', user.site_id) || 'IN' }), F('gstin', 'Tax ID'), F('address', 'Address'), F('email', 'Email', 'email'), F('phone', 'Phone'), F('credit_limit', 'Credit limit', 'money', { min: 0 })],
+  compute(data, lines, before) {
+    if (data.name != null && require('./names').sameCustomer(data.name)?.id !== before?.id && require('./names').sameCustomer(data.name)) throw conflict('This customer already exists');
+  },
   list: ['name', 'city', 'state', 'credit_limit'], event: 'customers.created'
 });
 
@@ -67,7 +100,7 @@ const editableDoc = row => row.status === 'draft';
 define('quotations', {
   module: 'sales', perm: 'sales.quotations', label: 'Quotations', title: 'number', search: ['number'], shape: bySite, number: 'QT', pdf: true, editable: editableDoc,
   fields: [F('number', 'Number', 'text', ro), ref('customer_id', 'Customer', 'customers', req), site, F('date', 'Date', 'date', { default: today }), F('valid_until', 'Valid until', 'date'), status, F('total', 'Total', 'money', ro), F('notes', 'Notes', 'textarea')],
-  lines: { table: 'quotation_lines', fields: lineFields() }, compute: totals('price'),
+  lines: { table: 'quotation_lines', fields: lineFields() }, compute(data, lines, before) { finishedOnly(lines); totals('price')(data, lines, before); },
   list: ['number', 'customer_id', 'date', 'total', 'status'],
   actions: [
     action('send', 'Mark as sent', 'edit', is('draft'), set('quotations', 'sent')),
@@ -79,23 +112,61 @@ define('quotations', {
 
 define('sales_orders', {
   module: 'sales', perm: 'sales.sales_orders', label: 'Sales orders', title: 'number', search: ['number', 'external_ref'], shape: bySite, number: 'SO', pdf: true, editable: editableDoc,
-  fields: [F('number', 'Number', 'text', ro), ref('customer_id', 'Customer', 'customers', req), site, F('date', 'Date', 'date', { default: today }), F('due_date', 'Due date', 'date'), status, F('total', 'Total', 'money', ro), F('source', 'Source', 'text', ro), F('notes', 'Notes', 'textarea')],
-  lines: { table: 'so_lines', fields: lineFields() }, compute: totals('price'),
-  list: ['number', 'customer_id', 'due_date', 'total', 'status'],
-  flow: ['draft', 'confirmed', 'allocated', 'dispatched'],
+  fields: [F('number', 'Number', 'text', ro), ref('customer_id', 'Customer', 'customers', req), site, F('date', 'Date', 'date', { default: today }), F('due_date', 'Due date', 'date'), status, F('total', 'Total', 'money', ro), F('external_ref', 'Customer reference', 'text'), F('source', 'Source', 'text', ro), F('settled_at', 'Settled', 'datetime', ro), F('notes', 'Notes', 'textarea')],
+  lines: { table: 'so_lines', fields: [...lineFields(), F('recipe_version_id', 'Custom recipe', 'number')], extra: ['shipped_qty'] },
+  compute(data, lines, before) {
+    if (before && data.site_id && data.site_id !== before.site_id) throw bad('Use Set plant to move the order');
+    // A line may follow an approved custom recipe of its own product; the standard recipe stays the default. It is fixed once the plant is chosen.
+    for (const l of lines || []) {
+      if (!l.recipe_version_id) { l.recipe_version_id = null; continue; }
+      const v = db.get('SELECT product_id, kind, status FROM recipe_versions WHERE id = ?', Number(l.recipe_version_id));
+      if (!v || v.status !== 'approved' || v.product_id !== Number(l.item_id)) throw bad('Choose an approved recipe of that product');
+    }
+    if (before && before.status !== 'draft' && lines) {
+      const key = rows => rows.map(l => `${l.item_id}:${l.recipe_version_id || 0}`).sort().join();
+      if (key(lines) !== key(db.all('SELECT item_id, recipe_version_id FROM so_lines WHERE parent_id = ?', before.id))) throw conflict('The recipe cannot change once the plant is assigned');
+    }
+    finishedOnly(lines);
+    totals('price')(data, lines, before);
+  },
+  afterCreate: domain.recipeRequest,
+  list: ['number', 'external_ref', 'customer_id', 'due_date', 'total', 'status'],
+  extra: row => ({ reservations: require('./lifecycle').reservations(row.id) }),
+  flow: ['draft', 'confirmed', 'allocated', 'part_dispatched', 'dispatched'],
   actions: [
+    action('set_plant', 'Set plant', 'edit', row => row.status === 'confirmed' && !db.get("SELECT 1 FROM allocations WHERE sales_order_id=? UNION ALL SELECT 1 FROM order_links WHERE sales_order_id=? AND entity='work_orders'", row.id, row.id), domain.setPlant, { input: [ref('site_id', 'Plant', 'sites', req)] }),
+    action('assign', 'Assign to plant', 'edit', is('draft'), domain.assignOrder, { input: [ref('site_id', 'Plant', 'sites', req)], note: 'The plant manager there is told at once.' }),
     action('confirm', 'Confirm order', 'edit', is('draft'), domain.confirmOrder),
-    action('allocate', 'Allocate stock', 'edit', is('confirmed'), domain.allocateOrder),
-    action('dispatch', 'Dispatch and invoice', 'approve', is('allocated'), domain.dispatchOrder),
-    action('cancel', 'Cancel order', 'edit', is('draft', 'confirmed', 'allocated'), domain.cancelOrder, { danger: true })
+    action('allocate', 'Allocate stock', 'fulfil', is('confirmed', 'part_dispatched'), domain.allocateOrder, { guard: guardOrder('laboratory'), input: [F('partial', 'Allow partial reservation', 'bool')] }),
+    action('dispatch', 'Dispatch', 'fulfil', row => !!db.get('SELECT 1 FROM allocations WHERE sales_order_id=?', row.id) && ['confirmed','allocated','part_dispatched'].includes(row.status), domain.dispatchOrder,
+      { guard: guardOrder('laboratory'), input: [F('transporter', 'Transporter'), F('vehicle', 'Vehicle'), F('driver', 'Driver'), F('expected_on', 'Expected delivery', 'date'), F('client_key', 'Reference')] }),
+    action('close_short', 'Close short', 'approve', is('part_dispatched'), domain.closeShort, { input: [F('reason', 'Reason', 'text', req)] }),
+    action('cancel', 'Cancel order', 'edit', is('draft', 'confirmed', 'allocated'), domain.cancelOrder, { danger: true }),
+    action('settle', 'Settle order', 'finance.payments.create', row => row.status === 'dispatched' && !row.settled_at, domain.settleOrder,
+      { guard: guardOrder('billing'), input: [F('note', 'Note')], note: 'Closes the order once it is shipped, paid and the costs agree with the ledger.' })
+  ]
+});
+
+define('dispatches', {
+  module: 'sales', perm: 'sales.sales_orders', label: 'Delivery notes', title: 'number', search: ['number'], shape: bySite, ops: [], pdf: true,
+  fields: [F('number', 'Number'), ref('sales_order_id', 'Order', 'sales_orders'), site, F('date', 'Date', 'date'), status, F('transporter', 'Transporter'), F('vehicle', 'Vehicle'),
+    F('driver', 'Driver'), F('expected_on', 'Expected delivery', 'date'), F('delivered_on', 'Delivered on', 'date'), F('received_by', 'Received by'),
+    ref('invoice_id', 'Invoice', 'invoices'), ref('freight_expense_id', 'Freight expense', 'expenses')],
+  list: ['number', 'sales_order_id', 'site_id', 'date', 'status'],
+  lines: { table: 'dispatch_lines', parent: 'dispatch_id', fields: [ref('lot_id', 'Batch', 'lots'), F('qty', 'Quantity', 'number')] },
+  actions: [
+    action('deliver', 'Record delivery', 'fulfil', is('dispatched'), (ctx, row, input) => {
+      db.update('dispatches', row.id, { status: 'delivered', delivered_on: input.delivered_on, received_by: input.received_by.trim(), version: row.version + 1 });
+    }, { input: [F('delivered_on', 'Delivered on', 'date', req), F('received_by', 'Received by', 'text', req)] }),
+    action('freight', 'Record freight', 'finance.expenses.create', row => !row.freight_expense_id, domain.freight, { input: [F('amount', 'Amount', 'number', req), F('note', 'Supplier note')] })
   ]
 });
 
 define('invoices', {
   module: 'sales', perm: 'sales.invoices', label: 'Invoices', title: 'number', search: ['number'], shape: bySite, ops: [], pdf: true,
-  fields: [F('number', 'Number'), ref('customer_id', 'Customer', 'customers'), site, F('date', 'Date', 'date'), F('due_date', 'Due date', 'date'), F('subtotal', 'Taxable value', 'money'), F('cgst', 'CGST', 'money'), F('sgst', 'SGST', 'money'), F('igst', 'IGST', 'money'), F('total', 'Total', 'money'), F('paid', 'Received', 'money'), status],
-  list: ['number', 'customer_id', 'date', 'due_date', 'total', 'paid', 'status'],
-  lineSql: 'SELECT l.item_id, l.qty, l.unit_price, l.gst_rate, l.amount, l.tax FROM so_lines l JOIN invoices v ON v.sales_order_id = l.parent_id WHERE v.id = ?',
+  fields: [F('number', 'Number'), ref('customer_id', 'Customer', 'customers'), site, F('date', 'Date', 'date'), F('due_date', 'Due date', 'date'), F('currency', 'Currency'), F('fx_rate', 'FX rate to base currency', 'number'), F('usd_rate', 'USD rate', 'number'), F('excise', 'Excise', 'money'), F('fiscal_status', 'Fiscal certification'), F('subtotal', 'Taxable value', 'money'), F('cgst', 'CGST', 'money'), F('sgst', 'SGST', 'money'), F('igst', 'IGST', 'money'), F('total', 'Total', 'money'), F('paid', 'Received', 'money'), status],
+  list: ['number', 'customer_id', 'date', 'due_date', 'currency', 'total', 'paid', 'status'],
+  lineSql: 'SELECT * FROM invoice_lines WHERE invoice_id = ? ORDER BY id',
   lineView: lineFields(),
   actions: [
     action('receipt', 'Record receipt', 'finance.payments.create', is('open', 'partial'), (ctx, row, input) => domain.pay(ctx, { direction: 'in', doc: row, ...input }),
@@ -106,30 +177,32 @@ define('invoices', {
 /* ---------- procurement ---------- */
 define('suppliers', {
   module: 'procurement', perm: 'procurement.suppliers', label: 'Suppliers', title: 'name', search: ['name', 'city', 'gstin'],
-  fields: [F('name', 'Name', 'text', req), F('city', 'City'), F('state', 'State'), F('gstin', 'GSTIN'), F('email', 'Email', 'email'), F('phone', 'Phone')],
+  fields: [F('name', 'Name', 'text', req), F('city', 'City'), F('state', 'State'), sel('country', 'Country', ['IN', 'AE', 'GB', 'CD'], { default: 'IN' }), F('gstin', 'Tax ID (GSTIN/TRN/VAT no.)'), F('email', 'Email', 'email'), F('phone', 'Phone')],
   list: ['name', 'city', 'email', 'phone']
 });
 
 define('purchase_orders', {
   module: 'procurement', perm: 'procurement.purchase_orders', label: 'Purchase orders', title: 'number', search: ['number'], shape: bySite, number: 'PO', pdf: true, editable: editableDoc,
+  statusOptions: { allocation: ['pending', 'accepted', 'rejected'] },
   fields: [F('number', 'Number', 'text', ro), ref('supplier_id', 'Supplier', 'suppliers', req), site, F('date', 'Date', 'date', { default: today }), F('expected_date', 'Expected', 'date'), status, F('allocation', 'Plant response', 'status', ro), F('allocation_note', 'Plant reason', 'text', ro), F('total', 'Total', 'money', ro), F('paid', 'Paid', 'money', ro), F('notes', 'Notes', 'textarea')],
   lines: { table: 'po_lines', fields: lineFields(), extra: ['received_qty'] },
   compute(data, lines, before) {
     if (before && data.site_id !== undefined && data.site_id !== before.site_id) throw bad('Only an allocation can move a purchase order to another plant');
-    totals('std_cost')(data, lines);
+    totals('std_cost', 'input')(data, lines, before);
   },
   list: ['number', 'supplier_id', 'expected_date', 'total', 'status', 'allocation'],
-  flow: ['draft', 'approved', 'received'],
+  flow: ['draft', 'pending_approval', 'approved', 'part_received', 'received'],
   actions: [
-    action('submit', 'Approve and raise', RAISE, is('draft'), domain.submitPurchaseOrder),
-    action('allocate', 'Allocate to plant', 'procurement.purchase_orders.allocate', is('draft', 'approved', 'rejected'), domain.allocatePurchaseOrder,
+    action('submit', 'Submit for approval', RAISE, is('draft'), domain.submitPurchaseOrder),
+    action('allocate', 'Allocate to plant', 'procurement.purchase_orders.allocate', is('draft', 'pending_approval', 'approved', 'rejected'), domain.allocatePurchaseOrder,
       { input: [ref('site_id', 'Plant', 'sites', req)], note: 'The plant manager there is asked to accept it.' }),
     action('accept', 'Accept allocation', 'procurement.purchase_orders.accept', answerable, domain.acceptAllocation, { allow: receivingPlant }),
     action('decline', 'Reject allocation', 'procurement.purchase_orders.accept', answerable, domain.rejectAllocation,
       { allow: receivingPlant, danger: true, input: [F('reason', 'Reason', 'text', req)] }),
     action('receive', 'Receive goods', 'procurement.goods_receipts.create', row => ['approved', 'part_received'].includes(row.status) && !['pending', 'rejected'].includes(row.allocation), domain.receivePurchaseOrder,
-      { input: [sel('quality', 'Incoming quality check', ['pass', 'fail'], req), F('lot_code', 'Supplier lot code')], note: 'Receives all outstanding quantities.' }),
-    action('pay', 'Pay supplier', 'finance.payments.create', row => row.received_value > row.paid, (ctx, row, input) => domain.pay(ctx, { direction: 'out', doc: row, ...input }),
+      { guard: (ctx, row) => { if (!['approved', 'part_received'].includes(row.status) && stages.linkedOrders('purchase_orders', row).length) throw locked('Finance must approve the purchase first'); },
+        input: [F('quantities', 'Receipt lines', 'po_receipt')], note: 'Enter the quantity and supplier lot for each line received. Goods wait in quarantine until Quality releases them.' }),
+    action('pay', 'Pay supplier', 'finance.payments.create', row => row.received_value > row.paid, bills.paySupplier,
       { input: [F('amount', 'Amount', 'number', req), sel('method', 'Method', ['bank', 'upi', 'cheque']), F('reference', 'Reference')] }),
     action('cancel', 'Cancel', 'edit', is('draft', 'rejected', 'approved'), set('purchase_orders', 'cancelled'),
       // Only whoever raises purchase orders (the Managing Director) cancels one.
@@ -137,13 +210,28 @@ define('purchase_orders', {
   ]
 });
 
+define('supplier_bills', {
+  module: 'finance', perm: 'finance.bills', label: 'Supplier bills', title: 'number', number: 'SB', search: ['number', 'bill_no'], shape: bySite, ops: ['create','edit'],
+  fields: [F('number', 'Number', 'text', ro), F('bill_no', 'Supplier bill number', 'text', req), ref('purchase_order_id', 'Purchase order', 'purchase_orders', req),
+    ref('supplier_id', 'Supplier', 'suppliers', ro), ref('site_id', 'Site', 'sites', ro), F('date', 'Date', 'date', { default: today }), F('due_date', 'Due date', 'date'),
+    F('amount', 'Amount', 'money', { ...req, positive: true }), status, F('note', 'Note')],
+  list: ['number','bill_no','purchase_order_id','supplier_id','amount','status'],
+  compute: bills.compute
+});
+
 /* ---------- inventory ---------- */
 define('items', {
   module: 'inventory', perm: 'inventory.items', label: 'Items', title: 'name', search: ['code', 'name'],
   fields: [F('code', 'Code', 'text', req), F('name', 'Name', 'text', req), sel('kind', 'Kind', ['raw', 'pack', 'finished', 'spare', 'utility'], req), F('uom', 'Unit', 'text', req),
     F('reorder_point', 'Reorder point', 'number', { min: 0 }), F('moq', 'Minimum order', 'number', { min: 0 }), F('lead_days', 'Lead days', 'number', { min: 0, integer: true }),
-    F('std_cost', 'Standard cost', 'money', { min: 0, secret: 'inventory.cost.view' }), F('price', 'List price', 'money', { min: 0 }), F('hsn', 'HSN'), F('gst_rate', 'GST %', 'number', { min: 0, max: 40 }),
+    F('std_cost', 'Standard cost', 'money', { min: 0, secret: 'inventory.cost.view' }), F('price', 'List price', 'money', { min: 0 }), F('hsn', 'HSN'), F('category', 'Excise category'), F('excise_rate', 'Excise %', 'number', { min: 0 }), F('gst_rate', 'Tax rate %', 'number', { min: 0, max: 40 }),
     F('shelf_life_days', 'Shelf life (days)', 'number', { min: 0, integer: true }), ref('supplier_id', 'Preferred supplier', 'suppliers')],
+  compute(data, lines, before) {
+    if (!before) {
+      if (data.excise_rate == null) delete data.excise_rate;
+      domain.defaultItemExcise(data);
+    }
+  },
   computed: { on_hand: { label: 'On hand', type: 'stock', sql: "(SELECT ROUND(COALESCE(SUM(qty),0),3) FROM lots l WHERE l.item_id = t.id AND l.status = 'available' AND {lotScope})" } },
   list: ['code', 'name', 'kind', 'on_hand', 'uom', 'reorder_point']
 });
@@ -153,16 +241,8 @@ define('lots', {
   fields: [F('code', 'Lot'), ref('item_id', 'Item', 'items'), site, F('qty', 'Quantity', 'number'), status, F('made_on', 'Made / received', 'date'), F('expires_on', 'Expires', 'date')],
   list: ['code', 'item_id', 'site_id', 'qty', 'status', 'expires_on'],
   actions: [
-    action('adjust', 'Adjust stock', 'edit', () => true, (ctx, lot, input) => {
-      const qty = Number(input.counted);
-      if (!(qty >= 0) || !input.reason) throw bad('Enter the counted quantity and a reason');
-      const diff = qty - lot.qty;
-      if (!diff) return;
-      domain.move(ctx, lot.id, diff, `adjustment: ${String(input.reason).slice(0, 200)}`, 'lots', lot.id);
-      const value = Math.round(Math.abs(diff) * lot.unit_cost);
-      const stockAcc = db.val('SELECT kind FROM items WHERE id = ?', lot.item_id) === 'finished' ? '1210' : '1200';
-      domain.post(ctx, { memo: `Stock count ${lot.code}`, refType: 'lots', refId: lot.id, siteId: lot.site_id, lines: diff > 0 ? [[stockAcc, value, 0], ['4200', 0, value]] : [['5900', value, 0], [stockAcc, 0, value]] });
-    }, { input: [F('counted', 'Counted quantity', 'number', req), F('reason', 'Reason', 'text', req)] }),
+    action('adjust', 'Adjust stock', 'edit', () => true, (ctx, lot, input) => { domain.adjustLot(ctx, lot, input.counted, input.reason); },
+      { input: [F('counted', 'Counted quantity', 'number', req), F('reason', 'Reason', 'text', req)] }),
     action('block', 'Block lot (recall)', 'quality.inspections.approve', row => row.status !== 'blocked', (ctx, lot) => db.run("UPDATE lots SET status = 'blocked' WHERE id = ?", lot.id), { danger: true }),
     action('unblock', 'Return to quarantine', 'quality.inspections.approve', is('blocked'), (ctx, lot) => db.run("UPDATE lots SET status = 'quarantine' WHERE id = ?", lot.id))
   ]
@@ -182,28 +262,30 @@ define('production_lines', {
 });
 
 define('bom_lines', {
-  module: 'production', perm: 'production.bom', label: 'Bills of materials', title: 'id',
-  fields: [ref('product_id', 'Product', 'items', req), ref('component_id', 'Component', 'items', req), F('qty_per_unit', 'Quantity per unit', 'number', { required: true, positive: true })],
-  list: ['product_id', 'component_id', 'qty_per_unit']
+  module: 'production', perm: 'production.bom', ops: [], label: 'Bills of materials', title: 'id',
+  fields: [ref('product_id', 'Product', 'items', req), ref('component_id', 'Component', 'items', req), F('qty_per_unit', 'Quantity per unit', 'number', { required: true, positive: true }),
+    F('waste_pct', 'Waste %', 'number', { min: 0, max: 50 }), sel('stage', 'Stage', ['syrup', 'blend', 'fill', 'pack', 'utility']), F('note', 'Note')],
+  list: ['product_id', 'component_id', 'qty_per_unit', 'waste_pct', 'stage']
 });
 
 define('work_orders', {
   module: 'production', perm: 'production.work_orders', label: 'Work orders', title: 'number', search: ['number'], shape: { site: 't.site_id', owner: 't.assignee_id' }, number: 'WO',
   editable: row => ['planned', 'released'].includes(row.status),
   fields: [F('number', 'Number', 'text', ro), ref('product_id', 'Product', 'items', req), ref('line_id', 'Line', 'production_lines', req), site, F('planned_date', 'Planned date', 'date', { default: today }),
-    F('qty_planned', 'Planned quantity', 'number', { required: true, positive: true }), F('qty_good', 'Good quantity', 'number', ro), ref('assignee_id', 'Assigned to', 'people'), status, ref('lot_id', 'Output lot', 'lots', ro)],
+    F('qty_planned', 'Planned quantity', 'number', { required: true, positive: true }), F('qty_good', 'Good quantity', 'number', ro), ref('assignee_id', 'Assigned to', 'people'), ref('sales_order_id', 'Sales order', 'sales_orders', { virtual: true }), F('shift','Shift'), ref('supervisor_id','Supervisor','people'), F('planned_end','Planned end','date'), F('recipe_version_id','Recipe version','number',ro), F('recipe_basis','Recipe basis','text',ro), status, ref('lot_id', 'Output lot', 'lots', ro)],
   compute(data, lines, before) {
     const m = { ...before, ...data };
+    if (before?.recipe_version_id && (m.product_id !== before.product_id || m.site_id !== before.site_id)) throw conflict('The released recipe and plant are fixed');
     if (db.val('SELECT site_id FROM production_lines WHERE id = ?', m.line_id) !== m.site_id) throw bad('That line is at another site');
     if (db.val('SELECT kind FROM items WHERE id = ?', m.product_id) !== 'finished') throw bad('Choose a finished product');
   },
   list: ['number', 'product_id', 'line_id', 'planned_date', 'qty_planned', 'status'],
   flow: ['planned', 'released', 'in_progress', 'completed'],
-  extra: row => (row.status === 'planned' ? { materials: domain.materialCheck(row).map(({ name, uom, need, have, short }) => ({ name, uom, need, have, short })) } : {}),
+  extra: row => (['planned', 'in_progress'].includes(row.status) ? { materials: domain.materialCheck(row).map(({ component_id, name, uom, need, have, short }) => ({ component_id, name, uom, need, have, short })) } : {}),
   actions: [
-    action('release', 'Release to floor', 'release', is('planned'), domain.releaseWorkOrder),
-    action('start', 'Accept and start', 'edit', is('released'), set('work_orders', 'in_progress')),
-    action('complete', 'Complete', 'edit', is('in_progress'), domain.completeWorkOrder, { input: [F('qty_good', 'Good quantity', 'number', req)] }),
+    action('release', 'Release to floor', 'release', is('planned'), domain.releaseWorkOrder, { guard: guardLinked('work_orders', 'incoming') }),
+    action('start', 'Accept and start', 'edit', is('released'), set('work_orders', 'in_progress'), { guard: guardLinked('work_orders', 'incoming') }),
+    action('complete', 'Complete', 'edit', is('in_progress'), domain.completeWorkOrder, { input: [F('qty_good', 'Good quantity', 'number', req), F('qty_rejected', 'Rejected', 'number'), F('qty_rework', 'Rework', 'number'), F('downtime_min', 'Downtime (minutes)', 'number'), F('deviation_note', 'Deviation note'), F('used', 'Material used', 'component_usage')], note: 'Enter actual quantities by component, or leave them blank to use the recipe for good and rejected output.' }),
     action('cancel', 'Cancel', 'delete', is('planned', 'released'), set('work_orders', 'cancelled'), { danger: true })
   ]
 });
@@ -217,26 +299,33 @@ define('specs', {
 
 const judge = (data, lines, before) => {
   const merged = { micro: 'pending', ...before, ...data };
-  data.result = domain.evaluate(merged).result;
+  if (merged.kind === 'incoming') {
+    const checks = [merged.appearance, merged.quantity_ok, merged.certificate_ok];
+    data.result = checks.includes('fail') ? 'fail' : checks.every(c => c === 'pass') ? 'pass' : 'pending';
+  } else data.result = domain.evaluate(merged).result;
 };
 
 define('inspections', {
-  module: 'quality', perm: 'quality.inspections', label: 'Inspections', title: 'id', shape: bySite,
+  module: 'quality', perm: 'quality.inspections', ops: ['create','edit'], label: 'Inspections', title: 'id', shape: bySite,
   // Once the lot has left quarantine the reading is a signed record.
   editable: row => db.val('SELECT status FROM lots WHERE id = ?', row.lot_id) === 'quarantine',
-  fields: [ref('lot_id', 'Lot', 'lots', req), site, F('date', 'Date', 'date', { default: today }), F('brix', 'Brix', 'number'), F('co2', 'CO₂ vol', 'number'), F('ph', 'pH', 'number'), F('fill_ml', 'Fill ml', 'number'),
+  fields: [ref('lot_id', 'Lot', 'lots', req), site, F('kind', 'Kind', 'text', ro), F('date', 'Date', 'date', { default: today }), sel('appearance', 'Appearance', ['pass', 'fail']), sel('quantity_ok', 'Quantity as delivered', ['pass', 'fail']), sel('certificate_ok', 'Supplier certificate', ['pass', 'fail']), F('brix', 'Brix', 'number'), F('co2', 'CO₂ vol', 'number'), F('ph', 'pH', 'number'), F('fill_ml', 'Fill ml', 'number'),
     sel('micro', 'Micro', ['pending', 'pass', 'fail'], { default: 'pending' }), F('result', 'Result', 'status', ro), F('note', 'Note', 'textarea')],
   compute(data, lines, before) {
+    if (data.date > today()) throw bad('Inspection date cannot be in the future');
     const lotId = data.lot_id ?? before?.lot_id;
-    const lot = db.get('SELECT site_id FROM lots WHERE id = ?', lotId);
+    const lot = db.get('SELECT l.site_id, i.kind FROM lots l JOIN items i ON i.id = l.item_id WHERE l.id = ?', lotId);
     if (lot.site_id !== (data.site_id ?? before?.site_id)) throw bad('That lot is at another site');
+    // What is being inspected decides the checks: delivered materials against the delivery, finished batches against the specification.
+    data.kind = ['raw', 'pack'].includes(lot.kind) ? 'incoming' : 'batch';
     judge(data, lines, before);
   },
   defaults: ctx => ({ inspector_id: ctx.user.id }),
   list: ['id', 'lot_id', 'date', 'micro', 'result'],
   actions: [
-    action('release', 'Release lot', 'approve', row => row.result === 'pass', domain.releaseLot),
-    action('reject', 'Block lot and open deviation', 'approve', row => row.result === 'fail', domain.rejectLot, { danger: true })
+    action('release', 'Release lot', 'approve', row => row.result === 'pass' && !row.released_by, domain.releaseLot, { input: [F('reason', 'Release reason')] }),
+    action('reject', 'Block lot and open deviation', 'approve', row => row.result === 'fail', domain.rejectLot,
+      { danger: true, input: [F('reason', 'Reason (required for a delivery)')], note: 'A rejected delivery leaves stock and the supplier\'s account, so the supplier can replace it.' })
   ]
 });
 
@@ -284,6 +373,17 @@ define('tickets', {
 
 /* ---------- people and operations ---------- */
 const byPerson = { site: 't.site_id', department: 't.department_id', owner: '(SELECT user_id FROM employees e WHERE e.id = t.employee_id)' };
+
+const payslipOwners = new WeakMap();
+const ownPayslip = (user, row) => {
+  if (!row?.employee_id) return false;
+  let owner = payslipOwners.get(row);
+  if (owner === undefined) {
+    owner = db.val('SELECT user_id FROM employees WHERE id = ?', row.employee_id) ?? null;
+    payslipOwners.set(row, owner);
+  }
+  return owner === user.id;
+};
 
 /** Site and department always follow the employee, never the request body. */
 function fromEmployee(data, lines, before) {
@@ -346,7 +446,7 @@ define('payroll_runs', {
 
 define('payslips', {
   module: 'hr', perm: 'hr.payslips', label: 'Payslips', title: 'id', shape: byPerson, ops: [], pdf: true,
-  fields: [ref('run_id', 'Run', 'payroll_runs'), ref('employee_id', 'Employee', 'employees'), F('gross', 'Gross', 'money'), F('unpaid_days', 'Unpaid days', 'number'), F('deductions', 'Deductions', 'money'), F('net', 'Net pay', 'money')],
+  fields: [ref('run_id', 'Run', 'payroll_runs'), ref('employee_id', 'Employee', 'employees'), F('gross', 'Gross', 'money', { secret: 'hr.salary.view', secretVisible: ownPayslip }), F('unpaid_days', 'Unpaid days', 'number'), F('deductions', 'Deductions', 'money', { secret: 'hr.salary.view', secretVisible: ownPayslip }), F('net', 'Net pay', 'money', { secret: 'hr.salary.view', secretVisible: ownPayslip })],
   list: ['run_id', 'employee_id', 'gross', 'unpaid_days', 'net'],
   // Employees only see their own payslip once the run has been approved.
   where: user => "(SELECT status FROM payroll_runs p WHERE p.id = t.run_id) IN('approved','paid')"
@@ -379,6 +479,9 @@ define('accounts', {
   module: 'finance', perm: 'finance.accounts', label: 'Chart of accounts', title: 'name', search: ['code', 'name'],
   // Expense claimants need the category list without seeing the ledger.
   lookup: ['finance.expenses.create'],
+  // A company on CDF does not see the Indian GST and other-regime VAT accounts until they carry postings.
+  where: () => (fx.base() === 'CDF'
+    ? "(t.code NOT IN ('1300','2100','1310','2110') OR EXISTS (SELECT 1 FROM journal_lines jl WHERE jl.account_id = t.id))" : '1'),
   fields: [F('code', 'Code', 'text', req), F('name', 'Name', 'text', req), sel('type', 'Type', ['asset', 'liability', 'equity', 'income', 'expense'], req)],
   list: ['code', 'name', 'type']
 });
@@ -400,12 +503,12 @@ define('journals', {
 });
 
 /* ---------- requests ---------- */
-const REQUEST = { material: 'Material', spare: 'Spare part', lab: 'Lab spend' };
+const REQUEST = { material: 'Material', spare: 'Spare part', lab: 'Lab spend', recipe: 'Recipe request' };
 
 define('requests', {
   module: 'operations', perm: 'operations.requests', label: 'Requests', title: 'number', search: ['number', 'description'], shape: { site: 't.site_id', owner: 't.created_by' }, number: 'RQ', editable: editableDoc,
   fields: [F('number', 'Number', 'text', ro), sel('type', 'Type', Object.keys(REQUEST), req), site, F('description', 'What is needed', 'text', req), ref('item_id', 'Item', 'items', { showFor: ['material', 'spare'] }), F('qty', 'Quantity', 'number', { positive: true, showFor: ['material', 'spare'] }),
-    F('needed_by', 'Needed by', 'date'), F('amount', 'Estimated cost', 'money', { min: 0, showFor: ['material', 'lab'] }), ref('ticket_id', 'Maintenance ticket', 'tickets', { showFor: ['spare'] }), status, ref('po_id', 'Purchase order', 'purchase_orders', ro), ref('expense_id', 'Expense', 'expenses', ro)],
+    ref('sales_order_id', 'Sales order', 'sales_orders'), F('needed_by', 'Needed by', 'date'), F('amount', 'Estimated cost', 'money', { min: 0, showFor: ['material', 'lab'] }), ref('supplier_id', 'Chosen supplier', 'suppliers', ro), ref('ticket_id', 'Maintenance ticket', 'tickets', { showFor: ['spare'] }), status, ref('po_id', 'Purchase order', 'purchase_orders', ro), ref('expense_id', 'Expense', 'expenses', ro)],
   list: ['number', 'type', 'description', 'site_id', 'needed_by', 'status'],
   createOptions: { type: user => Object.keys(REQUEST).filter(t => rbac.can(user, `operations.requests.${t}`)) },
   compute(data, lines, before, ctx) {
@@ -417,25 +520,25 @@ define('requests', {
     if (m.type === 'lab' && !m.amount) throw bad('Give the estimated cost');
   },
   extra: row => ({
-    quotes: db.all('SELECT s.name supplier, q.unit_price, q.lead_days, q.note, u.name by_name FROM request_quotes q JOIN suppliers s ON s.id = q.supplier_id LEFT JOIN users u ON u.id = q.created_by WHERE q.request_id = ? ORDER BY q.unit_price', row.id)
-      .map(q => ({ ...q, unit_price: q.unit_price / 100 }))
+    quotes: db.all('SELECT q.id, q.supplier_id, s.name supplier, q.unit_price, q.lead_days, q.note, u.name by_name FROM request_quotes q JOIN suppliers s ON s.id = q.supplier_id LEFT JOIN users u ON u.id = q.created_by WHERE q.request_id = ? ORDER BY q.unit_price, q.id', row.id)
+      .map(q => ({ ...q, unit_price: q.unit_price / 100, chosen: q.id === row.quote_id }))
   }),
   actions: [
-    action('submit', 'Send request', 'edit', is('draft'), (ctx, row) => domain.requestApproval(ctx, 'requests', row, `${REQUEST[row.type]} ${row.number}: ${row.description}`, row.amount)),
-    action('quote', 'Add supplier quote', 'quote', row => row.type === 'material' && row.status === 'pending_approval', (ctx, row, input) => {
-      if (!(Number(input.unit_price) > 0)) throw bad('Enter the quoted price');
-      db.insert('request_quotes', { request_id: row.id, supplier_id: Number(input.supplier_id), unit_price: Math.round(input.unit_price * 100), lead_days: Number(input.lead_days) || null, note: String(input.note || '').slice(0, 250) || null, created_by: ctx.user.id, at: nowIso() });
-      db.update('requests', row.id, { version: row.version + 1 });
-    }, { input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price', 'number', req), F('lead_days', 'Delivery (days)', 'number'), F('note', 'Note')] }),
+    action('submit', 'Send request', 'edit', is('draft'), (ctx, row) => domain.submitRequest(ctx, row, `${REQUEST[row.type]} ${row.number}: ${row.description}`), { guard: guardLinked('requests', 'materials') }),
+    action('quote', 'Add supplier quote', 'quote', row => row.type === 'material' && ['draft', 'pending_approval', 'approved'].includes(row.status) && !row.po_id, domain.addQuote,
+      { input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price', 'number', req), F('lead_days', 'Delivery (days)', 'number'), F('note', 'Note')] }),
+    action('choose_quote', 'Choose this quote', 'quote', row => row.type === 'material' && ['draft', 'approved'].includes(row.status) && !row.po_id, domain.chooseQuote,
+      { input: [F('quote_id', 'Quote', 'number', req)], note: 'The chosen quote sets the supplier and the cost of the request.' }),
     action('order', 'Create purchase order', RAISE, row => row.type === 'material' && row.status === 'approved', (ctx, row, input) => {
       // Loaded here: the engine itself loads this file.
       const { id } = require('./crud').create(ctx, 'purchase_orders', {
         supplier_id: input.supplier_id, site_id: row.site_id, expected_date: input.expected_date || row.needed_by || undefined,
         lines: [{ item_id: row.item_id, qty: row.qty, unit_price: input.unit_price || undefined }]
       });
+      if (row.sales_order_id) domain.linkOrder(row.sales_order_id, 'purchase_orders', id, row.qty);
       db.update('requests', row.id, { status: 'ordered', po_id: id, version: row.version + 1 });
-      return { id: row.id, goto: `#/r/purchase_orders/${id}` };
-    }, { input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price (blank: standard cost)', 'number'), F('expected_date', 'Expected', 'date')] }),
+      return { id: row.id, goto: `#/r/purchase_orders/${id}`, purchase_order_id: id };
+    }, { guard: guardLinked('requests', 'budget'), input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price (blank: standard cost)', 'number'), F('expected_date', 'Expected', 'date')] }),
     action('fulfil', 'Mark as supplied', 'fulfil', row => row.type === 'spare' && row.status === 'approved', set('requests', 'fulfilled')),
     action('cancel', 'Cancel request', 'edit', is('draft'), set('requests', 'cancelled'), { danger: true })
   ]
@@ -444,8 +547,8 @@ define('requests', {
 /* ---------- organisation ---------- */
 define('sites', {
   module: 'admin', perm: 'admin.sites', label: 'Sites', title: 'name', search: ['code', 'name'], lookup: true,
-  fields: [F('code', 'Code', 'text', req), F('name', 'Name', 'text', req), F('city', 'City'), F('state', 'State', 'text', { default: 'Maharashtra' })],
-  list: ['code', 'name', 'city', 'state']
+  fields: [F('code', 'Code', 'text', req), F('name', 'Name', 'text', req), F('city', 'City'), F('state', 'State', 'text', { default: 'Maharashtra' }), sel('country', 'Country', ['IN', 'AE', 'GB', 'CD'], { default: 'IN' }), F('tax_id', 'Tax ID'), F('address', 'Address'), F('rccm', 'RCCM'), F('currency', 'Currency', 'text', { default: 'INR' })],
+  list: ['code', 'name', 'city', 'state', 'country', 'currency']
 });
 define('departments', {
   module: 'admin', perm: 'admin.departments', label: 'Departments', title: 'name', search: ['code', 'name'], lookup: true,

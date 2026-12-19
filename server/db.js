@@ -78,13 +78,48 @@ CREATE TABLE IF NOT EXISTS payroll_runs(id INTEGER PRIMARY KEY, number TEXT NOT 
 CREATE TABLE IF NOT EXISTS payslips(id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES payroll_runs(id) ON DELETE CASCADE, employee_id INTEGER NOT NULL REFERENCES employees(id), site_id INTEGER NOT NULL, department_id INTEGER NOT NULL, gross INTEGER NOT NULL, unpaid_days REAL NOT NULL DEFAULT 0, deductions INTEGER NOT NULL DEFAULT 0, net INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1);
 
 CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, revision INTEGER NOT NULL, uploaded_by INTEGER, at TEXT NOT NULL, deleted_at TEXT, UNIQUE(entity, entity_id, name, revision));
+CREATE TABLE IF NOT EXISTS visio_docs(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS integrations(id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, base_url TEXT, auth_type TEXT NOT NULL DEFAULT 'none', auth_header TEXT, secret_enc TEXT, signing_secret_enc TEXT, events TEXT NOT NULL DEFAULT '', mapping TEXT NOT NULL DEFAULT '{}', pull_path TEXT, active INTEGER NOT NULL DEFAULT 0, last_sync_at TEXT, version INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS integration_logs(id INTEGER PRIMARY KEY, integration_id INTEGER NOT NULL REFERENCES integrations(id) ON DELETE CASCADE, at TEXT NOT NULL, direction TEXT NOT NULL, event TEXT, status TEXT NOT NULL, http_status INTEGER, message TEXT);
 CREATE TABLE IF NOT EXISTS inbound_events(integration_id INTEGER NOT NULL REFERENCES integrations(id) ON DELETE CASCADE, key TEXT NOT NULL, at TEXT NOT NULL, result TEXT, PRIMARY KEY(integration_id, key));
 CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, type TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 5, run_at INTEGER NOT NULL, last_error TEXT);
 
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS order_links(id INTEGER PRIMARY KEY, sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id) ON DELETE CASCADE,
+  entity TEXT NOT NULL CHECK(entity IN('requests','purchase_orders','work_orders')), entity_id INTEGER NOT NULL, qty REAL, created_at TEXT NOT NULL,
+  UNIQUE(sales_order_id, entity, entity_id));
+CREATE TABLE IF NOT EXISTS recipe_versions(id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES items(id), version_no INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'standard' CHECK(kind IN('standard','custom')), status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN('draft','pending','approved','superseded','rejected')),
+  yield_pct REAL NOT NULL DEFAULT 100, effective_from TEXT, note TEXT, created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL,
+  submitted_at TEXT, decided_by INTEGER REFERENCES users(id), decided_at TEXT, decision_note TEXT, version INTEGER NOT NULL DEFAULT 1, UNIQUE(product_id,version_no));
+CREATE TABLE IF NOT EXISTS recipe_version_lines(id INTEGER PRIMARY KEY, recipe_version_id INTEGER NOT NULL REFERENCES recipe_versions(id),
+  component_id INTEGER NOT NULL REFERENCES items(id), qty_per_unit REAL NOT NULL CHECK(qty_per_unit > 0), waste_pct REAL NOT NULL DEFAULT 0, stage TEXT, note TEXT,
+  UNIQUE(recipe_version_id,component_id));
+CREATE TABLE IF NOT EXISTS dispatches(id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id),
+  site_id INTEGER NOT NULL REFERENCES sites(id), date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'dispatched' CHECK(status IN('dispatched','delivered')),
+  transporter TEXT, vehicle TEXT, driver TEXT, expected_on TEXT, delivered_on TEXT, received_by TEXT, freight_expense_id INTEGER REFERENCES expenses(id),
+  invoice_id INTEGER REFERENCES invoices(id), client_key TEXT UNIQUE, created_by INTEGER REFERENCES users(id), version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS dispatch_lines(id INTEGER PRIMARY KEY, dispatch_id INTEGER NOT NULL REFERENCES dispatches(id), so_line_id INTEGER NOT NULL REFERENCES so_lines(id),
+  lot_id INTEGER NOT NULL REFERENCES lots(id), qty REAL NOT NULL CHECK(qty > 0), unit_cost INTEGER NOT NULL, cost INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS invoice_lines(id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES invoices(id), so_line_id INTEGER NOT NULL REFERENCES so_lines(id),
+  item_id INTEGER NOT NULL REFERENCES items(id), qty REAL NOT NULL, unit_price INTEGER NOT NULL, gst_rate REAL NOT NULL, amount INTEGER NOT NULL,
+  excise_rate REAL NOT NULL DEFAULT 0, excise INTEGER NOT NULL DEFAULT 0, tax INTEGER NOT NULL, UNIQUE(invoice_id,so_line_id));
+CREATE TABLE IF NOT EXISTS supplier_bills(id INTEGER PRIMARY KEY, number TEXT UNIQUE NOT NULL, bill_no TEXT NOT NULL, purchase_order_id INTEGER NOT NULL REFERENCES purchase_orders(id),
+  supplier_id INTEGER NOT NULL REFERENCES suppliers(id), site_id INTEGER NOT NULL REFERENCES sites(id), date TEXT NOT NULL, due_date TEXT, amount INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK(status IN('matched','mismatch')), note TEXT, created_by INTEGER, version INTEGER NOT NULL DEFAULT 1, UNIQUE(supplier_id,bill_no));
+CREATE TABLE IF NOT EXISTS production_actuals(id INTEGER PRIMARY KEY, work_order_id INTEGER NOT NULL REFERENCES work_orders(id), component_id INTEGER NOT NULL REFERENCES items(id),
+  qty_planned REAL NOT NULL, qty_used REAL NOT NULL, UNIQUE(work_order_id,component_id));
+
+CREATE TABLE IF NOT EXISTS stock_checks(id INTEGER PRIMARY KEY, sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id), item_id INTEGER NOT NULL REFERENCES items(id),
+  system_qty REAL NOT NULL, counted_qty REAL NOT NULL, note TEXT, by INTEGER REFERENCES users(id), at TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS order_signoffs(id INTEGER PRIMARY KEY, sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id), stage TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id), result TEXT NOT NULL CHECK(result IN('pass','fail')), note TEXT, at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_signoffs_order ON order_signoffs(sales_order_id, stage);
+
 CREATE INDEX IF NOT EXISTS ix_lots_item ON lots(item_id, site_id, status);
+CREATE INDEX IF NOT EXISTS ix_checks_order ON stock_checks(sales_order_id);
 CREATE INDEX IF NOT EXISTS ix_moves_ref ON stock_moves(ref_type, ref_id);
 CREATE INDEX IF NOT EXISTS ix_jl_account ON journal_lines(account_id);
 CREATE INDEX IF NOT EXISTS ix_docs_entity ON documents(entity, entity_id);
@@ -92,13 +127,77 @@ CREATE INDEX IF NOT EXISTS ix_audit_entity ON audit_log(entity, entity_id);
 `;
 
 /* Columns added after the first release, so existing databases gain them on start. */
-const ADDED = { purchase_orders: { allocation: 'TEXT', allocation_note: 'TEXT', allocated_by: 'INTEGER' }, approvals: { role: 'TEXT', next_role: 'TEXT', kind: 'TEXT' } };
+const excise = { excise_rate: 'REAL NOT NULL DEFAULT 0', excise: 'INTEGER NOT NULL DEFAULT 0' };
+const ADDED = {
+  so_lines: { ...excise, shipped_qty: 'REAL NOT NULL DEFAULT 0', recipe_version_id: 'INTEGER REFERENCES recipe_versions(id)' },
+  po_lines: excise, quotation_lines: excise,
+  items: { category: 'TEXT', excise_rate: 'REAL NOT NULL DEFAULT 0' },
+  work_orders: { recipe_version_id: 'INTEGER REFERENCES recipe_versions(id)', recipe_basis: "TEXT CHECK(recipe_basis IN('backfilled','recorded'))",
+    shift: 'TEXT', supervisor_id: 'INTEGER REFERENCES users(id)', planned_end: 'TEXT', qty_rejected: 'REAL DEFAULT 0', qty_rework: 'REAL DEFAULT 0', downtime_min: 'INTEGER DEFAULT 0', deviation_note: 'TEXT' },
+  inspections: { released_by: 'INTEGER REFERENCES users(id)', release_note: 'TEXT', kind: "TEXT NOT NULL DEFAULT 'batch'", appearance: 'TEXT', quantity_ok: 'TEXT', certificate_ok: 'TEXT' },
+  requests: { sales_order_id: 'INTEGER REFERENCES sales_orders(id)', supplier_id: 'INTEGER REFERENCES suppliers(id)', quote_id: 'INTEGER REFERENCES request_quotes(id)' },
+  sales_orders: { settled_at: 'TEXT', settled_by: 'INTEGER REFERENCES users(id)' },
+  recipe_versions: { sales_order_id: 'INTEGER REFERENCES sales_orders(id)' },
+  sites: { rccm: 'TEXT', address: 'TEXT', country: "TEXT NOT NULL DEFAULT 'IN'", tax_id: 'TEXT', currency: "TEXT NOT NULL DEFAULT 'INR'" },
+  customers: { address: 'TEXT', country: "TEXT NOT NULL DEFAULT 'IN'" },
+  suppliers: { country: "TEXT NOT NULL DEFAULT 'IN'" },
+  invoices: { excise: 'INTEGER NOT NULL DEFAULT 0', usd_rate: 'REAL', fiscal_status: "TEXT NOT NULL DEFAULT 'pending'", fiscal_device: 'TEXT', fiscal_code: 'TEXT', currency: "TEXT NOT NULL DEFAULT 'INR'", fx_rate: 'REAL NOT NULL DEFAULT 1', tax_breakdown: "TEXT NOT NULL DEFAULT '[]'" },
+  purchase_orders: { allocation: 'TEXT', allocation_note: 'TEXT', allocated_by: 'INTEGER' },
+  approvals: { submitted_by: 'INTEGER REFERENCES users(id)', sales_order_id: 'INTEGER REFERENCES sales_orders(id)', role: 'TEXT', next_role: 'TEXT', kind: 'TEXT' },
+  bom_lines: { waste_pct: 'REAL NOT NULL DEFAULT 0', stage: 'TEXT', note: 'TEXT' }
+};
 
 function migrate() {
+  const recoverSubmitters = !get("SELECT 1 FROM pragma_table_info('approvals') WHERE name='submitted_by'");
   for (const [table, columns] of Object.entries(ADDED)) {
     const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
     for (const [name, type] of Object.entries(columns)) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
+  if (recoverSubmitters) db.exec(`
+    UPDATE approvals AS a SET submitted_by=COALESCE((
+      SELECT user_id FROM audit_log WHERE action='submit' AND entity=a.entity AND entity_id=a.entity_id ORDER BY id DESC LIMIT 1
+    ),requested_by) WHERE status='pending';
+    UPDATE approvals SET role=CASE WHEN role='managing_director' THEN COALESCE(NULLIF(next_role,'managing_director'),'finance_head') ELSE role END,
+      next_role=NULL WHERE status='pending' AND (role='managing_director' OR next_role='managing_director') AND EXISTS (
+        SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE r.key='managing_director' AND ur.user_id IN(requested_by,submitted_by));
+    UPDATE expenses SET status='pending_finance' WHERE status='pending_approval' AND id IN (
+      SELECT entity_id FROM approvals WHERE entity='expenses' AND status='pending' AND role='finance_head');`);
+}
+
+// Also used when a fresh installation imports a legacy BOM after schema creation.
+function importRecipes() {
+  for (const { product_id } of all('SELECT DISTINCT product_id FROM bom_lines b WHERE NOT EXISTS (SELECT 1 FROM recipe_versions v WHERE v.product_id=b.product_id)')) {
+    const id = insert('recipe_versions', { product_id, version_no: 1, status: 'approved', created_at: new Date().toISOString() });
+    run(`INSERT INTO recipe_version_lines(recipe_version_id,component_id,qty_per_unit,waste_pct,stage,note)
+      SELECT ?,component_id,qty_per_unit,waste_pct,stage,note FROM bom_lines WHERE product_id=?`, id, product_id);
+  }
+}
+
+function backfill() {
+  if (get("SELECT 1 FROM sequences WHERE key='migration:order_lifecycle'")) return;
+  importRecipes();
+  db.exec(`UPDATE work_orders SET recipe_version_id=v.id, recipe_basis='backfilled' FROM recipe_versions v
+      WHERE v.product_id=work_orders.product_id AND v.status='approved';
+    INSERT INTO invoice_lines(invoice_id,so_line_id,item_id,qty,unit_price,gst_rate,amount,tax)
+      SELECT i.id,l.id,l.item_id,l.qty,l.unit_price,l.gst_rate,l.amount,l.tax FROM invoices i JOIN so_lines l ON l.parent_id=i.sales_order_id;
+    UPDATE so_lines SET shipped_qty=qty WHERE parent_id IN (SELECT id FROM sales_orders WHERE status='dispatched');
+    INSERT OR IGNORE INTO settings SELECT 'base_currency','INR' WHERE EXISTS(SELECT 1 FROM journals);
+    INSERT INTO sequences VALUES('migration:order_lifecycle',1);`);
+}
+
+/** Orders that had already shipped when sign-offs became required keep their stages: one carried-over pass for each stage that needs a person. */
+function carrySignoffs() {
+  if (get("SELECT 1 FROM sequences WHERE key='migration:v3_signoffs'")) return;
+  const at = new Date().toISOString();
+  const by = get('SELECT id FROM users ORDER BY id LIMIT 1')?.id;
+  if (by) {
+    for (const { id } of all("SELECT id FROM sales_orders WHERE status IN ('dispatched','part_dispatched') OR EXISTS (SELECT 1 FROM dispatches d WHERE d.sales_order_id = sales_orders.id)")) {
+      for (const stage of ['materials', 'budget', 'purchasing', 'incoming', 'production', 'laboratory']) {
+        run("INSERT INTO order_signoffs(sales_order_id, stage, user_id, result, note, at) VALUES(?,?,?,?,?,?)", id, stage, by, 'pass', 'Carried over: shipped before sign-offs were required', at);
+      }
+    }
+  }
+  run("INSERT INTO sequences(key, value) VALUES('migration:v3_signoffs', 1)");
 }
 
 let db = null;
@@ -110,8 +209,12 @@ function open(file) {
   if (target !== ':memory:') fs.mkdirSync(path.dirname(target), { recursive: true });
   db = new DatabaseSync(target);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000;');
-  db.exec(SCHEMA);
-  migrate();
+  tx(() => {
+    db.exec(SCHEMA);
+    migrate();
+    backfill();
+    carrySignoffs();
+  });
   return db;
 }
 
@@ -165,4 +268,4 @@ function secretKey() {
   return fs.readFileSync(file);
 }
 
-module.exports = { ROOT, DATA_DIR, open, close, all, get, run, val, tx, insert, update, secretKey };
+module.exports = { ROOT, DATA_DIR, open, close, importRecipes, all, get, run, val, tx, insert, update, secretKey };

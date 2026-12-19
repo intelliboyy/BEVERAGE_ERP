@@ -28,10 +28,14 @@ const dir = () => path.join(db.DATA_DIR, 'files');
 const blobPath = sha => path.join(dir(), sha.slice(0, 2), sha);
 
 /** Access to a file is access to the record it is attached to. */
+// The receiving plant attaches supplier paperwork and delivery notes of its own site; it cannot change the record.
+const PAPERWORK = new Set(['purchase_orders', 'supplier_bills', 'dispatches']);
+
 function parent(ctx, entity, id, action) {
   const res = crud.resource(entity);
   rbac.require(ctx.user, `${res.perm}.view`);
   crud.find(ctx, res, id, 'view');
+  if (action === 'attach' && PAPERWORK.has(entity) && rbac.can(ctx.user, 'procurement.goods_receipts.create')) return res;
   if (action !== 'view') {
     // Attaching needs edit rights on the record; system records (invoices, lots) need create or export rights.
     const needed = res.ops.includes('edit') ? 'edit' : 'export';
@@ -51,7 +55,7 @@ function list(ctx, entity, id) {
 }
 
 function upload(ctx, entity, id, rawName, buffer) {
-  parent(ctx, entity, id, 'edit');
+  parent(ctx, entity, id, 'attach');
   const name = path.basename(String(rawName || '').replaceAll('\\', '/')).replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(-120);
   const type = TYPES[name.split('.').pop().toLowerCase()];
   if (!type || !name.includes('.')) throw bad(`Allowed file types: ${Object.keys(TYPES).join(', ')}`);

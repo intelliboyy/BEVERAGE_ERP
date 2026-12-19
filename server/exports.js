@@ -1,8 +1,9 @@
 'use strict';
 // CSV, XLSX and PDF writers with no third-party dependencies.
+const fx = require('./fx');
 const zlib = require('node:zlib');
 
-const COMPANY = process.env.ERP_COMPANY_NAME || 'Monsoon Springs Beverages';
+const COMPANY = process.env.ERP_COMPANY_NAME || 'Brimworks Beverages SARL';
 
 /* A table is {title, subtitle, columns:[{key,label,type}], rows:[{}], totals?:{}} */
 
@@ -16,8 +17,9 @@ function csv(t) {
     const s = isNum(v) ? String(v) : defang(text(v));
     return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
   };
-  const rows = [t.columns.map(c => c.label), ...t.rows.map(r => t.columns.map(c => r[c.key]))];
-  if (t.totals) rows.push(t.columns.map(c => t.totals[c.key]));
+  const value = (row, col) => t.currency === 'CDF' && col.type === 'money' && isNum(row[col.key]) ? fx.cdf(row[col.key]) : row[col.key];
+  const rows = [t.columns.map(c => c.label), ...t.rows.map(r => t.columns.map(c => value(r, c)))];
+  if (t.totals) rows.push(t.columns.map(c => value(t.totals, c)));
   return Buffer.from('﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n');
 }
 
@@ -88,7 +90,7 @@ function xlsx(t) {
     ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets><sheet name="Report" sheetId="1" r:id="rId1"/></sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="${ns}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="4" applyNumberFormat="1"/></cellXfs></styleSheet>`],
+    ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="${ns}/spreadsheetml/2006/main">${t.currency === 'CDF' ? '<numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;CDF &quot;#,##0.00"/></numFmts>' : ''}<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="${t.currency === 'CDF' ? 164 : 4}" applyNumberFormat="1"/></cellXfs></styleSheet>`],
     ['xl/worksheets/sheet1.xml', sheet]
   ]);
 }
@@ -98,8 +100,8 @@ function xlsx(t) {
 // The built-in PDF fonts cover Latin-1 only, so the rupee sign and similar are transliterated.
 const latin = s => text(s).replaceAll('₹', 'Rs.').replaceAll('₂', '2').replace(/[–—]/g, '-').replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
 const esc = s => latin(s).replace(/[\\()]/g, c => '\\' + c);
-const money = v => (isNum(v) ? v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : text(v));
-const show = (v, type) => (type === 'money' ? money(v) : isNum(v) ? v.toLocaleString('en-IN') : text(v));
+const money = (v, currency = fx.base()) => (isNum(v) ? currency === 'CDF' ? fx.cdf(v) : v.toLocaleString('en-IN', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }) : text(v));
+const show = (v, type, currency) => (type === 'money' ? money(v, currency) : isNum(v) ? v.toLocaleString(currency === 'CDF' ? 'en-US' : 'en-IN') : text(v));
 
 /** Landscape for wide tables. `meta` is a list of [label, value] pairs printed above the table. */
 function pdf(t) {
@@ -157,21 +159,26 @@ function pdf(t) {
   header();
   for (const r of t.rows) {
     if (y < M + 30) { newPage(); header(); }
-    row(t.columns.map(c => show(r[c.key], c.type)));
+    row(t.columns.map(c => show(r[c.key], c.type, t.currency)));
     y -= 14;
   }
   if (t.totals) {
     rule(y + 9, 0.8);
     y -= 4;
-    row(t.columns.map(c => show(t.totals[c.key], c.type)), true);
+    row(t.columns.map(c => show(t.totals[c.key], c.type, t.currency)), true);
     y -= 14;
   }
   for (const [k, v] of t.summary || []) {
     if (y < M + 30) newPage();
     put(W - M - 200, y, k, 9, true);
-    const s = money(v);
+    const s = money(v, t.currency);
     put(W - M - s.length * 4.6 - 4, y, s, 9, true);
     y -= 14;
+  }
+  for (const note of t.notes || []) {
+    if (y < M + 30) newPage();
+    put(M, y, `Note: ${note}`, 8);
+    y -= 13;
   }
   const stamp = `Generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${t.by ? ' by ' + t.by : ''}`;
   pages.forEach((p, i) => {

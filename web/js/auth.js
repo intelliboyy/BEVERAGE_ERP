@@ -46,7 +46,7 @@ export function signIn(done) {
   const email = field('Email', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'none', placeholder: 'name@company.com' });
   const password = secret('Password', { autocomplete: 'current-password' });
   authScreen({
-    title: 'Sign in to Brimworks', subtitle: 'Beverage ERP for the Pune and Nashik plants', fields: [email, password], label: 'Sign in',
+    title: 'Sign in to Brimworks', subtitle: 'Brimworks Beverages SARL · Kinshasa and Lubumbashi', fields: [email, password], label: 'Sign in',
     foot: 'Forgotten your password? Ask your administrator.',
     submit: async () => {
       newTabSession();

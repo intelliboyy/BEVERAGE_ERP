@@ -1,0 +1,66 @@
+/* Network map. This file is read twice: by the page, and inside the map's shadow root (the .leaflet-* and .gm-pin rules). */
+.gm-wrap { position: relative; height: clamp(460px, calc(100dvh - 190px), 960px); border-radius: 14px; overflow: hidden; background: var(--sunken); box-shadow: var(--shadow-1); }
+.gm-stage { position: absolute; inset: 0; display: block; isolation: isolate; }
+.gm-canvas { position: absolute; inset: 0; background: var(--sunken); font: inherit; color: var(--ink); }
+
+.gm-panel, .gm-drawer { position: absolute; z-index: 5; background: var(--glass-sheet); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-radius: 12px; box-shadow: var(--shadow-2); font-size: 13px; }
+.gm-panel { top: 12px; left: 12px; width: min(300px, calc(100% - 24px)); max-height: min(380px, calc(100% - 24px)); overflow: auto; padding: 12px; display: grid; gap: 10px; align-content: start; }
+.gm-switches { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.gm-switches label { display: flex; align-items: center; gap: 6px; cursor: pointer; min-height: 28px; }
+.gm-switches b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.gm-switches .gm-off { color: var(--mute); cursor: default; }
+.gm-switches .gm-off b { font-weight: 400; font-size: 11px; }
+.gm-note { margin: 0; line-height: 1.4; }
+.gm-list summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.gm-list ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 150px; overflow: auto; display: grid; gap: 2px; }
+.gm-item { all: unset; box-sizing: border-box; display: grid; width: 100%; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.gm-item:hover { background: var(--fill); }
+.gm-item[aria-pressed="true"] { background: var(--fill-2); }
+.gm-item:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 75%, transparent); outline-offset: -1px; }
+
+.gm-drawer { top: 12px; right: 12px; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 14px; display: grid; gap: 10px; }
+.gm-drawer-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+.gm-drawer h2 { margin: 2px 0 0; font-size: 17px; outline: none; }
+.gm-sentence { margin: 0; font-weight: 500; }
+.gm-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+.gm-facts dt { color: var(--mute); }
+.gm-facts dd { margin: 0; text-align: right; }
+
+/* Pins: shape + label + colour. Plants square, customers circle, suppliers triangle. */
+.gm-pin { background: none; border: 0; }
+.gm-pin-in { position: relative; width: 24px; height: 24px; }
+.gm-pin svg { stroke: var(--card); stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .45)); overflow: visible; }
+.gm-plants svg { fill: var(--ink); }
+.gm-customers svg { fill: var(--blue); }
+.gm-suppliers svg { fill: var(--green); }
+.gm-sel svg { stroke: var(--accent); stroke-width: 3.5; transform: scale(1.25); transform-origin: 50% 50%; }
+.gm-label { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 1px 6px; border-radius: 6px; font: 600 11px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--glass-sheet); box-shadow: var(--shadow-1); display: none; pointer-events: none; }
+.gm-plants .gm-label, .gm-sel .gm-label, .gm-names .gm-label { display: block; }
+.leaflet-marker-icon:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 75%, transparent); outline-offset: 3px; border-radius: 8px; }
+
+/* Order lines. Dash pattern says the same thing as the colour. */
+.gm-line { fill: none; stroke-opacity: .85; stroke-linecap: round; }
+.gm-line-now { stroke: var(--blue); }
+.gm-line-waiting { stroke: var(--amber); }
+.gm-line-problem { stroke: var(--red); }
+.gm-line-done { stroke: var(--green); }
+.gm-line-locked, .gm-line-not_needed { stroke: var(--mute); }
+.gm-line-sel { stroke-opacity: 1; }
+.gm-outline { fill: var(--fill-2); stroke: var(--mute); stroke-width: 1.5; fill-opacity: .6; }
+.leaflet-tooltip.gm-tip { background: var(--glass-sheet); color: var(--ink); border: 0; box-shadow: var(--shadow-2); font: 500 12px/1.4 system-ui, sans-serif; white-space: normal; width: max-content; min-width: 200px; max-width: 280px; }
+.leaflet-tooltip.gm-tip::before { display: none; }
+
+/* Dark: map tiles are inverted so they do not glare; pins and lines are not. */
+.gm-canvas[data-dark="1"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9); }
+.gm-canvas .leaflet-bar a, .gm-canvas .leaflet-bar a:hover { background: var(--glass-sheet); color: var(--ink); border-bottom-color: var(--rule); }
+.gm-canvas .leaflet-control-attribution { background: var(--glass-bar); color: var(--mute); font-size: 11px; }
+.gm-canvas .leaflet-control-attribution a { color: var(--blue); }
+
+@media (max-width: 768px) {
+  .gm-wrap { height: auto; overflow: visible; background: none; box-shadow: none; display: grid; gap: 10px; }
+  .gm-stage { position: relative; inset: auto; height: 56dvh; min-height: 320px; order: 1; border-radius: 14px; overflow: hidden; }
+  .gm-panel, .gm-drawer { position: static; width: auto; max-height: none; }
+  .gm-panel { order: 2; }
+  .gm-drawer { order: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .gm-sel svg { transform: none; } }

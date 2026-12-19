@@ -14,7 +14,7 @@ export function columns(data, money) {
   const max = Math.max(1, ...data.map(d => d.value));
   return h('div', { class: 'cols', role: 'img', 'aria-label': summary(data, money) },
     data.map(d => h('div', { class: 'col', title: `${d.label}: ${show(d.value, money)}` },
-      h('em', {}, d.value ? (money ? short(d.value).replace('₹', '').replace('.00', '') : show(d.value)) : ''),
+      h('em', {}, d.value ? (money ? short(d.value).replace(/^(₹|CDF )/, '').replace('.00', '') : show(d.value)) : ''),
       h('div', { class: 'track' }, h('i', { style: `height:${(d.value / max) * 100}%` })),
       h('span', {}, d.label))));
 }
@@ -104,6 +104,7 @@ export function tank(name, value, uom, fill, color, note) {
 /** Readings over time against upper and lower specification limits. */
 export function controlChart(points, lo, hi, unit) {
   if (!points.length) return empty('No readings yet.');
+  const lastOut = points.reduce((last, p, i) => p.value < lo || p.value > hi ? i : last, -1);
   const span = hi - lo || 1;
   const min = Math.min(lo - span * 0.4, ...points.map(p => p.value));
   const max = Math.max(hi + span * 0.4, ...points.map(p => p.value));
@@ -118,8 +119,45 @@ export function controlChart(points, lo, hi, unit) {
       s('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none' },
         s('polyline', { points: points.map((p, i) => `${x(i)},${y(p.value)}`).join(' '), fill: 'none', stroke: 'var(--blue)', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' })),
       points.map((p, i) => h('i', {
-        class: 'pt' + (p.value < lo || p.value > hi ? ' out' : ''), style: `left:${x(i)}%;top:${y(p.value)}%`,
+        class: 'pt' + (i === lastOut ? ' out' : ''), style: `left:${x(i)}%;top:${y(p.value)}%`,
         title: `${p.label}: ${p.value} ${unit}`
       }))),
     h('div', { class: 'area-x' }, h('span', {}, points[0].label), h('span', {}, points.at(-1).label)));
+}
+
+/**
+ * Shipped, confirmed and expected quantities by month for one product.
+ * Each series has its own shape as well as colour: grey bars (shipped), blue bars (confirmed),
+ * dashed amber line with open markers and a whisker for the range (expected).
+ * `months` are YYYY-MM; the three maps are keyed by month. The HTML legend and table carry the same facts.
+ */
+export function demandChart({ months, shipped, confirmed, expected, uom = '' }) {
+  const W = 1000, H = 220, top = 14, base = H - 6;
+  const n = months.length;
+  if (!n) return empty('No months to show.');
+  const col = W / n;
+  const max = Math.max(1, ...months.flatMap(m => [shipped[m], confirmed[m], expected[m]?.high, expected[m]?.qty].filter(v => v != null)));
+  const y = v => base - (v / max) * (base - top);
+  const bar = (i, offset, v, cls) => v ? s('rect', { class: cls, x: i * col + col * offset, y: y(v), width: col * 0.26, height: base - y(v) }) : null;
+  const points = months.map((m, i) => expected[m]?.qty == null ? null : [(i + 0.5) * col, y(expected[m].qty)]);
+  const line = points.filter(Boolean).map(p => p.join(',')).join(' ');
+  const text = months.map(m => [`${m}`, shipped[m] != null ? `shipped ${format(shipped[m], 'number')}` : null, confirmed[m] != null ? `confirmed ${format(confirmed[m], 'number')}` : null,
+    expected[m]?.qty != null ? `expected ${format(expected[m].qty, 'number')}${expected[m].low != null ? ` (${format(expected[m].low, 'number')} to ${format(expected[m].high, 'number')})` : ''}` : null].filter(Boolean).join(' ')).join('; ');
+  return h('div', { class: 'demand-chart' },
+    s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Quantity by month in ${uom || 'units'}. ${text}` },
+      s('line', { class: 'dc-base', x1: 0, x2: W, y1: base, y2: base }),
+      s('line', { class: 'dc-grid', x1: 0, x2: W, y1: y(max), y2: y(max) }),
+      months.map((m, i) => [bar(i, 0.17, shipped[m], 'dc-shipped'), bar(i, 0.5, confirmed[m], 'dc-confirmed')]),
+      months.map((m, i) => expected[m]?.low != null ? s('g', { class: 'dc-range' },
+        s('line', { x1: (i + 0.5) * col, x2: (i + 0.5) * col, y1: y(expected[m].low), y2: y(expected[m].high) }),
+        s('line', { x1: (i + 0.5) * col - 9, x2: (i + 0.5) * col + 9, y1: y(expected[m].low), y2: y(expected[m].low) }),
+        s('line', { x1: (i + 0.5) * col - 9, x2: (i + 0.5) * col + 9, y1: y(expected[m].high), y2: y(expected[m].high) })) : null),
+      line ? s('polyline', { class: 'dc-expected', points: line }) : null,
+      points.map(p => p ? s('circle', { class: 'dc-dot', cx: p[0], cy: p[1], r: 6 }) : null)),
+    h('div', { class: 'dc-months', 'aria-hidden': 'true' }, months.map(m => h('span', {}, m.slice(2)))),
+    h('ul', { class: 'dc-legend' },
+      h('li', {}, h('i', { class: 'dc-key shipped' }), 'Shipped'),
+      h('li', {}, h('i', { class: 'dc-key confirmed' }), 'Confirmed orders'),
+      h('li', {}, h('i', { class: 'dc-key expected' }), 'Expected sales'),
+      h('li', {}, h('i', { class: 'dc-key range' }), 'Range')));
 }
