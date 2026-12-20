@@ -8,6 +8,7 @@ import { callAction, chooseQuote, orderStep, quoteForm, receiveGoods, withdrawRe
 import { newOrderPage } from './order-new.js';
 import { billsByOrder, estimatedProfit, labStories } from './order-logic.js';
 import { plantName, withUnit } from './units.js';
+import { tracking } from './freight.js';
 
 const NA = 'Not available';
 const quantity = (value, uom) => value == null ? NA : withUnit(value, uom, format(value, 'number'));
@@ -216,7 +217,7 @@ function mainButtons(ctx, station, records) {
     const action = (record.actions || []).find(candidate => candidate.key === next.action) || { key: next.action, label: next.label };
     const quiet = next.prefill?.decision === 'rejected' || index > 0;
     return h('button', { type: 'button', class: `btn${quiet ? '' : ' pri'}`, 'data-key': `next-${next.action}${next.prefill?.decision ? '-' + next.prefill.decision : ''}${['purchase_orders', 'dispatches'].includes(next.entity) ? '-' + next.id : ''}`,
-      onclick: actionRunner(ctx, record, action, next.prefill) }, next.label);
+      onclick: actionRunner(ctx, record, action, next.prefill) }, station.next.filter(other => other.label === next.label).length > 1 && record.label !== next.label ? [next.label, ' · ', record.label] : next.label);
   }).filter(Boolean);
 }
 
@@ -252,7 +253,7 @@ function stepPanel(ctx, station, model) {
           state.me?.can?.recipesWrite && order.lines?.[0]?.item_id ? h('a', { class: 'btn sm pri', 'data-key': 'write-recipe', href: `#/recipes?for_order=${order.id}&product=${order.lines[0].item_id}` }, 'Write the recipe') : null,
           state.me?.user?.level === 1 ? h('button', { type: 'button', class: 'btn sm', onclick: () => withdrawRecipe(ctx, order.id) }, 'Withdraw the request') : null)) : null,
       who && !locked ? h('p', { class: 'mute' }, `With ${who}${station.since ? ', since ' + format(station.since, 'datetime') : ''}`) : null,
-      station.key === 'dispatch' ? freightPanel(ctx, order.id, model.freight) : null,
+      station.key === 'dispatch' ? [model.trips?.length ? tracking(model.trips) : null, freightPanel(ctx, order.id, model.freight)] : null,
       buttons.length ? h('div', { class: 'acts oj-main' }, buttons) : null,
       body]);
 }
@@ -292,7 +293,7 @@ function moneyTab(model) {
   if (!costs) return empty('Cost figures are not available to you.');
   const c = costs.currency || order.currency;
   const rows = [['Materials', 'material'], ['Production', 'conversion'], ['Freight', 'freight'], ['Total', 'total']].map(([label, key]) => ({ id: key, label, estimated: costs.estimated?.[key], incurred: costs.incurred?.[key] }));
-  return [table([{ key: 'label', label: 'Cost' }, { key: 'estimated', label: 'Estimated', render: row => row.estimated == null ? 'No estimate yet' : money(row.estimated, c) }, { key: 'incurred', label: 'Actual so far', render: row => row.incurred == null ? 'None yet' : money(row.incurred, c) }], rows),
+  return [table([{ key: 'label', label: 'Cost' }, { key: 'estimated', label: 'Estimated', render: row => row.estimated == null ? (row.id === 'freight' && costs.freight_estimate && costs.incurred?.freight === 0 ? h('span', {}, money(costs.freight_estimate.amount, c), h('small', { class: 'mute' }, costs.freight_estimate.status === 'approved' ? ' · estimate, approved' : ' · estimate, waiting for approval')) : 'No estimate yet') : money(row.estimated, c) }, { key: 'incurred', label: 'Actual so far', render: row => row.incurred == null ? 'None yet' : money(row.incurred, c) }], rows),
     h('dl', { class: 'oj-figs' }, [['Invoiced', costs.revenue?.invoiced], ['Received', costs.revenue?.received], ['Outstanding', costs.revenue?.outstanding], [costs.provisional ? 'Profit so far' : 'Profit', costs.contribution],
       ['On order with suppliers', costs.memo?.po_committed], ['Supplier bills', costs.memo?.billed], ['Paid to suppliers', costs.memo?.paid_suppliers]]
       .map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, money(value, c)))))];
@@ -381,13 +382,15 @@ export async function orderPage(ctx) {
   const station = stations.find(candidate => candidate.key === ctx.state.selected);
   // Reads that only one step needs, made again whenever the order itself is read again.
   if (!reuse) {
-    const [freight, plant, requirements, requests] = await Promise.all([
+    const [freight, trips, plant, requirements, requests] = await Promise.all([
       station?.key === 'dispatch' && station.visible !== false ? read(`${base}/freight`) : null,
+      // The vehicles on the road for this order, shown moving where they were sent from.
+      station?.key === 'dispatch' && station.visible !== false ? api('/freight/overview').then(d => d.trips.filter(trip => trip.order_id === order.id && trip.status === 'dispatched'), () => []) : [],
       station?.key === 'assignment' && station.look !== 'done' ? read(`${base}/plant-options`) : null,
       station?.key === 'materials' ? read(`${base}/requirements`) : null,
       station?.key === 'budget' ? Promise.all((station.records || []).filter(row => row.entity === 'requests').map(async row => [row.id, await api(`/r/requests/${row.id}`)])).catch(() => []) : []
     ]);
-    Object.assign(model, { freight, plant, requirements, requests: new Map(requests) });
+    Object.assign(model, { freight, trips, plant, requirements, requests: new Map(requests) });
     if (stations.find(candidate => candidate.key === 'review')?.look === 'done') model.detail = await finishedDetail(stations);
     ctx.state.orderModel = model;
   }

@@ -23,3 +23,9 @@ test('order payload keeps each line, optional recipe and optional quantities per
   assert.deepEqual(orderPayload({ ...data, locations: [] }).locations, []);
   assert.throws(() => orderPayload({ ...data, locations: [{ id: 12, qty: -1 }] }));
 });
+
+test('an approved load is shared over the reserved batches in order', async () => {
+  const { spread } = await import('../web/js/order-logic.js');
+  assert.deepEqual(spread(7000, [5000, 3000, 2000]), [5000, 2000, 0]);
+  assert.deepEqual(spread(0.3, [0.1, 0.1, 0.1]), [0.1, 0.1, 0.1]);
+});

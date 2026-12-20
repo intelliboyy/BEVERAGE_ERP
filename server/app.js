@@ -231,6 +231,7 @@ route('GET', '/api/approvals', ctx => {
   const view = a => ({ ...a, amount: a.amount / 100, entity: a.entity === 'leave_requests' ? 'leave' : a.entity });
   return {
     toDecide: all.filter(a => !domain.whyNotDecide(ctx.user, a)).map(view),
+    freight: freight.pending(ctx.user),
     mine: all.filter(a => a.requested_by === ctx.user.id || a.submitted_by === ctx.user.id || a.decided_by === ctx.user.id).map(view)
   };
 });
@@ -325,6 +326,7 @@ route('POST', '/api/settings/currency', (ctx, p, body) => {
 });
 route('POST', '/api/recipes/versions/:id/:action', (ctx, p, body) => recipes.transition(ctx, p.id, p.action, body));
 route('GET', '/api/recipes', ctx => recipes.view(ctx));
+route('GET', '/api/recipes/customers', (ctx, p, body, req, res, query) => recipes.customers(ctx, query));
 route('POST', '/api/recipes', (ctx, p, body) => recipes.save(ctx, body));
 route('GET', '/api/trace/:id', (ctx, p) => {
   rbac.require(ctx.user, 'quality.traceability.view');

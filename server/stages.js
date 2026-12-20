@@ -177,7 +177,8 @@ function derive(f, env) {
   const plan = () => planned ||= (closed || cancelled ? { products: [], materials: [] } : env.plan ? env.plan(so) : require('./planning').calculate(so));
   const toProduce = () => sum(plan().products, p => p.to_produce);
   const shortages = () => plan().materials.filter(m => m.short > 0);
-  const reqs = f.requests.filter(r => r.status !== 'cancelled');
+  // A recipe request asks for no money, so it never stands in for a budget or a purchase.
+  const reqs = f.requests.filter(r => r.status !== 'cancelled' && r.type !== 'recipe');
   const pos = f.pos.filter(p => !['cancelled'].includes(p.status));
   const works = f.works.filter(w => w.status !== 'cancelled');
   const checked = !!f.check;

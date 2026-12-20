@@ -60,6 +60,16 @@ function newItem(ctx, spec, kind, recipeWriter = false) {
   return db.insert('items', row);
 }
 
+/** Customer names only, for whoever writes recipes: nothing else of the customer record is shown. */
+function customers(ctx, query = {}) {
+  if (!rbac.can(ctx.user, 'production.recipes.create') && !rbac.can(ctx.user, 'production.recipes.edit')) throw forbidden();
+  const size = 20;
+  const page = Math.max(1, Math.floor(Number(query.page)) || 1);
+  const like = `%${text(query.q).replace(/[!%_]/g, '!$&')}%`;
+  return { rows: db.all("SELECT id, name label FROM customers WHERE name LIKE ? ESCAPE '!' ORDER BY name COLLATE NOCASE, id LIMIT ? OFFSET ?", like, size, (page - 1) * size),
+    total: db.val("SELECT COUNT(*) FROM customers WHERE name LIKE ? ESCAPE '!'", like), page, size };
+}
+
 function view(ctx) {
   rbac.require(ctx.user, 'production.recipes.view');
   const cost = rbac.can(ctx.user, 'inventory.cost.view');
@@ -81,10 +91,10 @@ function view(ctx) {
     if (!components.has(line.recipe_version_id)) components.set(line.recipe_version_id, []);
     components.get(line.recipe_version_id).push({ ...line, qty: line.qty_per_unit / (1 + line.waste_pct / 100) });
   }
-  for (const version of db.all('SELECT * FROM recipe_versions ORDER BY product_id,version_no DESC')) {
+  for (const version of db.all('SELECT v.*, c.name customer FROM recipe_versions v LEFT JOIN customers c ON c.id=v.customer_id ORDER BY v.product_id,v.version_no DESC')) {
     (versions[version.product_id] ??= []).push({ ...version, components: components.get(version.id) || [] });
   }
-  return { items, recipes, versions, stages: STAGES, canEdit: rbac.can(ctx.user, 'production.recipes.create') || rbac.can(ctx.user, 'production.recipes.edit'), canCreateItems: rbac.can(ctx.user, 'inventory.items.create'), showCost: cost };
+  return { items, recipes, versions, stages: STAGES, canEdit: rbac.can(ctx.user, 'production.recipes.create') || rbac.can(ctx.user, 'production.recipes.edit'), canCreateItems: rbac.can(ctx.user, 'inventory.items.create'), canCreateCustomers: rbac.can(ctx.user, 'sales.customers.create'), showCost: cost };
 }
 
 function save(ctx, body = {}) {
@@ -133,7 +143,14 @@ function save(ctx, body = {}) {
     const kind = forOrder ? 'custom' : body.kind ?? draft?.kind ?? 'standard';
     const yieldPct = Number(body.yield_pct ?? draft?.yield_pct ?? 100);
     if (!['standard','custom'].includes(kind) || !(yieldPct > 0 && yieldPct <= 100)) throw bad('Choose a recipe kind and yield between 0 and 100%');
-    const data = { kind, yield_pct: yieldPct, effective_from: body.effective_from ?? draft?.effective_from ?? null, note: text(body.note ?? draft?.note, 500) };
+    // Optional: the customer a custom recipe is made for. A recipe written for an order belongs to that order's customer unless said otherwise.
+    let customerId = body.customer_id === undefined ? draft?.customer_id ?? null : body.customer_id === '' || body.customer_id == null ? null : Number(body.customer_id);
+    if (kind !== 'custom') {
+      if (body.customer_id) throw bad('Only a custom recipe can belong to a customer');
+      customerId = null;
+    } else if (customerId == null && forOrder) customerId = db.val('SELECT customer_id FROM sales_orders WHERE id = ?', forOrder);
+    if (customerId != null && (!Number.isInteger(customerId) || !db.get('SELECT 1 FROM customers WHERE id = ?', customerId))) throw bad('Choose a customer from the list');
+    const data = { customer_id: customerId, kind, yield_pct: yieldPct, effective_from: body.effective_from ?? draft?.effective_from ?? null, note: text(body.note ?? draft?.note, 500) };
     let id;
     if (draft) {
       rbac.require(ctx.user, 'production.recipes.edit');
@@ -180,8 +197,8 @@ function transition(ctx, id, action, body = {}) {
     if (action === 'approve' && director && !note) throw bad('Enter a reason for approving the recipe');
     if (action === 'approve') {
       if (v.effective_from > today()) throw conflict('Approval must wait until the recipe effective date');
-      // A standard and a custom recipe live side by side: approving one replaces only the earlier approved one of its own kind.
-      db.run("UPDATE recipe_versions SET status='superseded',version=version+1 WHERE product_id=? AND kind=? AND status='approved'", v.product_id, v.kind);
+      // A standard and a custom recipe live side by side: approving one replaces only the earlier approved one of its own kind and customer.
+      db.run("UPDATE recipe_versions SET status='superseded',version=version+1 WHERE product_id=? AND kind=? AND customer_id IS ? AND status='approved'", v.product_id, v.kind, v.customer_id);
       // Only the standard recipe is the default everywhere, so only it feeds the bill of materials.
       if (v.sales_order_id) applyToOrder(ctx, v);
       if (v.kind === 'standard') {
@@ -197,4 +214,4 @@ function transition(ctx, id, action, body = {}) {
   });
 }
 
-module.exports = { view, save, transition, findOrCreateIngredient, STAGES };
+module.exports = { view, customers, save, transition, findOrCreateIngredient, STAGES };

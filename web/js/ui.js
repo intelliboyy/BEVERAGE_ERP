@@ -1,5 +1,5 @@
 // DOM builders, API client, formatting and shared widgets. No data is ever parsed as HTML.
-import { t } from './i18n.js';
+import { t, setAmountDisplay } from './i18n.js';
 export const state = { currency: null, lang: 'en', usdRate: 2800, me: null, approvals: { visible: false, count: 0 } };
 const options = { lang: ['en', 'fr'], currency: ['USD', 'INR', 'CDF'] };
 const preferenceKey = key => 'erp-' + state.me.user.id + '-' + key;
@@ -110,16 +110,21 @@ export function convert(value, from, to) {
   const rates = unitsPerDollar();
   return from === to ? Number(value) : Number(value) / rates[from] * rates[to];
 }
+/** The currency amounts are shown and typed in right now. */
+export const shownCurrency = () => state.currency || baseCurrency();
+/** A typed amount in the books' currency. */
+export const typedToBase = value => (value === '' || value == null ? '' : convert(value, shownCurrency(), baseCurrency()));
 export function moneyInput(valueInBase) {
   const currency = state.currency || baseCurrency();
-  const initial = valueInBase == null || valueInBase === '' ? '' : convert(valueInBase, 'CDF', currency).toFixed(2);
+  const initial = valueInBase == null || valueInBase === '' ? '' : convert(valueInBase, baseCurrency(), currency).toFixed(2);
   const input = h('input', { type: 'number', step: 'any', value: initial, 'aria-label': currency });
-  input.readBase = () => input.value === initial ? valueInBase : input.value === '' ? null : convert(input.value, currency, 'CDF');
+  input.readBase = () => input.value === initial ? valueInBase : input.value === '' ? null : convert(input.value, currency, baseCurrency());
   return input;
 }
 const money = (v, currency) => currency === 'CDF'
   ? 'CDF ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   : new Intl.NumberFormat(baseCurrency() === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency, maximumFractionDigits: 2 }).format(v);
+setAmountDisplay(n => { const to = state.currency || baseCurrency(); return to === 'CDF' || !Number.isFinite(n) ? null : money(convert(n, 'CDF', to), to); });
 export const short = (v, from = baseCurrency()) => {
   const currency = state.currency || baseCurrency();
   v = convert(v, from, currency);

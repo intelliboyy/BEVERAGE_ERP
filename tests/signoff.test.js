@@ -237,6 +237,9 @@ test('the recipe Quality writes for an order goes onto that order once someone e
   assert.equal(db.val('SELECT recipe_version_id FROM so_lines WHERE parent_id = ?', id), version);
   assert.equal(db.val("SELECT status FROM requests WHERE type = 'recipe' AND sales_order_id = ?", id), 'done');
   ok(await as.plant.post(`/api/orders/${id}/stock-check`, { counts: await counts(id) }));
+  // The finished recipe request is not a purchase: budget, purchasing and incoming still wait for their own people.
+  for (const key of ['budget', 'purchasing', 'incoming']) assert.notEqual((await station('md', id, key)).look, 'done', key);
+  assert.equal(require('../server/stages').stageOf(id), 'budget');
 });
 
 test('the order lines carry the product id and the session says who may write recipes (the screen opens the recipe builder from them)', async () => {

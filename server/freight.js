@@ -27,12 +27,23 @@ function display(e) {
 }
 const read = id => display(db.get(VIEW+' WHERE e.id=?',id));
 const seesMoney = c => c.estimate || c.decide;
+/** Where the order still has to go: each place with what is left for it, and whether freight is already being arranged there. */
+function destinations(so) {
+  const remaining = db.val('SELECT SUM(qty-shipped_qty) FROM so_lines WHERE parent_id=?',so.id) || 0;
+  const rows = db.all('SELECT location_id,status,qty FROM freight_estimates WHERE sales_order_id=?',so.id);
+  return geo.forOrder(so).map(l=>{
+    const mine = rows.filter(e=>e.location_id===l.location_id);
+    const used = mine.filter(e=>e.status==='used').reduce((n,e)=>n+e.qty,0);
+    return {location_id:l.location_id,name:l.name,left:Math.max(0,Math.min(remaining,l.qty==null ? remaining : round3(l.qty-used))),
+      open:mine.some(e=>['draft','pending_approval','approved'].includes(e.status))};
+  }).filter(d=>d.left>0);
+}
 function list(ctx, so) {
   const allowed = can(ctx,so);
   let estimates = db.all(VIEW+' WHERE e.sales_order_id=? ORDER BY e.id DESC',so.id).map(display);
   if (!seesMoney(allowed)) estimates = estimates.map(e=>({...e,amount:null,breakdown:[]}));
   const pending = estimates.filter(e=>e.status==='pending_approval');
-  return {estimates,can:{...allowed,decide:allowed.decide && (!pending.length || pending.some(e=>mayDecide(ctx.user,e)))},needed:!['cancelled','dispatched'].includes(so.status) && !estimates.some(e=>e.status==='approved')};
+  return {estimates,destinations:destinations(so),can:{...allowed,estimate:allowed.estimate && !['cancelled','dispatched'].includes(so.status),decide:allowed.decide && (!pending.length || pending.some(e=>mayDecide(ctx.user,e)))},needed:!['cancelled','dispatched'].includes(so.status) && !estimates.some(e=>e.status==='approved')};
 }
 /** Average weight of one unit still to ship, from the unit each item is sold in. */
 function unitWeight(so) {
@@ -52,7 +63,8 @@ function quote(ctx,so,input) {
   if (!can(ctx,so).estimate) throw forbidden();
   if (['cancelled','dispatched'].includes(so.status)) throw conflict('Order is closed');
   const locations = geo.forOrder(so);
-  const key = input.location_id == null ? locations[0]?.id : geo.id(input.location_id);
+  const open = input.location_id == null ? destinations(so) : [];
+  const key = input.location_id == null ? (open.find(d=>!d.open) || open[0])?.location_id ?? locations[0]?.id : geo.id(input.location_id);
   let dest = key ? db.get('SELECT * FROM locations WHERE id=? AND (customer_id IS NULL OR customer_id=?)',key,so.customer_id) : null;
   const planned = locations.find(l=>l.id===key);
   if (key && (!dest || locations.length && !planned)) throw bad('Choose a destination on this order');
@@ -134,6 +146,13 @@ function approved(so,input,qty) {
   if (planned!=null && round3(used+qty)>planned) throw conflict('Shipment exceeds the destination quantity');
   return e;
 }
+/** Freight that this person may decide now, oldest first. */
+function pending(user) {
+  return db.all(`SELECT e.*,s.number "order",l.name location,v.plate,u.name requester FROM freight_estimates e JOIN sales_orders s ON s.id=e.sales_order_id
+    LEFT JOIN locations l ON l.id=e.location_id LEFT JOIN vehicles v ON v.id=e.vehicle_id LEFT JOIN users u ON u.id=e.forwarded_by WHERE e.status='pending_approval' ORDER BY e.id`)
+    .filter(e=>mayDecide(user,e) && can({user},db.get('SELECT * FROM sales_orders WHERE id=?',e.sales_order_id)).decide)
+    .map(e=>({id:e.id,number:e.number,order_id:e.sales_order_id,order:e.order,location:e.location,plate:e.plate,qty:e.qty,amount:e.amount/100,requester:e.requester}));
+}
 function overview(ctx) {
   rbac.require(ctx.user,orderPerm);
   const scope = rbac.scopeWhere(ctx.user,orderPerm,{site:'v.home_site_id'});
@@ -160,4 +179,4 @@ function overview(ctx) {
   for (const v of vehicles) v.trip = trips.find(t=>t.vehicle_id===v.id && t.status==='dispatched') || null;
   return {vehicles,trips,totals,by_location:[...groups.values()]};
 }
-module.exports = {list,nextStep,quote,review,approved,overview};
+module.exports = {list,pending,nextStep,quote,review,approved,overview};

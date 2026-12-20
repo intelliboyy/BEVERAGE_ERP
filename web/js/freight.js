@@ -90,8 +90,13 @@ function registerTracking() {
 
 }
 
-export async function freightPage() {
+/** Live tracking of the trips given, for the freight page and for one order. */
+export function tracking(trips) {
   registerTracking();
+  return card(null, h('h2', {}, 'Live tracking', ' ', h('small', { class: 'chip' }, 'Preview')), h('freight-tracking', { trips: JSON.stringify(trips) }));
+}
+
+export async function freightPage() {
   let data;
   try { data = await api('/freight/overview'); }
   catch (e) { if (e.status !== 404 && e.status !== 501) throw e; return notice('Freight & Dispatch', 'Freight information is unavailable.'); }
@@ -107,6 +112,6 @@ export async function freightPage() {
   return [head('Freight & Dispatch'), card('Vehicles', vehicles.length ? h('div', { class: 'freight-fleet' }, vehicles.map(v =>
     h('article', {}, h('img', { src: v.photo || '/img/vehicles/' + v.type + '.jpg', alt: '', onerror: photoFallback }), h('b', {}, v.name), h('span', {}, v.plate),
       h('small', {}, 'Condition', ' ', format(v.condition_pct, 'percent')), chip(v.status)))) : empty('No vehicles available.')),
-    card(null, h('h2', {}, 'Live tracking', ' ', h('small', { class: 'chip' }, 'Preview')), h('freight-tracking', { trips: JSON.stringify(trips) })),
+    tracking(trips),
     h('div', { class: 'freight-charts' }, chart('By location', by_location), chart('By order', [...orders.values()]))];
 }

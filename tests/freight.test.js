@@ -56,7 +56,7 @@ test('nothing leaves until the freight is approved, whatever the request says', 
   ok(await as.finance.post(`/api/freight/${e.id}/decide`, { decision: 'approved', note: 'Agreed', amount: 3 }));
   assert.equal(db.val('SELECT amount FROM freight_estimates WHERE id=?', e.id), Math.round(e.amount * 100), 'no request changes the amount');
   const view = ok(await as.plant.get(url));
-  assert.deepEqual(Object.keys(view).sort(), ['can', 'estimates', 'needed']);
+  assert.deepEqual(Object.keys(view).sort(), ['can', 'destinations', 'estimates', 'needed']);
   assert.equal(view.needed, false);
   assert.equal(view.estimates[0].plate, db.val('SELECT plate FROM vehicles WHERE id=?', e.vehicle_id));
   const shipped = ok(await dispatch(id));
@@ -157,7 +157,19 @@ test('two destinations, two shipments, one invoice', async () => {
   const trip = ok(await as.plant.get('/api/freight/overview')).trips.find(t => t.dispatch_id === one.dispatch_id);
   assert.equal(trip.to.name, 'Depot A');
   assert.ok(trip.duration_s >= 2 && trip.duration_s <= 5 && trip.started_at && trip.route.length >= 2);
-  await approveFreight(as.plant, as.finance, id, { location_id: stops[1] });
+  // With no place named, the next estimate goes to the place that still waits for its load.
+  const next = ok(await as.plant.get(`/api/orders/${id}/freight`));
+  assert.deepEqual(next.destinations, [{ location_id: stops[1], name: 'Depot B', left: 40, open: false }]);
+  const { id: estimate, location_id } = ok(await as.plant.post(`/api/orders/${id}/freight/estimate`));
+  assert.equal(location_id, stops[1]);
+  ok(await as.plant.post(`/api/freight/${estimate}/forward`, { note: 'Load checked' }));
+  // It is listed for whoever may decide it, never for the person who forwarded it, and leaves the list once decided.
+  const listed = async who => ok(await as[who].get('/api/approvals')).freight.some(f => f.id === estimate && f.order_id === id);
+  assert.deepEqual([await listed('finance'), await listed('md'), await listed('plant')], [true, true, false]);
+  const waiting = ok(await as.finance.get('/api/dashboard')).home.approvals.count;
+  ok(await as.finance.post(`/api/freight/${estimate}/decide`, { decision: 'approved', note: 'Agreed' }));
+  assert.equal(await listed('finance'), false);
+  assert.equal(ok(await as.finance.get('/api/dashboard')).home.approvals.count, waiting - 1);
   const two = ok(await dispatch(id, { location_id: stops[1] }));
   assert.ok(two.invoice_id);
   assert.equal(count('invoices WHERE sales_order_id=?', id), 1);
@@ -263,4 +275,14 @@ test('downloads take the language and currency from the address or a header, wit
     ok(await as.md.get(`/api/print/invoices/${invoice}?lang=fr&cur=USD`));
   } finally { FORMATS.csv.make = make; FORMATS.pdf.make = pdf; }
   assert.deepEqual(got, [['fr', 'USD'], ['fr', 'INR'], [undefined, undefined], ['en', 'CDF'], ['fr', 'USD'], ['fr', undefined]]);
+});
+
+test('suggested places say whose they are, so a place of another customer is never sent with an order', async () => {
+  const rows = ok(await as.md.get('/api/locations/suggest?q=')).matches;
+  const owned = rows.find(r => r.customer_id);
+  assert.ok(owned, 'a customer place is suggested');
+  const other = db.val('SELECT id FROM customers WHERE id<>? LIMIT 1', owned.customer_id);
+  const copy = ok(await as.md.post('/api/locations', { name: owned.label, address: owned.address, city: owned.city, lat: owned.lat, lon: owned.lon, customer_id: other }));
+  assert.notEqual(copy.id, owned.id);
+  assert.equal(copy.customer_id, other);
 });

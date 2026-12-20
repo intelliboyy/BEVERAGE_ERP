@@ -180,11 +180,12 @@ function pdf(t) {
     put(M, y, `Note: ${note}`, 8);
     y -= 13;
   }
-  const stamp = `Generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${t.by ? ' by ' + t.by : ''}`;
+  const fr = t.lang === 'fr';
+  const stamp = `${fr ? 'Généré le' : 'Generated'} ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${t.by ? (fr ? ' par ' : ' by ') + t.by : ''}`;
   pages.forEach((p, i) => {
     out = p;
     put(M, 22, stamp, 7);
-    put(W - M - 60, 22, `Page ${i + 1} of ${pages.length}`, 7);
+    put(W - M - 60, 22, `Page ${i + 1} ${fr ? 'sur' : 'of'} ${pages.length}`, 7);
   });
 
   const objs = ['<< /Type /Catalog /Pages 2 0 R >>', null,
@@ -214,8 +215,7 @@ function pdf(t) {
 // Route callers pass lang and cur on the table. Invoice amounts retain their statutory currency.
 function presentation(table) {
   if (!table.cur && table.lang !== 'fr') return table;
-  const labels = table.lang === 'fr' ? require('../config/fr.json') : {};
-  const tr = value => Object.hasOwn(labels, value) ? labels[value] : value;
+  const tr = table.lang === 'fr' ? require('../web/js/i18n.js').translateFr : value => value;
   const source = table.currency || fx.base();
   const currency = ['USD', 'CDF', 'INR'].includes(table.cur) && !/^Tax Invoice /.test(table.title) ? table.cur : source;
   const rates = new Map([[currency, 1]]);
@@ -228,11 +228,11 @@ function presentation(table) {
     const out = { ...r };
     for (const c of columns) {
       if (c.type === 'money' && isNum(r[c.key])) out[c.key] = Math.round(r[c.key] * scale(r.currency || source) * 100) / 100;
-      if (c.type === 'status') out[c.key] = tr(r[c.key]);
+      if (c.type === 'status' || (table.lang === 'fr' && typeof r[c.key] === 'string' && c.type !== 'money')) out[c.key] = tr(r[c.key]);
     }
     return out;
   };
-  return { ...table, columns, currency, title: tr(table.title), subtitle: table.subtitle?.replace('Amounts in ' + source, (table.lang === 'fr' ? 'Montants en ' : 'Amounts in ') + currency),
+  return { ...table, columns, currency, title: tr(table.title), notes: table.notes?.map(tr), subtitle: table.subtitle?.replace('Amounts in ' + source, (table.lang === 'fr' ? 'Montants en ' : 'Amounts in ') + currency),
     rows: table.rows.map(row), totals: table.totals && row(table.totals), meta: table.meta?.map(([k,v]) => [tr(k), v]),
     summary: table.summary?.map(([k,v]) => [tr(k), isNum(v) ? v * scale(source) : v]) };
 }

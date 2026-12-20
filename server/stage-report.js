@@ -36,17 +36,17 @@ function report(ctx, orderId, stage) {
       section.summary = 'Budget decision: ' + st.state.replaceAll('_', ' ');
       continue;
     }
-    if (st.completed_on) facts.push(['Completed', st.completed_on]);
+    if (st.completed_on) facts.push(['Completed', st.completed_on, 'date']);
     if (st.signoff?.result) facts.push(['Sign-off', st.signoff.result]);
-    if (st.key === 'order') facts.push(['Product', life.order.product], ['Ordered', life.order.qty], ['Order value', fx.toBase(Math.round(life.order.total * 100), fx.rate(currency)) / 100, 'money']);
+    if (st.key === 'order') facts.push(['Product', life.order.product], ['Ordered', life.order.qty, 'number'], ['Order value', fx.toBase(Math.round(life.order.total * 100), fx.rate(currency)) / 100, 'money']);
     if (st.records?.length) {
       const includeMoney = financial && st.records.some(r => r.amount != null);
-      section.table = { columns: ['Record', 'Status', 'Quantity', ...(includeMoney ? ['Amount (' + currency + ')'] : [])],
+      section.table = { columns: ['Record', 'Status', 'Quantity', ...(includeMoney ? ['Amount'] : [])], types: [null, 'status', 'number', ...(includeMoney ? ['money'] : [])], ...(includeMoney ? { currency } : {}),
         rows: st.records.map(r => [r.label, r.status, r.qty, ...(includeMoney ? [r.amount] : [])]) };
     }
     if (st.key === 'materials') {
       const rows = db.all('SELECT i.name, i.uom, c.system_qty, c.counted_qty FROM stock_checks c JOIN items i ON i.id=c.item_id WHERE sales_order_id=? ORDER BY c.id', id);
-      if (rows.length) section.table = { columns: ['Material', 'Unit', 'System', 'Counted'], rows: rows.map(r => [r.name, r.uom, r.system_qty, r.counted_qty]) };
+      if (rows.length) section.table = { columns: ['Material', 'Unit', 'System', 'Counted'], types: [null, null, 'number', 'number'], rows: rows.map(r => [r.name, r.uom, r.system_qty, r.counted_qty]) };
       for (const row of db.all('SELECT DISTINCT i.name,v.version_no FROM so_lines l JOIN recipe_versions v ON v.id=l.recipe_version_id JOIN items i ON i.id=v.product_id WHERE l.parent_id=?', id)) facts.push(['Recipe', row.name + ' v' + row.version_no]);
       if (life.order.recipe_request) facts.push(['Recipe request', life.order.recipe_request.status]);
     }

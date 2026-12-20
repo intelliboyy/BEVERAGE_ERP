@@ -1,4 +1,5 @@
 import * as ui from './ui.js';
+import { t as translate } from './i18n.js';
 import { h, api, format, head, notice, resource, state } from './ui.js';
 import { pickBox } from './pick.js';
 import { customerIdFor, orderPayload } from './order-logic.js';
@@ -40,7 +41,7 @@ export async function newOrderPage(ctx) {
     const kind = h('select', {}, Object.entries(roles).map(([k, [label]]) => h('option', { value: k }, label)));
     const unit = h('input', { placeholder: 'Unit' }), code = h('input', { placeholder: 'Item code' });
     const details = h('div', { class: 'form', hidden: true }, field('New item type', kind), field('Code', code), field('Unit', unit));
-    function showRole(k) { const [word, color] = roles[k] || ['Other item', '#657482']; badge.textContent = word; badge.style.setProperty('--role-color', color); }
+    function showRole(k) { const [word, color] = roles[k] || ['Other item', '#657482']; badge.textContent = translate(word); badge.style.setProperty('--role-color', color); }
     kind.onchange = () => showRole(kind.value);
     function update({ row, name }) {
       picked = row;
@@ -50,7 +51,7 @@ export async function newOrderPage(ctx) {
       showRole(info.kind || ({ final_product: 'finished', raw_material: 'raw', packaging: 'pack' })[line.meta.role] || (!details.hidden ? kind.value : null));
       if (row) setPrice(line.meta.price ?? '');
       const versions = (catalogue?.versions?.[row?.id] || []).filter(v => v.status === 'approved');
-      recipe = pickBox({ label: 'Recipe', allowNew: true, options: versions.map(v => ({ id: v.id, label: v.kind + ' recipe, version ' + v.version_no, sub: v.note })) });
+      recipe = pickBox({ label: 'Recipe', allowNew: true, options: versions.map(v => ({ id: v.id, label: v.kind + ' recipe, version ' + v.version_no, sub: [v.customer, v.note].filter(Boolean).join(' · ') })) });
       recipeBox.replaceChildren(recipe.node);
       stockNote.textContent = row && stock ? sites.map(s => s.label + ': ' + ((stock.rows || []).filter(r => r.item === (info.name || row.label) && r.site === s.label && r.status === 'available').reduce((n,r) => n + Number(r.qty), 0)) + ' ' + (line.meta.uom || 'units')).join(' · ') : '';
       totals();
@@ -69,7 +70,7 @@ export async function newOrderPage(ctx) {
       const r = recipe.read();
       return { item: id, qty: qty.value, price: line.price(), recipe: r.id, request: r.isNew ? r.name : '' };
     };
-    const node = h('fieldset', {}, h('legend', {}, 'Order line'), h('div', { class: 'form' }, field('Item *', item.node), badge, details, field('Recipe', recipeBox), field('Quantity *', qty), field('Selling price each *', priceBox)), stockNote,
+    const node = h('fieldset', {}, h('legend', {}, 'Order line'), h('div', { class: 'form' }, field('Item *', item.node), badge, details, field('Recipe', recipeBox), field('Quantity *', qty), h('label', { class: 'fld' }, 'Selling price each', ` (${ui.shownCurrency()}) *`, priceBox)), stockNote,
       button('Remove line', () => { lines.splice(lines.indexOf(line), 1); node.remove(); totals(); }));
     node.addEventListener('input', totals); lineBox.append(node); totals();
   }
@@ -77,7 +78,7 @@ export async function newOrderPage(ctx) {
   let nearestSeq = 0, distances = [];
   function showDistance() {
     const found = distances.find(r => String(r.site_id) === site.value);
-    distance.textContent = found?.distance_km != null ? found.distance_km + ' km from first delivery location' : '';
+    distance.textContent = found?.distance_km != null ? translate(found.distance_km + ' km from first delivery location') : '';
   }
   site.onchange = () => { nearestSeq++; showDistance(); };
   async function nearest() {
@@ -90,7 +91,7 @@ export async function newOrderPage(ctx) {
       distances = [d, ...(d.others || [])];
       if (sites.some(s => Number(s.id) === Number(d.site_id))) site.value = d.site_id;
       showDistance();
-    } catch { if (seq === nearestSeq) distance.textContent = 'Nearest plant unavailable. Choose a plant.'; }
+    } catch { if (seq === nearestSeq) distance.textContent = translate('Nearest plant unavailable. Choose a plant.'); }
   }
   function addStop(row) {
     const qty = number('location_qty');
@@ -107,8 +108,10 @@ export async function newOrderPage(ctx) {
     if (customer.read().id) params.set('customer_id', customer.read().id);
     if (anchor) { params.set('lat', anchor.lat); params.set('lon', anchor.lon); }
     const data = await api('/locations/suggest?' + params);
-    const rows = [], seen = new Set();
+    // Another customer's address is not offered once this order has a customer.
+    const who = customer.read(), rows = [], seen = new Set();
     for (const [group, desc] of [['matches','Match'],['recent','Recent'],['nearest','Nearest']]) for (const row of data?.[group] || []) {
+      if (who.name && row.customer_id && row.customer_id !== who.id) continue;
       const key = row.id || [row.label,row.lat,row.lon].join('|');
       if (!seen.has(key)) rows.push({ ...row, sub: [desc, row.sub, row.distance_km != null ? row.distance_km + ' km' : ''].filter(Boolean).join(' · ') });
       seen.add(key);
@@ -134,7 +137,7 @@ export async function newOrderPage(ctx) {
         pinAdd.hidden = false;
       });
       addEventListener('erp:route', () => map.remove(), { once: true });
-    } catch { message.textContent = 'The delivery map is unavailable.'; }
+    } catch { message.textContent = translate('The delivery map is unavailable.'); }
   }
   const pinAdd = button('Add pinned location', () => { addStop({ ...anchor, label: 'Pin ' + anchor.lat.toFixed(4) + ', ' + anchor.lon.toFixed(4) }); pinAdd.hidden = true; });
   pinAdd.hidden = true;
@@ -151,7 +154,7 @@ export async function newOrderPage(ctx) {
       for (const l of lines) values.push(await l.read());
       const locations = [];
       for (const { row, qty } of stops) {
-        if (!(Number(row.id) > 0)) row.id = (await post('/locations', { name: row.label, address: row.address, city: row.city, lat: row.lat, lon: row.lon, customer_id: id })).id;
+        if (!(Number(row.id) > 0) || row.customer_id && row.customer_id !== id) row.id = (await post('/locations', { name: row.label, address: row.address, city: row.city, lat: row.lat, lon: row.lon, customer_id: id })).id, row.customer_id = id;
         locations.push({ id: row.id, qty: qty.value });
       }
       const body = orderPayload({ customer: id, site: site.value, due: due.value, request: [request.value.trim(), ...values.map(l => l.request)].filter(Boolean).join('; '), lines: values, locations });
@@ -160,7 +163,7 @@ export async function newOrderPage(ctx) {
       const chosen = (comparison?.options || []).find(o => Number(o.site_id ?? o.site?.id) === body.site_id);
       if (chosen?.earliest_ready > body.due_date) ui.toast('The selected plant can be ready on ' + chosen.earliest_ready + ', after the delivery deadline.', true);
       location.hash = '#/order/' + out.id + '?at=assignment';
-    } catch (err) { message.textContent = err.message; send.disabled = false; }
+    } catch (err) { message.textContent = translate(err.message); send.disabled = false; }
   }
   addLine();
   return ctx.state.editor = h('section', { class: 'oj-new' }, head('New order'), h('form', { class: 'card oj-form', onsubmit: submit },

@@ -144,7 +144,7 @@ const ADDED = {
   inspections: { released_by: 'INTEGER REFERENCES users(id)', release_note: 'TEXT', kind: "TEXT NOT NULL DEFAULT 'batch'", appearance: 'TEXT', quantity_ok: 'TEXT', certificate_ok: 'TEXT' },
   requests: { sales_order_id: 'INTEGER REFERENCES sales_orders(id)', supplier_id: 'INTEGER REFERENCES suppliers(id)', quote_id: 'INTEGER REFERENCES request_quotes(id)' },
   sales_orders: { settled_at: 'TEXT', settled_by: 'INTEGER REFERENCES users(id)' },
-  recipe_versions: { sales_order_id: 'INTEGER REFERENCES sales_orders(id)' },
+  recipe_versions: { sales_order_id: 'INTEGER REFERENCES sales_orders(id)', customer_id: 'INTEGER REFERENCES customers(id)' },
   sites: { lat: 'REAL', lon: 'REAL', rccm: 'TEXT', address: 'TEXT', country: "TEXT NOT NULL DEFAULT 'IN'", tax_id: 'TEXT', currency: "TEXT NOT NULL DEFAULT 'INR'" },
   customers: { address: 'TEXT', country: "TEXT NOT NULL DEFAULT 'IN'" },
   suppliers: { country: "TEXT NOT NULL DEFAULT 'IN'" },

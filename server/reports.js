@@ -574,7 +574,7 @@ function homePayload(user, base) {
   const approvals = approvalSummary(user);
   const home = {
     kind,
-    approvals: { count: approvals.toDecide.length, history: approvals.history.length, rows: approvals.toDecide.slice(0, 8) },
+    approvals: { count: approvals.toDecide.length + require('./freight').pending(user).length, history: approvals.history.length, rows: approvals.toDecide.slice(0, 8) },
     kpis: base.kpis.slice(0, 5),
     pulse: base.charts.filter(c => ['trend', 'compare', 'stock'].includes(c.type)).slice(0, 3),
     metricSeries: base.metricSeries || {},

@@ -100,7 +100,7 @@ function suggest(ctx,q) {
   rbac.require(ctx.user,'sales.customers.view');
   const pos = point(q);
   const customer = q.customer_id ? id(q.customer_id) : null;
-  const rows = db.all('SELECT id,name label,city sub,lat,lon,last_used_at FROM locations WHERE (? IS NULL OR customer_id IS NULL OR customer_id=?) ORDER BY last_used_at DESC,id',customer,customer);
+  const rows = db.all('SELECT id,name label,city sub,city,address,customer_id,lat,lon,last_used_at FROM locations WHERE (? IS NULL OR customer_id IS NULL OR customer_id=?) ORDER BY last_used_at DESC,id',customer,customer);
   const places = Object.entries({...cities,...communes}).map(([label,[lat,lon]])=>({id:null,label,lat,lon,sub:'DR Congo'}));
   const all = [...rows,...places].map(r=>({...r,distance_km:pos && r.lat!=null ? km(pos,[r.lat,r.lon]) : null}));
   return { recent:all.slice(0,rows.filter(r=>r.last_used_at).length).slice(0,20),nearest:all.filter(r=>r.distance_km!=null).sort((a,b)=>a.distance_km-b.distance_km).slice(0,20),

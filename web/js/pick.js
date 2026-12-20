@@ -1,4 +1,5 @@
 import { api, h } from './ui.js';
+import { t as translate } from './i18n.js';
 
 const clean = value => String(value || '').toLowerCase().replace(/\s+/g, '');
 export function pickValue(text, rows, allowNew) {
@@ -44,16 +45,18 @@ export function pickBox({ kind, name, label, value = '', allowNew = false, onPic
       const next = data?.rows || [];
       rows.push(...next); total = next.length ? Number(data.total) || rows.length : rows.length; page++;
       draw();
-      if (!rows.length) list.textContent = 'No matches';
-    } catch { if (id === ticket) list.textContent = 'Search is unavailable.'; }
+      if (!rows.length) list.textContent = translate(allowNew && query ? 'No matches. What you typed will be used.' : 'No matches');
+    } catch { if (id === ticket) list.textContent = translate('Search is unavailable.'); }
     finally { if (id === ticket) busy = false; }
   }
   function open(delay) {
     close(); query = selected ? '' : input.value.trim(); rows = []; page = total = 0; active = -1;
-    list.scrollTop = 0; list.textContent = 'Searching…'; list.hidden = false;
+    list.scrollTop = 0; list.textContent = translate('Searching…'); list.hidden = false;
     input.setAttribute('aria-expanded', 'true'); timer = setTimeout(more, delay);
   }
-  input.addEventListener('focus', () => open(0));
+  // A window puts the cursor in its first field: a box that already has its answer stays closed until it is clicked.
+  input.addEventListener('focus', () => { if (!selected) open(0); });
+  input.addEventListener('click', () => { if (list.hidden) open(0); });
   input.addEventListener('input', () => { selected = null; open(180); onEdit?.(read()); });
   input.addEventListener('blur', close);
   list.addEventListener('scroll', () => { if (rows.length) draw(); if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) more(); });

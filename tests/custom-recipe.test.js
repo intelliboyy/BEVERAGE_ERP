@@ -101,3 +101,35 @@ test('network rows carry the customer and the route from the plant to the custom
   assert.equal(view.order.route.from.country, 'CD');
   assert.equal(view.order.customer_id, customer);
 });
+
+test('a custom recipe may belong to a customer; Quality sees names only and a customer is optional', async () => {
+  const mgc = val("SELECT id FROM items WHERE code='FNC'");
+  const other = val('SELECT MAX(id) FROM customers');
+  const body = extra => ({ product: { id: product }, kind: 'custom', components: [{ component_id: mgc, qty: 0.03 }], ...extra });
+  const names = ok(await as.quality.get('/api/recipes/customers?q='));
+  assert.equal(names.total, val('SELECT COUNT(*) FROM customers'));
+  assert.deepEqual(Object.keys(names.rows[0]).sort(), ['id', 'label'], 'nothing but the name');
+  assert.equal((await as.quality.get('/api/r/customers')).status, 403, 'the records stay closed');
+  assert.equal((await as.finance.get('/api/recipes/customers')).status, 403);
+  assert.equal((await as.quality.post('/api/find-or-create/customer', { name: 'New Buyer' })).status, 403);
+
+  for (const customer_id of [999999, 'x', 1.5]) assert.equal((await as.quality.post('/api/recipes', body({ customer_id }))).status, 400);
+  assert.equal((await as.quality.post('/api/recipes', body({ kind: 'standard', customer_id: customer }))).status, 400);
+  const id = ok(await as.quality.post('/api/recipes', body({ customer_id: customer }))).version_id;
+  const version = async () => ok(await as.quality.get('/api/recipes')).versions[product].find(v => v.id === id);
+  assert.equal((await version()).customer, val('SELECT name FROM customers WHERE id=?', customer));
+  ok(await as.quality.post('/api/recipes', body({ version_id: id })));
+  assert.equal((await version()).customer_id, customer, 'an edit that does not mention it keeps it');
+  ok(await as.quality.post('/api/recipes', body({ version_id: id, customer_id: null })));
+  assert.equal((await version()).customer_id, null, 'blank clears it');
+
+  // One customer's recipe never replaces another's.
+  const make = async customer_id => {
+    const made = ok(await as.md.post('/api/recipes', body({ customer_id }))).version_id;
+    ok(await as.md.post(`/api/recipes/versions/${made}/submit`));
+    ok(await as.quality.post(`/api/recipes/versions/${made}/approve`));
+    return made;
+  };
+  const [a, b, c] = [await make(customer), await make(other), await make(customer)];
+  assert.deepEqual([a, b, c].map(x => val('SELECT status FROM recipe_versions WHERE id=?', x)), ['superseded', 'approved', 'approved']);
+});

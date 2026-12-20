@@ -69,6 +69,21 @@ test('currency conversion shows every figure and an unedited input keeps its sto
   assert.equal(field(ui.moneyInput(1 / 3)).readBase(), 1 / 3);
 });
 
+test('amounts in forms are typed in the currency on screen and an untouched one saves what it was', async () => {
+  const { ui } = await setup();
+  const { fieldSet } = await import('../web/js/fields.js');
+  ui.state.usdRate = 2800;
+  ui.state.currency = 'USD';
+  const fields = [{ name: 'amount', label: 'Amount', type: 'number', money: true, required: true }, { name: 'price', label: 'Price', type: 'money' }];
+  const form = await fieldSet(fields, { amount: 25536240, price: 1645 });
+  for (const name of ['amount', 'price']) field(form.control(name));
+  assert.equal(form.control('amount').value, '9120.09');
+  assert.deepEqual(form.read(), { amount: 25536240, price: 1645 });
+  form.control('price').value = '2.00';
+  assert.equal(Math.round(form.read().price), 5600);
+  ui.state.currency = 'CDF';
+});
+
 test('no duplicate or oversized photographs', () => {
   const root = 'web/img';
   assert.deepEqual(fs.readdirSync(root).filter(f => /^(people|vehicles)-/.test(f)), []);

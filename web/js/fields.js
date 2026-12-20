@@ -1,7 +1,10 @@
 // Form inputs built from the server's field metadata.
-import { h, api, state, toast, dialog, nice, format } from './ui.js';
+import { h, api, state, toast, dialog, nice, format, moneyInput, shownCurrency } from './ui.js';
+import { t as translate } from './i18n.js';
 
 import { pickBox } from './pick.js';
+import { spread } from './order-logic.js';
+import { withUnit } from './units.js';
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const round3 = n => Math.round(n * 1000) / 1000;
@@ -32,18 +35,29 @@ async function input(f, value, resourceKey) {
   }
   if (f.type === 'textarea') return h('textarea', { ...common, value: value ?? '' });
   if (f.type === 'bool') return h('input', { name: f.name, type: 'checkbox', checked: value === 1 || value === true });
-  const types = { number: 'number', money: 'number', date: 'date', email: 'email', month: 'month', time: 'time' };
-  return h('input', { ...common, type: types[f.type] || 'text', step: ['number', 'money'].includes(f.type) ? 'any' : null, value: value ?? '' });
+  if (isMoney(f)) {
+    // Typed in the currency on screen, saved in the books' currency. Left alone, it saves exactly what it was.
+    const el = moneyInput(value ?? '');
+    el.name = f.name;
+    el.required = Boolean(f.required);
+    el.setAttribute('aria-label', `${f.label}, ${shownCurrency()}`);
+    return el;
+  }
+  const types = { number: 'number', date: 'date', email: 'email', month: 'month', time: 'time' };
+  return h('input', { ...common, type: types[f.type] || 'text', step: f.type === 'number' ? 'any' : null, value: value ?? '' });
 }
 
-const valueOf = el => (el.type === 'checkbox' ? el.checked : el.value);
+const valueOf = el => (el.type === 'checkbox' ? el.checked : el.readBase ? el.readBase() ?? '' : el.value);
+/** An amount says which currency it is typed in. */
+const isMoney = f => f.type === 'money' || Boolean(f.money);
+const labelOf = f => (isMoney(f) ? [f.label, ` (${shownCurrency()})`] : f.label);
 const collect = (fields, controls) => Object.fromEntries(fields.map((f, i) => [f.name, valueOf(controls[i])]));
 
 /* ---------- inline messages ---------- */
 
 export const note = () => h('small', { class: 'field-error', role: 'alert', hidden: true });
 export function say(box, message) {
-  box.textContent = message || '';
+  box.textContent = translate(message || '');
   box.hidden = !message;
 }
 
@@ -68,7 +82,7 @@ export function pickOrType({ options, value = '', label, name, allowNew = true, 
   };
   const sync = () => {
     const now = read();
-    hint.textContent = !now.isNew ? '' : allowNew ? `New: ${now.name}` : 'This name is not in the list.';
+    hint.textContent = !now.isNew ? '' : allowNew ? translate(`New: ${now.name}`) : translate('This name is not in the list.');
     onChange?.(now);
   };
   input.addEventListener('input', sync);
@@ -79,7 +93,7 @@ export function pickOrType({ options, value = '', label, name, allowNew = true, 
 /* ---------- entry tables for receipts and material use ---------- */
 
 const numberBox = (value, label, extra = {}) => h('input', { type: 'number', step: 'any', min: 0, inputmode: 'decimal', 'aria-label': label, value: value ?? '', ...extra });
-const cellText = (v, uom) => `${format(v, 'number')}${uom ? ' ' + uom : ''}`;
+const cellText = (v, uom) => withUnit(v, uom, format(v, 'number'));
 
 /** Quantity and supplier lot for each purchase order line. read() gives { quantities, lots }. */
 export function receiptControl(lines = []) {
@@ -179,10 +193,10 @@ export function shipmentControl(reservations = [], remaining = null) {
   const sync = () => {
     const t = round3(total());
     const final = remaining != null && t > 0 && t >= round3(remaining) - 0.0005;
-    summary.textContent = t <= 0 ? 'Nothing is selected to ship.'
+    summary.textContent = translate(t <= 0 ? 'Nothing is selected to ship.'
       : remaining == null ? `Shipping ${format(t, 'number')} in total.`
         : final ? `This ships everything left on the order (${format(t, 'number')}). The one invoice for the whole order will be issued.`
-          : `This ships ${format(t, 'number')} of ${format(round3(remaining), 'number')} left. No invoice yet: it is issued with the final shipment.`;
+          : `This ships ${format(t, 'number')} of ${format(round3(remaining), 'number')} left. No invoice yet: it is issued with the final shipment.`);
     summary.classList.toggle('bad', t <= 0);
   };
   sync();
@@ -202,6 +216,8 @@ export function shipmentControl(reservations = [], remaining = null) {
       if (ok && total() <= 0) { say(rows[0].err, 'Ship a quantity from at least one batch.'); ok = false; }
       return ok;
     },
+    /** Fills the boxes with an agreed load. */
+    fill(load) { spread(load, rows.map(x => x.r.qty)).forEach((v, i) => { rows[i].qty.value = v; }); sync(); },
     read: () => ({ quantities: Object.fromEntries(rows.map(x => [x.r.allocation_id, Number(x.qty.value) || 0])) })
   };
 }
@@ -229,7 +245,7 @@ export async function fieldSet(fields, values = {}, extra = {}, resourceKey) {
   const notes = usable.map(() => note());
   const labels = usable.map((f, i) => (custom.has(i)
     ? h('div', { class: 'fld wide' }, h('span', {}, f.label), custom.get(i).node)
-    : h('label', { class: 'fld' + (f.type === 'textarea' ? ' wide' : '') }, f.label + (f.required ? ' *' : ''), controls[i], notes[i])));
+    : h('label', { class: 'fld' + (f.type === 'textarea' ? ' wide' : '') }, labelOf(f), f.required ? ' *' : '', controls[i], notes[i])));
   const node = h('div', { class: 'form' }, labels);
   // Some fields only matter for one kind of record.
   const kind = controls[usable.findIndex(f => f.name === 'type')];
@@ -245,6 +261,7 @@ export async function fieldSet(fields, values = {}, extra = {}, resourceKey) {
     node,
     control: name => controls[at(name)],
     holder: name => labels[at(name)],
+    table: name => custom.get(at(name)),
     /** Shows a message next to the named field. */
     problem(name, message) { if (at(name) >= 0) say(notes[at(name)], message); },
     /** A server message that starts with a field's label is shown beside that field. */
@@ -292,7 +309,7 @@ async function lineEditor(fields, existing) {
   const add = async (values = {}) => {
     const controls = await Promise.all(fields.map(f => input(f, values[f.name])));
     const row = { controls };
-    const node = h('div', { class: 'line' }, fields.map((f, i) => h('label', { class: 'fld' }, f.label, controls[i])),
+    const node = h('div', { class: 'line' }, fields.map((f, i) => h('label', { class: 'fld' }, labelOf(f), controls[i])),
       h('button', { type: 'button', class: 'btn sm danger', onclick: () => { rows.splice(rows.indexOf(row), 1); node.remove(); } }, 'Remove'));
     rows.push(row);
     box.append(node);
@@ -369,12 +386,12 @@ function showReadings(form) {
     const out = judge(spec, readings, micro);
     for (const { name, key, hint } of hints) {
       const text = range(spec?.[key + '_min'], spec?.[key + '_max']);
-      hint.textContent = !spec ? '' : text ? `Specification: ${text}${out.failed.includes(name) ? ' · fails' : readings[name] === '' ? '' : ' · passes'}` : 'No limit set';
+      hint.textContent = !spec ? '' : translate(text ? `Specification: ${text}${out.failed.includes(name) ? ' · fails' : readings[name] === '' ? '' : ' · passes'}` : 'No limit set');
       hint.classList.toggle('bad', out.failed.includes(name));
     }
-    verdict.textContent = !spec ? 'Choose a batch to see its specification.'
+    verdict.textContent = translate(!spec ? 'Choose a batch to see its specification.'
       : out.result === 'fail' ? `Result: fail. ${out.failed.length} reading${out.failed.length > 1 ? 's are' : ' is'} outside the limits.`
-        : out.result === 'pending' ? 'Result: pending until every reading and the micro result are entered.' : 'Result: pass.';
+        : out.result === 'pending' ? 'Result: pending until every reading and the micro result are entered.' : 'Result: pass.');
     verdict.className = `lab-verdict ${out.result === 'fail' ? 'bad' : out.result === 'pass' ? 'good' : 'mute'}`;
   };
   form.node.addEventListener('input', run);
@@ -417,7 +434,7 @@ function machinesNote(form) {
     if (!line.value) return;
     try {
       const { rows = [] } = await api(`/r/assets?f_line_id=${line.value}&size=20`);
-      hint.textContent = rows.length ? `Machines on this line: ${rows.map(row => row.name).join(', ')}` : 'No machines are recorded for this line.';
+      hint.textContent = translate(rows.length ? `Machines on this line: ${rows.map(row => row.name).join(', ')}` : 'No machines are recorded for this line.');
     } catch { hint.textContent = ''; }
   };
   line.addEventListener('change', show);
@@ -475,7 +492,9 @@ async function billResult(id) {
 const balanceOf = (key, record) => {
   const total = Number(record.total), paid = Number(record.paid || 0);
   if (!Number.isFinite(total)) return null;
-  return { left: Math.max(0, Math.round((total - paid) * 100) / 100), text: key === 'invoices'
+  // What a supplier can be paid is what has been received and not yet paid.
+  const due = key === 'purchase_orders' && record.received_value != null ? Number(record.received_value) : total;
+  return { left: Math.max(0, Math.round((total - paid) * 100) / 100), due: Math.max(0, Math.round((due - paid) * 100) / 100), text: key === 'invoices'
     ? `Invoice total ${format(total, 'money')} · received ${format(paid, 'money')} · balance left ${format(Math.max(0, total - paid), 'money')}`
     : `Order total ${format(total, 'money')} · paid so far ${format(paid, 'money')}` };
 };
@@ -491,6 +510,9 @@ export async function runAction(key, record, action, done) {
     if (!action.danger || confirm(`${action.label}?`)) await send({});
     return;
   }
+  const balance = ['invoices:receipt', 'purchase_orders:pay'].includes(`${key}:${action.key}`) ? balanceOf(key, record) : null;
+  // The exact balance is offered, so paying in full leaves nothing behind whatever currency is on screen.
+  if (balance?.due) action = { ...action, input: action.input.map(f => (f.name === 'amount' && f.default == null ? { ...f, default: balance.due } : f)) };
   const types = new Set(action.input.map(f => f.type));
   // Receipts and production completion need the order lines or the recipe materials.
   const shipping = key === 'sales_orders' && action.key === 'dispatch';
@@ -502,7 +524,9 @@ export async function runAction(key, record, action, done) {
   let shipment;
   if (shipping) {
     const [locations, freight] = await Promise.all([api('/orders/' + record.id + '/locations').catch(() => null), api('/orders/' + record.id + '/freight').catch(() => null)]);
-    const stops = Array.isArray(locations) ? locations : locations?.locations || locations?.rows || [];
+    const agreed = (freight?.estimates || []).filter(e => e.status === 'approved');
+    const stops = Array.isArray(locations) ? [...locations] : [];
+    for (const e of agreed) if (!stops.some(l => (l.location_id ?? l.id) === e.location_id)) stops.push({ location_id: e.location_id, name: e.location });
     const stop = h('select', { 'aria-label': 'Delivery location' }, h('option', { value: '' }, 'Choose a location'), stops.map(l => h('option', { value: l.location_id ?? l.id }, l.name || l.label)));
     const preview = h('div', {});
     const driver = form.control('driver');
@@ -518,22 +542,30 @@ export async function runAction(key, record, action, done) {
       } });
     const status = h('p', { role: 'status' });
     const approved = () => (freight?.estimates || []).find(e => e.status === 'approved' && (!stop.value || String(e.location_id) === stop.value) && (!vehicle.read().id || Number(e.vehicle_id) === Number(vehicle.read().id)));
-    function show() { const e = approved(); status.textContent = !freight ? 'Freight approval information is unavailable.' : e ? 'Approved freight: ' + format(e.amount, 'money') : 'Freight approval is still missing.'; }
-    stop.addEventListener('change', show); show();
+    function show() { const e = approved(); status.textContent = translate(!freight ? 'Freight approval information is unavailable.' : e ? 'Approved freight: ' + format(e.amount, 'money') : 'Freight approval is still missing.'); }
+    // The approved freight says where the load goes, in which vehicle and how much of it: start from that.
+    const take = e => {
+      if (!e) return show();
+      stop.value = String(e.location_id);
+      vehicle.choose({ id: e.vehicle_id, label: e.name, extra: { plate: e.plate, photo: e.photo } });
+      form.table('quantities')?.fill(e.qty);
+      show();
+    };
+    stop.addEventListener('change', () => take(agreed.find(e => String(e.location_id) === stop.value)));
+    take(agreed[0]);
     form.node.append(h('label', { class: 'fld' }, 'Delivery location', stop), h('label', { class: 'fld' }, 'Vehicle or plate', vehicle.node), preview, status);
     shipment = () => ({ vehicle: vehicle.read().row?.extra?.plate || vehicle.read().name, vehicle_id: vehicle.read().id, location_id: Number(stop.value) || null, freight_estimate_id: approved()?.id ?? null });
   }
   const label = ATTACH[`${key}:${action.key}`];
   const file = label ? filePicker(label) : null;
   const dispatchKey = key === 'sales_orders' && action.key === 'dispatch' ? crypto.randomUUID() : null;
-  const balance = ['invoices:receipt', 'purchase_orders:pay'].includes(`${key}:${action.key}`) ? balanceOf(key, record) : null;
   let balanceNode = null;
   if (balance && form.control('amount')) {
     const amount = form.control('amount');
     balanceNode = h('p', { class: 'mute', role: 'status' });
     const show = () => {
-      const typed = Number(amount.value);
-      balanceNode.textContent = balance.text + (key === 'invoices' && typed > 0 ? ` · after this payment ${format(Math.max(0, Math.round((balance.left - typed) * 100) / 100), 'money')} left` : '');
+      const typed = Number(valueOf(amount));
+      balanceNode.textContent = translate(balance.text + (key === 'invoices' && typed > 0 ? ` · after this payment ${format(Math.max(0, Math.round((balance.left - typed) * 100) / 100), 'money')} left` : ''));
     };
     amount.addEventListener('input', show);
     show();

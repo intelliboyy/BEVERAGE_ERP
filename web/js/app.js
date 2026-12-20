@@ -48,7 +48,7 @@ function toolbar({ route = '/' } = {}) {
   }
   const label = document.getElementById('toolbar-title');
   area = t(areaTitle(route));
-  if (label) label.textContent = area;
+  if (label) label.textContent = t(area);
 }
 
 function dedupe() {
@@ -107,6 +107,7 @@ async function start() {
   try { state.me = await api('/me'); } catch { return signIn(start); }
   loadPreferences();
   setLanguage(state.lang);
+  indicator.title = t('This screen updates by itself');
   const settings = await api('/settings/currency').catch(() => null);
   state.usdRate = Number(settings?.usd_rate) || 2800;
   if (state.me.user.must_change_password) return choosePassword(start);

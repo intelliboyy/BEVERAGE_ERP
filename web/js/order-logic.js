@@ -38,6 +38,16 @@ export async function customerIdFor(who, post) {
   return Number(who.id ?? (await post('/find-or-create/customer', { name: who.name })).id);
 }
 
+/** Shares a load over the reserved batches in order, taking from each no more than it holds. */
+export function spread(total, held) {
+  let left = Number(total) || 0;
+  return held.map(qty => {
+    const take = Math.min(left, qty);
+    left = Math.round((left - take) * 1000) / 1000;
+    return take;
+  });
+}
+
 export function orderPayload({ customer, site, due, request, lines, locations }) {
   if (!customer || !site || !due) throw new Error('Choose a customer, plant and deadline.');
   if (!lines.length) throw new Error('Add an item to the order.');
