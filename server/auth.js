@@ -55,7 +55,7 @@ function sessionFor(token) {
   if (!token) return null;
   const s = db.get('SELECT * FROM sessions WHERE token_hash = ?', sha(token));
   if (!s || s.expires_at < Date.now() || s.last_seen + SESSION_IDLE < Date.now()) return null;
-  const user = db.get('SELECT id, email, name, site_id, department_id, manager_id, active, must_change_password FROM users WHERE id = ?', s.user_id);
+  const user = db.get('SELECT id, email, name, site_id, department_id, manager_id, active, must_change_password, photo FROM users WHERE id = ?', s.user_id);
   if (!user || !user.active) return null;
   db.run('UPDATE sessions SET last_seen = ? WHERE token_hash = ?', Date.now(), s.token_hash);
   return { csrf: s.csrf, hash: s.token_hash, user: rbac.load(user) };

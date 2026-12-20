@@ -15,11 +15,11 @@ test('DRC records balance and use independent approval and payment references', 
   assert.equal(db.val('SELECT COUNT(*) FROM lots l WHERE ABS(l.qty - (SELECT COALESCE(SUM(qty),0) FROM stock_moves WHERE lot_id=l.id)) > 0.0005'), 0);
   assert.equal(db.val("SELECT COUNT(*) FROM payments p WHERE (SELECT COUNT(*) FROM journals j WHERE j.ref_type='payments' AND j.ref_id=p.id) <> 1"), 0);
   assert.equal(db.val("SELECT COUNT(*) FROM approvals WHERE status='approved' AND (requested_by=decided_by OR submitted_by=decided_by)"), 0);
-  assert.equal(db.val("SELECT COUNT(*) FROM approvals a JOIN users u ON u.id=a.requested_by JOIN users d ON d.id=a.decided_by WHERE a.entity='purchase_orders' AND a.status='approved' AND u.email='md@brimworks.internal' AND d.email<>'finance@brimworks.internal'"), 0);
+  assert.equal(db.val("SELECT COUNT(*) FROM approvals a JOIN users u ON u.id=a.requested_by JOIN users d ON d.id=a.decided_by WHERE a.entity='purchase_orders' AND a.status='approved' AND u.email='md@visio.internal' AND d.email<>'finance@visio.internal'"), 0);
   assert.ok(db.val("SELECT COUNT(*) FROM approvals WHERE entity='purchase_orders' AND role='finance_head' AND status='approved'") > 0);
 });
 
-test('Mango Juice has dedicated stock and FreshDrop has no orders', () => {
+test('The nectar has dedicated stock and FreshDrop has no orders', () => {
   const { db } = app;
   for (const [code, qty] of Object.entries({ RFN500: 10000, FNC: 600, FNS: 500, FNB: 32000, FNK: 45000, FNL: 38000 })) {
     assert.equal(db.val("SELECT SUM(l.qty) FROM lots l JOIN sites s ON s.id=l.site_id JOIN items i ON i.id=l.item_id WHERE s.code='KIN' AND i.code=? AND l.status='available'", code), qty, code);

@@ -2,6 +2,7 @@
 // The map lives inside a shadow root, so the live refresh (morph.js) can patch the panel and drawer around it
 // without ever touching, recreating or moving the map.
 import { h, s, api, head, empty, notice, short, format, resource } from './ui.js';
+import { pickBox } from './pick.js';
 import GEO, { place, fan, lookOf, lineStyle, tilesFailed, orderSentence } from './geo-data.js';
 
 const KINDS = [['plants', 'Plants', 'plant'], ['customers', 'Customers', 'customer'], ['suppliers', 'Suppliers', 'supplier'], ['orders', 'Orders', 'order']];
@@ -20,7 +21,7 @@ const isDark = () => {
 };
 
 let loading;
-function loadLeaflet() {
+export function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
   return (loading ??= new Promise((ok, bad) => {
     const tag = h('script', { src: '/vendor/leaflet/leaflet.js' });
@@ -104,6 +105,7 @@ async function createMap(ctx) {
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   L.control.attribution({ prefix: false }).addAttribution(CREDIT).addTo(map);
   const m = { L, map, canvas, markers: new Map(), lines: new Map(), groups: {}, offs: new Map(), errors: 0, loaded: 0, fitted: false, started: Date.now() };
+  m.customers = L.canvas();
   for (const [k] of KINDS) m.groups[k] = L.layerGroup().addTo(map);
   m.tiles = L.tileLayer(TILES, { maxZoom: 18, referrerPolicy: 'origin', keepBuffer: 1, updateWhenZooming: false, attribution: CREDIT }).addTo(map);
   m.outline = L.polygon(OUTLINE, { className: 'gm-outline', interactive: false });
@@ -143,14 +145,14 @@ function arrange(ctx) {
     const selected = st.sel === it.key, sig = `${it.label}|${selected}`;
     let rec = m.markers.get(it.key);
     if (!rec) {
-      const marker = L.marker(spot(it), { icon: pinIcon(L, it, selected), keyboard: true, title: it.label, alt: `${it.kind.replace(/s$/, '')}: ${it.label}` });
+      const marker = it.kind === 'customers' ? L.circleMarker(spot(it), { renderer: m.customers, radius: selected ? 9 : 6, color: '#2563eb', fillOpacity: .8 }).bindTooltip(h('span', {}, it.label)) : L.marker(spot(it), { icon: pinIcon(L, it, selected), keyboard: true, title: it.label, alt: `${it.kind.replace(/s$/, '')}: ${it.label}` });
       marker.on('click', () => select(ctx, it.key, 'map'));
       marker.on('keypress', e => { if (e.originalEvent.key === 'Enter' || e.originalEvent.key === ' ') select(ctx, it.key, 'map'); });
       rec = { marker, sig, kind: it.kind };
       m.markers.set(it.key, rec);
     } else {
       rec.marker.setLatLng(spot(it));
-      if (sig !== rec.sig) { rec.marker.setIcon(pinIcon(L, it, selected)); rec.sig = sig; }
+      if (sig !== rec.sig) { if (it.kind === 'customers') rec.marker.setRadius(selected ? 9 : 6); else rec.marker.setIcon(pinIcon(L, it, selected)); rec.sig = sig; }
     }
     if (st.on[it.kind]) m.groups[it.kind].addLayer(rec.marker); else m.groups[it.kind].removeLayer(rec.marker);
   }
@@ -197,8 +199,8 @@ function arrange(ctx) {
     m.fitted = true;
     const pts = d.points.map(spot);
     const wide = innerWidth > 768;
-    const panelW = wide ? (ctx.state.host.parentElement?.querySelector('.gm-panel')?.offsetWidth || 300) + 36 : 30;
-    map.fitBounds(L.latLngBounds(pts.length ? pts : OUTLINE), pts.length ? { paddingTopLeft: [panelW, 40], paddingBottomRight: [wide ? 376 : 30, 40], maxZoom: 9 } : {});
+    const panelW = 30;
+    map.fitBounds(L.latLngBounds(pts.length ? pts : OUTLINE), pts.length ? { paddingTopLeft: [panelW, 40], paddingBottomRight: [wide && st.sel ? 376 : 30, 40], maxZoom: 9 } : {});
   }
 }
 
@@ -231,7 +233,8 @@ async function select(ctx, key, from) {
   st.opener = { key, from };
   await ctx.refresh();
   const pin = st.m?.markers.get(key)?.marker;
-  if (pin && !st.m.map.getBounds().contains(pin.getLatLng())) st.m.map.panTo(pin.getLatLng());
+  if (from === 'list' && st.m?.lines.has(key)) st.m.map.fitBounds(st.m.lines.get(key).line.getBounds(), { padding: [40, 40], maxZoom: 11 });
+  if (pin && (from === 'list' || !st.m.map.getBounds().contains(pin.getLatLng()))) st.m.map.panTo(pin.getLatLng());
   document.querySelector('.gm-drawer h2')?.focus();
 }
 
@@ -240,7 +243,7 @@ async function close(ctx) {
   st.sel = null;
   await ctx.refresh();
   if (!op) return;
-  const pin = op.from === 'map' && st.m?.markers.get(op.key)?.marker.getElement();
+  const pin = op.from === 'map' && st.m?.markers.get(op.key)?.marker.getElement?.();
   (pin || document.querySelector(`[data-key="gm-pick-${op.key}"]`))?.focus();
 }
 
@@ -252,21 +255,19 @@ function makeHost() {
 
 function panel(ctx, d) {
   const st = ctx.state;
-  const toggle = k => { st.on[k] = !st.on[k]; ctx.refresh(); };
-  const row = it => h('li', { 'data-key': `gm-li-${it.key}` }, h('button', {
-    type: 'button', class: 'gm-item', 'data-key': `gm-pick-${it.key}`, 'aria-pressed': st.sel === it.key ? 'true' : 'false', onclick: () => select(ctx, it.key, 'list')
-  }, h('b', {}, it.label), h('small', { class: 'mute' }, it.kind === 'orders' ? [it.o.customer, it.o.product].filter(Boolean).join(' · ') : it.at ? where(it) : 'Not on the map')));
-  return h('section', { class: 'gm-panel', 'data-key': 'gm-panel', 'aria-label': 'Map layers' },
-    h('div', { class: 'gm-switches' }, KINDS.map(([k, label]) => h('label', { class: d.na[k] ? 'gm-off' : '' },
-      h('input', { type: 'checkbox', checked: st.on[k] && !d.na[k], disabled: d.na[k], onchange: () => toggle(k) }), ` ${label} `,
-      h('b', {}, d.na[k] ? 'Not available' : format(d.items[k].length, 'number'))))),
-    st.fallback ? h('p', { class: 'gm-note', role: 'status' }, 'The street map could not be loaded, so only the outline of the country is shown. Pins and lines are still current.') : null,
-    st.mapError ? h('p', { class: 'gm-note error', role: 'status' }, st.mapError) : null,
-    d.unplaced || d.undrawn ? h('p', { class: 'gm-note mute' }, [
-      d.unplaced ? `${d.unplaced} location${d.unplaced > 1 ? 's' : ''} outside the DRC or without a known city ${d.unplaced > 1 ? 'are' : 'is'} listed but not pinned.` : '',
-      d.undrawn ? ` ${d.undrawn} order${d.undrawn > 1 ? 's have' : ' has'} no mapped plant or customer, so no line.` : ''].join('')) : null,
-    KINDS.filter(([k]) => !d.na[k] && d.items[k].length).map(([k, label]) => h('details', { class: 'gm-list', 'data-key': `gm-list-${k}`, open: st.open[k], ontoggle: e => { st.open[k] = e.target.open; } },
-      h('summary', {}, `${label} list`), h('ul', {}, d.items[k].map(row)))));
+  return h('div', { class: 'gm-chips' }, KINDS.map(([kind, label]) => {
+    const items = d.items[kind];
+    const pick = pickBox({ label: 'Search ' + label, options: items.map(it => ({ id: it.key, label: it.label, sub: it.kind === 'orders' ? it.o.customer : where(it) })),
+      onPick: choice => { st.on[kind] = true; select(ctx, choice.id, 'list'); } });
+    const pop = h('div', { class: 'gm-chip-panel', hidden: true }, pick.node);
+    const button = h('button', { type: 'button', class: 'btn sm', disabled: d.na[kind], 'aria-expanded': 'false', onclick: () => {
+      pop.hidden = !pop.hidden;
+      button.setAttribute('aria-expanded', String(!pop.hidden));
+      if (!pop.hidden) pick.input.focus();
+    } }, label + ' ' + (d.na[kind] ? 'unavailable' : items.length));
+    return h('div', { class: 'gm-chip', 'data-key': pick.node.getAttribute('data-key') + '-chip' }, button,
+      h('input', { type: 'checkbox', checked: st.on[kind], disabled: d.na[kind], 'aria-label': 'Show ' + label, onchange: e => { st.on[kind] = e.target.checked; arrange(ctx); } }), pop);
+  }));
 }
 
 function drawer(ctx, d) {
@@ -316,6 +317,7 @@ export async function geo(ctx) {
   setTimeout(() => syncMap(ctx), 0);
   // The map is handed over once; after that an empty twin keeps its place so the live patch leaves the map alone.
   const stage = st.host.isConnected ? h('div', { class: 'gm-stage', 'data-key': 'gm-stage' }) : st.host;
-  return [head('Network map', 'Plants, customers, suppliers and open orders'),
-    h('div', { class: 'gm-wrap', 'data-key': 'gm-wrap' }, stage, panel(ctx, d), drawer(ctx, d))];
+  return [head('Network map', null, panel(ctx, d)),
+    st.mapError || st.fallback ? h('p', { role: 'status' }, st.mapError || 'Street tiles unavailable. Showing the country outline.') : null,
+    h('div', { class: 'gm-wrap', 'data-key': 'gm-wrap' }, stage, drawer(ctx, d))];
 }

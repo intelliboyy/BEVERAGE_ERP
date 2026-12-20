@@ -4,6 +4,7 @@ import { onePlant } from './plant-switch.js';
 import { refreshMenu } from './nav.js';
 import { mdHome } from './md-home.js';
 import { roleHome } from './role-home.js';
+import { homeChartsSection, loadHomeCharts } from './home-charts.js';
 
 const item = (row, path = null) => h('li', { class: 'row-item' }, h(path ? 'a' : 'div', { class: 'row-main', href: path ? `#/r/${path}/${row.id}` : null }, h('b', {}, row.title || row.name || `#${row.id}`), row.sub ? h('small', {}, row.sub) : null), row.status ? chip(row.status) : null, h('span', { class: 'chevron', 'aria-hidden': 'true' }, '›'));
 const listCard = (title, rows = [], path, emptyText = 'Nothing needs attention.') => card(title, rows.length ? h('ul', { class: 'list' }, rows.map(row => item(row, path || row.link))) : empty(emptyText));
@@ -46,7 +47,7 @@ function renderPeople(d) {
 }
 
 function renderCashflow(d) {
-  return [head(d.home.title, d.home.subtitle), h('div', { class: 'lane-board cashflow-board' }, d.home.lanes.map(l => lane(nice(l.label), l.rows, row => h('a', { class: 'lane-item', href: `#/r/sales_orders/${row.id}` }, h('b', {}, row.title), h('small', {}, `${row.account} · ${short(row.amount)}`), chip(row.status))))), h('div', { class: 'home-grid' }, listCard('Orders to fulfil today', d.home.fulfil, 'sales_orders'), card('Top accounts', h('div', { class: 'account-pulse' }, d.home.accounts.slice(0, 6).map(a => h('div', {}, h('span', {}, a.label), sparkline([{ label: '1', value: a.value * .8 }, { label: '2', value: a.value }]))))))];
+  return [head(d.home.title, d.home.subtitle), h('div', { class: 'lane-board cashflow-board' }, d.home.lanes.map(l => lane(nice(l.label), l.rows, row => h('a', { class: 'lane-item', href: `#/r/sales_orders/${row.id}` }, h('b', {}, row.title), h('small', {}, `${row.account} · ${short(row.amount)}`), chip(row.status))))), h('div', { class: 'home-grid' }, listCard('Orders to fulfil today', d.home.fulfil, 'sales_orders'), card('Top accounts', h('div', { class: 'cash-bars' }, d.home.accounts.slice(0, 6).map(a => h('div', {}, h('span', {}, a.label), h('i', { style: `width:${Math.max(3, Math.abs(a.value) / Math.max(1, ...d.home.accounts.slice(0, 6).map(x => Math.abs(x.value))) * 100)}%` }), h('b', {}, short(Math.abs(a.value))))))))];
 }
 
 function renderOperations(d, ctx) {
@@ -83,11 +84,15 @@ const ROLE_HOMES = new Set(['command', 'close', 'release']);
 
 export async function dashboard(ctx) {
   if (state.me.user.level === 1) { const view = await mdHome(ctx); syncApprovals(ctx.state.md?.cache?.dash?.data); return view; }
-  const d = await api('/dashboard');
+  const [d, charts] = await Promise.all([api('/dashboard'), loadHomeCharts()]);
   syncApprovals(d);
   if (!d.home) return [head(`Hello, ${state.me.user.name.split(' ')[0]}`), empty('Your dashboard is loading.')];
   if (ROLE_HOMES.has(d.home.kind)) return roleHome(d, ctx);
   const renderers = { replenishment: renderReplenishment, people: renderPeople, cashflow: renderCashflow, shift: renderOperations, dispatch: renderDispatch, 'shift-worker': renderWorker };
-  const view = await renderers[d.home.kind]?.(d, ctx);
-  return view || [head(d.home.title), kpiRail(d.kpis, d.home), pulse(d.home)];
+  const view = (await renderers[d.home.kind]?.(d, ctx)) || [head(d.home.title), kpiRail(d.kpis, d.home), pulse(d.home)];
+  const section = homeChartsSection(charts, state.me?.base_currency);
+  if (!section) return view;
+  // The operator's clock-in stays first, so the charts go after that board.
+  const at = d.home.kind === 'shift-worker' ? view.length : 1;
+  return [...view.slice(0, at), section, ...view.slice(at)];
 }

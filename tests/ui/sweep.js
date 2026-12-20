@@ -46,7 +46,7 @@ async function signIn(page, base, password, role) {
   await page.evaluate(() => sessionStorage.clear());
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('input[type=email]', { timeout: 15000 });
-  await page.fill('input[type=email]', `${role}@brimworks.internal`);
+  await page.fill('input[type=email]', `${role}@visio.internal`);
   await page.fill('input[type=password]', password);
   await page.click('form.card button.btn.pri');
   await page.waitForFunction(() => !document.querySelector('input[type=password]'), null, { timeout: 15000 });

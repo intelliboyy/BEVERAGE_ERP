@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { start, clearOrder } = require('./helpers');
+const { start, clearOrder, approveFreight } = require('./helpers');
 
 let app, db, md, plant, finance, quality;
 test.before(async () => {
@@ -16,10 +16,10 @@ const ok = result => {
 };
 
 async function orderWithStock(qty, stock, clear = true) {
-  const item = ok(await md.post('/api/r/items', { code: 'FG-' + db.val('SELECT MAX(id) FROM items'), name: 'Orange drink', kind: 'finished', uom: 'case', price: 10 })).id;
+  const item = ok(await md.post('/api/r/items', { code: 'FG-' + db.val('SELECT MAX(id) FROM items'), name: 'Citrus sinensis beverage', kind: 'finished', uom: 'case', price: 10 })).id;
   const site = db.val("SELECT id FROM sites WHERE code = 'KIN'");
   const lot = db.insert('lots', { code: 'A', item_id: item, site_id: site, qty: stock, made_on: '2026-01-01', unit_cost: 250 });
-  const customer = ok(await md.post('/api/r/customers', { name: 'Market ' + db.val('SELECT COUNT(*) FROM customers') })).id;
+  const customer = ok(await md.post('/api/r/customers', { name: 'Market ' + db.val('SELECT COUNT(*) FROM customers'), city: 'Matadi' })).id;
   const id = ok(await md.post('/api/r/sales_orders', { site_id: site, customer_id: customer, lines: [{ item_id: item, qty }] })).id;
   ok(await md.act('sales_orders', id, 'confirm'));
   if (clear) clearOrder(id);
@@ -52,12 +52,16 @@ test('partial reservations ship once and produce one final invoice', async () =>
   const version = db.val('SELECT version FROM sales_orders WHERE id = ?', id);
   const body = { version, input: { quantities: { [reservation]: 3 }, client_key: 'first' } };
   const url = '/api/r/sales_orders/' + id + '/actions/dispatch';
+  await approveFreight(md, finance, id, { qty: 3 });
   const first = ok(await md.post(url, body));
   assert.ok(first.dispatch_id);
   assert.equal(first.invoice_id, undefined);
   assert.deepEqual(ok(await md.post(url, body)), first);
   assert.equal(db.val('SELECT COUNT(*) FROM invoices WHERE sales_order_id = ?', id), 0);
   assert.equal(db.val('SELECT qty FROM allocations WHERE id = ?', reservation), 7);
+  // One dispatch is one vehicle, which is free again once the first delivery is recorded.
+  ok(await md.act('dispatches', first.dispatch_id, 'deliver', { delivered_on: '2026-12-20', received_by: 'Desk' }));
+  await approveFreight(md, finance, id);
   const last = ok(await md.act('sales_orders', id, 'dispatch', { client_key: 'last' }));
   assert.ok(last.invoice_id);
   assert.deepEqual(ok(await md.act('sales_orders', id, 'dispatch', { client_key: 'last' })), last);
@@ -73,11 +77,15 @@ test('close short releases reservations and invoices only shipped goods', async 
   const { id, lot } = await orderWithStock(6, 6);
   ok(await md.act('sales_orders', id, 'allocate'));
   const allocation = db.val('SELECT id FROM allocations WHERE sales_order_id=?', id);
+  await approveFreight(md, finance, id);
   for (const status of ['quarantine', 'blocked']) {
     db.update('lots', lot, { status });
-    assert.equal((await md.act('sales_orders', id, 'dispatch')).status, 409);
+    const refused = await md.act('sales_orders', id, 'dispatch');
+    assert.equal(refused.status, 409);
+    assert.doesNotMatch(refused.error.message, /freight/i);
   }
   db.update('lots', lot, { status: 'available' });
+  await approveFreight(md, finance, id, { qty: 2 });
   ok(await md.act('sales_orders', id, 'dispatch', { quantities: { [allocation]: 2 } }));
   const invoice = ok(await md.act('sales_orders', id, 'close_short', { reason: 'Customer reduced quantity' })).invoice_id;
   assert.equal(db.val('SELECT qty FROM invoice_lines WHERE invoice_id=?', invoice), 2);
@@ -187,7 +195,7 @@ test('requirements respect plant scope and create only the outstanding shortage'
 
 test('every MD-raised approval kind finishes with a different approver', async () => {
   const site = db.val("SELECT id FROM sites WHERE code='KIN'");
-  const mdId = db.val("SELECT id FROM users WHERE email='md@brimworks.internal'");
+  const mdId = db.val("SELECT id FROM users WHERE email='md@visio.internal'");
   const item = db.val("SELECT id FROM items WHERE code='SUG'");
   const employee = db.val('SELECT id FROM employees WHERE user_id=?', mdId);
   const supplier = db.val('SELECT MIN(id) FROM suppliers');
@@ -235,8 +243,8 @@ test('payment journals point at the payment even when another payment shares the
 
 test('creator and submitter are both excluded from expense and purchase decisions', async () => {
   const site = db.val("SELECT id FROM sites WHERE code='KIN'");
-  const creator = db.val("SELECT id FROM users WHERE email='plant@brimworks.internal'");
-  const submitter = db.val("SELECT id FROM users WHERE email='md@brimworks.internal'");
+  const creator = db.val("SELECT id FROM users WHERE email='plant@visio.internal'");
+  const submitter = db.val("SELECT id FROM users WHERE email='md@visio.internal'");
   const expense = ok(await plant.post('/api/r/expenses', { site_id: site, account_id: db.val("SELECT id FROM accounts WHERE code='5200'"), amount: 100, description: 'Repair' })).id;
   ok(await md.patch('/api/r/expenses/' + expense, { version: 1, amount: 110 }));
   const purchase = db.val("SELECT MIN(id) FROM purchase_orders WHERE status='draft'");
@@ -370,7 +378,7 @@ test('new finished items store the domestic category rate and retain an explicit
   assert.equal(rate(await create('FG-JU')), 10);
   assert.equal(rate(await create('FG-ZERO', { excise_rate: 0 })), 0);
   assert.equal(rate(await create('RM-JU', { kind: 'raw' })), 0);
-  const recipe = ok(await md.post('/api/recipes', { product: { ...spec, name: 'Bottled mango juice' },
+  const recipe = ok(await md.post('/api/recipes', { product: { ...spec, name: 'Mangifera indica juice, bottled' },
     components: [{ component_id: db.val("SELECT id FROM items WHERE code='SUG'"), qty: 1 }] }));
   assert.equal(rate(db.val('SELECT product_id FROM recipe_versions WHERE id=?', recipe.version_id)), 10);
   db.update('sites', company.id, { country: 'IN' });
@@ -386,9 +394,10 @@ test('reservations are readable without cost access and dispatch by id', async (
   const allocation = db.val('SELECT id FROM allocations WHERE sales_order_id = ?', id);
   assert.equal((await sales.get('/api/orders/' + id + '/costs')).status, 403);
   const read = ok(await sales.get('/api/r/sales_orders/' + id));
-  assert.deepEqual(read.reservations, [{ allocation_id: allocation, item_id: item, item: 'Orange drink', uom: 'case', lot_id: lot, lot: 'A', qty: 10, expires_on: null }]);
+  assert.deepEqual(read.reservations, [{ allocation_id: allocation, item_id: item, item: 'Citrus sinensis beverage', uom: 'case', lot_id: lot, lot: 'A', qty: 10, expires_on: null }]);
   assert.deepEqual(ok(await sales.get('/api/orders/' + id + '/lifecycle')).order.reservations, read.reservations);
   assert.equal((await lubumbashi.get('/api/r/sales_orders/' + id)).status, 404);
+  await approveFreight(md, finance, id, { qty: 4 });
   ok(await sales.act('sales_orders', id, 'dispatch', { quantities: { [allocation]: 4 } }));
   const after = ok(await sales.get('/api/r/sales_orders/' + id)).reservations;
   assert.deepEqual(after.map(r => [r.allocation_id, r.qty]), [[allocation, 6]]);

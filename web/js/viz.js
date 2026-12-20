@@ -14,7 +14,7 @@ export function columns(data, money) {
   const max = Math.max(1, ...data.map(d => d.value));
   return h('div', { class: 'cols', role: 'img', 'aria-label': summary(data, money) },
     data.map(d => h('div', { class: 'col', title: `${d.label}: ${show(d.value, money)}` },
-      h('em', {}, d.value ? (money ? short(d.value).replace(/^(₹|CDF )/, '').replace('.00', '') : show(d.value)) : ''),
+      h('em', {}, d.value ? (money ? short(d.value).replace(/^(₹|[A-Z]{3} )/, '').replace('.00', '') : show(d.value)) : ''),
       h('div', { class: 'track' }, h('i', { style: `height:${(d.value / max) * 100}%` })),
       h('span', {}, d.label))));
 }
@@ -160,4 +160,110 @@ export function demandChart({ months, shipped, confirmed, expected, uom = '' }) 
       h('li', {}, h('i', { class: 'dc-key confirmed' }), 'Confirmed orders'),
       h('li', {}, h('i', { class: 'dc-key expected' }), 'Expected sales'),
       h('li', {}, h('i', { class: 'dc-key range' }), 'Range')));
+}
+
+/* ---------- strip helpers (additions): categorical colours come from --viz-1..6 and --viz-other ---------- */
+
+export const vizColor = i => (i < 6 ? `var(--viz-${i + 1})` : 'var(--viz-other)');
+export const toneFill = t => ({ good: 'var(--green-f)', bad: 'var(--red-f)', warn: 'var(--amber-f)', info: 'var(--blue-f)' })[t] || null;
+const clean = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const amount = (v, money) => (money ? short(v) : format(Math.round(clean(v) * 100) / 100, 'number'));
+const alt = (data, money) => data.map(d => `${nice(d.label)}: ${amount(d.value, money)}`).join(', ');
+
+/** A titled box for one visual in a strip. `body` is a node; `note` is one short line. */
+export const chartCell = (title, body, note) => h('section', { class: 'vz-cell' }, h('h3', {}, title), note ? h('p', { class: 'vz-note' }, note) : null, body);
+
+/** Largest six groups keep their own colour; the rest are added up as Other. */
+export function topGroups(data, keep = 6) {
+  const list = data.filter(d => clean(d.value) > 0).sort((a, b) => b.value - a.value);
+  if (list.length <= keep) return list;
+  return [...list.slice(0, keep - 1), { label: 'Other', value: list.slice(keep - 1).reduce((a, d) => a + d.value, 0), color: 'var(--viz-other)' }];
+}
+
+/** Donut with a big number inside and a legend that carries every value. */
+export function vzDonut(data, { centre, small, money, empty: none = 'Nothing recorded yet.' } = {}) {
+  const parts = data.filter(d => clean(d.value) > 0);
+  const total = parts.reduce((a, d) => a + d.value, 0);
+  if (!total) return empty(none);
+  let offset = 25;
+  const color = (d, i) => d.color || vizColor(i);
+  return h('div', { class: 'vz-donut' },
+    s('svg', { viewBox: '0 0 42 42', role: 'img', 'aria-label': alt(parts, money) },
+      s('circle', { cx: 21, cy: 21, r: 15.915, fill: 'none', stroke: 'var(--rule)', 'stroke-width': 5 }),
+      parts.map((d, i) => {
+        const share = (d.value / total) * 100;
+        const arc = s('circle', { cx: 21, cy: 21, r: 15.915, fill: 'none', stroke: color(d, i), 'stroke-width': 5, 'stroke-dasharray': `${share} ${100 - share}`, 'stroke-dashoffset': offset }, s('title', {}, `${nice(d.label)}: ${amount(d.value, money)}`));
+        offset -= share;
+        return arc;
+      }),
+      s('text', { class: 'vz-big', x: 21, y: small ? 21.5 : 23.4, 'text-anchor': 'middle' }, centre ?? (money ? short(total) : format(total, 'number'))),
+      small ? s('text', { class: 'vz-small', x: 21, y: 27, 'text-anchor': 'middle' }, small) : null),
+    h('ul', { class: 'vz-legend' }, parts.map((d, i) => h('li', { 'data-key': `leg-${d.label}` }, h('i', { style: `background:${color(d, i)}` }), h('span', {}, nice(d.label)), h('b', {}, amount(d.value, money))))));
+}
+
+/** Columns over time. `mark` is the index drawn in the strong colour (for example today). Only the first, middle and last labels show. */
+export function vzColumns(data, { color = 'var(--viz-1)', mark = -1, money, empty: none = 'Nothing recorded yet.' } = {}) {
+  const max = Math.max(0, ...data.map(d => clean(d.value)));
+  if (!data.length || !max) return empty(none);
+  const last = data.length - 1;
+  const shown = new Set([0, Math.floor(last / 2), last]);
+  return h('div', { class: 'vz-cols', role: 'img', 'aria-label': alt(data, money) },
+    h('div', { class: 'vz-plot' }, data.map((d, i) => h('div', { class: 'vz-col' + (i === mark ? ' mark' : ''), title: `${d.label}: ${amount(d.value, money)}` },
+      h('i', { style: `height:${Math.max(clean(d.value) ? 4 : 1, (clean(d.value) / max) * 100)}%;--c:${color}` })))),
+    h('div', { class: 'vz-x' }, data.map((d, i) => h('span', {}, shown.has(i) ? d.label : ''))));
+}
+
+/** Horizontal bars from one left edge. One series is one colour; rows may carry a tone colour. `max` fixes the full width (100 for percentages); `zeros` keeps rows at zero with an empty track. */
+export function vzBars(data, { money, unit = '', max: full, zeros = false, empty: none = 'Nothing recorded yet.' } = {}) {
+  const list = data.filter(d => zeros ? Number.isFinite(Number(d.value)) : clean(d.value) > 0);
+  if (!list.length) return empty(none);
+  const max = full || Math.max(1, ...list.map(d => clean(d.value)));
+  return h('div', { class: 'vz-bars', role: 'img', 'aria-label': alt(list, money) }, list.map(d => h('div', { class: 'vz-bar', 'data-key': `bar-${d.label}` },
+    h('span', { title: nice(d.label) }, nice(d.label)),
+    h('div', { class: 'vz-track' }, clean(d.value) > 0 ? h('i', { style: `width:${Math.max(2, Math.min(100, (d.value / max) * 100))}%;background:${d.color || (d.label === 'Other' ? 'var(--viz-other)' : 'var(--viz-1)')}` }) : null),
+    h('b', {}, amount(d.value, money) + (unit ? ` ${unit}` : '')))));
+}
+
+/** Two values per label (for example planned and made): a light bar behind a strong bar. */
+export function vzPairs(data, names = ['A', 'B'], { empty: none = 'Nothing recorded yet.' } = {}) {
+  const list = data.filter(d => clean(d.a) > 0 || clean(d.b) > 0);
+  if (!list.length) return empty(none);
+  const max = Math.max(...list.map(d => Math.max(clean(d.a), clean(d.b))));
+  return h('div', { class: 'vz-pairs', role: 'img', 'aria-label': list.map(d => `${d.label}: ${names[0]} ${amount(d.a)}, ${names[1]} ${amount(d.b)}`).join('; ') },
+    list.map(d => h('div', { class: 'vz-bar', 'data-key': `pair-${d.label}` },
+      h('span', { title: d.label }, d.label),
+      h('div', { class: 'vz-track two' }, h('i', { class: 'a', style: `width:${Math.max(2, (clean(d.a) / max) * 100)}%` }), h('i', { class: 'b', style: `width:${clean(d.b) ? Math.max(2, (clean(d.b) / max) * 100) : 0}%` })),
+      h('b', {}, `${amount(d.b)} of ${amount(d.a)}`))),
+    h('ul', { class: 'vz-keys' }, h('li', {}, h('i', { class: 'a' }), names[0]), h('li', {}, h('i', { class: 'b' }), names[1])));
+}
+
+/** One segmented bar split into parts, with the legend underneath. */
+export function vzStack(data, { empty: none = 'Nothing recorded yet.' } = {}) {
+  const parts = data.filter(d => clean(d.value) > 0);
+  const total = parts.reduce((a, d) => a + d.value, 0);
+  if (!total) return empty(none);
+  const color = (d, i) => d.color || vizColor(i);
+  return h('div', { class: 'vz-stack' },
+    h('div', { class: 'vz-seg', role: 'img', 'aria-label': alt(parts) }, parts.map((d, i) => h('i', { style: `flex:${d.value};background:${color(d, i)}`, title: `${nice(d.label)}: ${format(d.value, 'number')}` }))),
+    h('ul', { class: 'vz-legend' }, parts.map((d, i) => h('li', { 'data-key': `seg-${d.label}` }, h('i', { style: `background:${color(d, i)}` }), h('span', {}, nice(d.label)), h('b', {}, format(d.value, 'number'))))));
+}
+
+/** Small filled trend line for a figure card. Nothing is drawn without at least two points. */
+export function vzSpark(values, color = 'var(--viz-1)', label = 'Trend') {
+  const v = values.map(clean);
+  if (v.length < 2 || !Math.max(...v)) return null;
+  const max = Math.max(...v);
+  const pts = v.map((x, i) => `${(i / (v.length - 1)) * 100},${27 - (x / max) * 24}`);
+  return s('svg', { class: 'vz-spark', viewBox: '0 0 100 30', preserveAspectRatio: 'none', role: 'img', 'aria-label': `${label}: ${v.map(x => format(x, 'number')).join(', ')}` },
+    s('polygon', { points: `0,30 ${pts.join(' ')} 100,30`, fill: color, opacity: '.16' }),
+    s('polyline', { points: pts.join(' '), fill: 'none', stroke: color, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }));
+}
+
+/** Compact ring with the percentage inside. */
+export function vzRing(percent, color = 'var(--viz-1)', label = 'Share') {
+  const p = Math.max(0, Math.min(100, clean(percent)));
+  return s('svg', { class: 'vz-ring', viewBox: '0 0 42 42', role: 'img', 'aria-label': `${label} ${Math.round(p)}%` },
+    s('circle', { cx: 21, cy: 21, r: 15.915, fill: 'none', stroke: 'var(--rule)', 'stroke-width': 5 }),
+    s('circle', { cx: 21, cy: 21, r: 15.915, fill: 'none', stroke: color, 'stroke-width': 5, 'stroke-dasharray': `${p} ${100 - p}`, 'stroke-dashoffset': 25, 'stroke-linecap': p ? 'round' : null }),
+    s('text', { x: 21, y: 23.6, 'text-anchor': 'middle' }, `${Math.round(p)}%`));
 }

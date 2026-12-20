@@ -16,7 +16,7 @@ async function start() {
   const base = `http://127.0.0.1:${server.address().port}`;
 
   async function signIn(name, password = PASSWORD) {
-    const res = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: name.includes('@') ? name : `${name}@brimworks.internal`, password }) });
+    const res = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: name.includes('@') ? name : `${name}@visio.internal`, password }) });
     const json = await res.json();
     if (!res.ok) return { status: res.status };
     const headers = { cookie: res.headers.get('set-cookie').split(';')[0], 'x-csrf-token': json.data.csrf };
@@ -58,11 +58,19 @@ function clearOrder(id) {
   const rbac = require('../server/rbac');
   const as = (stage, so) => {
     const login = stage === 'budget' ? 'finance' : ['incoming', 'laboratory'].includes(stage) ? 'quality' : 'plant';
-    const row = db.get('SELECT * FROM users WHERE email = ?', `${login}@brimworks.internal`);
+    const row = db.get('SELECT * FROM users WHERE email = ?', `${login}@visio.internal`);
     // The plant manager of whichever plant the order is at.
     return { user: rbac.load(login === 'plant' ? { ...row, site_id: so.site_id } : row), ip: 'test' };
   };
   require('../server/signoff').clear(id, as);
 }
 
-module.exports = { start, clearOrder, PASSWORD };
+/** Takes freight for an order through the screens' routes: one person estimates and forwards, Finance approves. Returns the estimate. */
+async function approveFreight(planner, finance, orderId, input = {}) {
+  const ok = r => { if (r.status >= 300) throw new Error('freight: ' + r.error?.message); return r.data; };
+  const { id } = ok(await planner.post(`/api/orders/${orderId}/freight/estimate`, input));
+  ok(await planner.post(`/api/freight/${id}/forward`, { note: 'Load checked' }));
+  return ok(await finance.post(`/api/freight/${id}/decide`, { decision: 'approved', note: 'Cost agrees with the distance' }));
+}
+
+module.exports = { start, clearOrder, approveFreight, PASSWORD };

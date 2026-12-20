@@ -27,7 +27,7 @@ test('schema: new tables and columns exist', () => {
 
 test('permissions: plant manager gains ordering and fulfilment, nobody else changes', async () => {
   const can = async (who, permission) => {
-    const user = require('../server/rbac').load(app.db.get('SELECT * FROM users WHERE email=?', who + '@brimworks.internal'));
+    const user = require('../server/rbac').load(app.db.get('SELECT * FROM users WHERE email=?', who + '@visio.internal'));
     return require('../server/rbac').scopes(user, permission);
   };
   for (const permission of ['procurement.purchase_orders.order', 'sales.sales_orders.fulfil', 'operations.requests.quote', 'finance.bills.view', 'finance.bills.create']) {

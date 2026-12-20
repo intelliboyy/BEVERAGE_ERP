@@ -1,5 +1,7 @@
 // The shell: who is signed in, the frame around every screen, and alerts.
 import { h, s, api, state, attempt, dialog, format, commandPalette, popover, resource } from './ui.js';
+import { setLanguage, t } from './i18n.js';
+import { loadPreferences, savePreference, photoFallback } from './ui.js';
 import { signIn, choosePassword, changePassword, signOut } from './auth.js';
 import { menu, dock, tabBar, areaTitle } from './nav.js';
 import { navigate, refreshLive } from './router.js';
@@ -15,7 +17,7 @@ async function notifications() {
   setUnread(0);
 }
 
-const brand = () => h('div', { class: 'brand' }, h('span', { class: 'dot' }), h('div', {}, h('b', {}, 'Brimworks'), h('small', {}, 'Beverage ERP')));
+const brand = () => h('div', { class: 'brand' }, h('img', { class: 'dot', src: '/img/logo.png', alt: '' }), h('div', {}, h('b', {}, 'VISIO-IT'), h('small', {}, 'Beverage ERP')));
 
 const icon = name => {
   const props = { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
@@ -45,7 +47,7 @@ function toolbar({ route = '/' } = {}) {
     target.replaceChildren(...(segments ? [segments] : []));
   }
   const label = document.getElementById('toolbar-title');
-  area = areaTitle(route);
+  area = t(areaTitle(route));
   if (label) label.textContent = area;
 }
 
@@ -55,6 +57,25 @@ function dedupe() {
   if (label) label.hidden = Boolean(heading) && heading === area.toLowerCase();
 }
 
+function preference(key, label, choices) {
+  return h('select', { class: 'shell-choice', 'aria-label': label, title: label, value: state[key], onchange: e => {
+    savePreference(key, e.target.value);
+    location.reload();
+  } }, choices.map(([value, name]) => h('option', { value }, name)));
+}
+
+function profile() {
+  const user = state.me.user;
+  const employee = user.employee || {};
+  const roles = user.roles.map(r => r.name).join(' · ');
+  const rows = [['Employee number', employee.code], ['Role', roles], ['Plant', employee.site], ['Department', employee.department], ['Start date', format(employee.join_date, 'date')]];
+  return h('div', { class: 'profile' },
+    h('button', { class: 'account-trigger', type: 'button', onclick: accountMenu, 'aria-label': user.name, 'aria-describedby': 'profile-card' },
+      h('span', { class: 'who-name' }, document.createTextNode(user.name)), h('small', { class: 'who-role' }, roles), icon('chevron')),
+    h('section', { class: 'profile-card', id: 'profile-card', role: 'tooltip' },
+      h('img', { alt: '', src: user.photo || '/img/people/1.jpg', onerror: photoFallback }),
+      h('b', {}, document.createTextNode(user.name)), h('dl', {}, rows.map(([label, v]) => [h('dt', {}, label), h('dd', {}, document.createTextNode(v ?? '–'))]))));
+}
 function shell() {
   const toggle = () => app.classList.toggle('open');
   const account = () => [
@@ -65,13 +86,15 @@ function shell() {
     h('div', {},
       h('header', { class: 'top' },
         h('div', { class: 'phone-only' }, brand()),
-        h('div', { class: 'toolbar-title' }, h('b', { id: 'toolbar-title' }, 'Brimworks'), h('span', { id: 'toolbar-segments' })),
+        h('div', { class: 'toolbar-title' }, h('b', { id: 'toolbar-title' }, 'VISIO-IT'), h('span', { id: 'toolbar-segments' })),
         indicator,
         h('button', { class: 'search-btn', type: 'button', onclick: commandPalette }, 'Search', h('kbd', {}, '⌘K')),
         visioButton(openVisio),
+        preference('lang', 'Language', [['en', 'US English'], ['fr', 'Français']]),
+        preference('currency', 'Currency', ['USD', 'INR', 'CDF'].map(v => [v, v])),
         theme(),
         h('button', { class: 'icon-btn toolbar-icon', title: 'Notifications', 'aria-label': 'Notifications', onclick: () => attempt(notifications) }, icon('bell'), unreadBadge),
-        h('button', { class: 'account-trigger', type: 'button', onclick: accountMenu, 'aria-label': `Account menu for ${state.me.user.name}` }, h('span', { class: 'who-name' }, state.me.user.name), h('small', { class: 'who-role' }, state.me.user.roles.map(r => r.name).join(' · ')), icon('chevron'))),
+        profile()),
       h('main', {})),
     h('div', { class: 'scrim', onclick: toggle }),
     dock(toggle));
@@ -82,6 +105,10 @@ async function start() {
   document.documentElement.dataset.theme = localStorage.getItem('brimworks-theme') || '';
   state.me = null;
   try { state.me = await api('/me'); } catch { return signIn(start); }
+  loadPreferences();
+  setLanguage(state.lang);
+  const settings = await api('/settings/currency').catch(() => null);
+  state.usdRate = Number(settings?.usd_rate) || 2800;
   if (state.me.user.must_change_password) return choosePassword(start);
   shell();
   // The order screens offer "Recipe" only to people who may write recipes; the recipe view says so.

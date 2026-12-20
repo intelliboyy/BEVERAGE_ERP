@@ -79,7 +79,7 @@ async function main() {
     page.on('console', m => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) problems.push(`${role} console: ${m.text().slice(0, 200)}`); });
     page.on('response', r => { if (r.status() >= 400 && r.url().includes('/api/') && !/\/api\/me$/.test(r.url())) problems.push(`${role} ${r.status()} ${r.request().method()} ${r.url().replace(base, '')}`); });
     await page.goto(base + '/');
-    await page.fill('input[type=email]', `${role}@brimworks.internal`);
+    await page.fill('input[type=email]', `${role}@visio.internal`);
     await page.fill('input[type=password]', password);
     await page.click('form.card button.btn.pri');
     await page.waitForFunction(() => !document.querySelector('input[type=password]'), null, { timeout: 15000 });

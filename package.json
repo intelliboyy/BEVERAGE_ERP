@@ -7,6 +7,7 @@
   "scripts": {
     "setup": "node server/setup.js",
     "seed": "node server/records.js",
+    "seed:large": "node server/records.js --large",
     "seed:full": "node server/seed.js",
     "start": "node server/index.js",
     "test": "node --test tests/*.test.js"

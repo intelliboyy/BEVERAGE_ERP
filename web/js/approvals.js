@@ -1,3 +1,4 @@
+import { approvalDialog } from './stage-report.js';
 // What waits for the signed-in person, what they raised and who holds it now, and their history.
 import { h, api, state, toast, head, card, dialog, format, nice, empty } from './ui.js';
 import { recordHref } from './records.js';
@@ -48,14 +49,11 @@ export async function approvals(ctx) {
   const orders = await api('/orders/network').then(net => new Map((net.orders || []).map(order => [order.id, order])), () => new Map());
   const me = state.me.user.id;
   const decide = (a, decision) => {
-    const text = h('textarea', { placeholder: decision === 'approved' ? 'Optional note for the record' : 'Say why, so the person who raised it can act' });
-    dialog(`${decision === 'approved' ? 'Approve' : 'Reject'}: ${a.title}`, h('div', {},
-      h('p', { class: 'mute' }, `${kindOf(a)} · ${format(a.amount, 'money')} · raised by ${a.requester}`),
-      h('label', { class: 'fld' }, 'Note', text)), async () => {
-      await api(`/approvals/${a.id}`, { method: 'POST', body: { decision, note: text.value } });
+    approvalDialog(a, decision, async note => {
+      await api(`/approvals/${a.id}`, { method: 'POST', body: { decision, note } });
       toast(`${a.title}: ${decision}`);
       await ctx.refresh();
-    }, decision === 'approved' ? 'Approve' : 'Reject');
+    });
   };
   const buttons = a => h('div', { class: 'acts' },
     h('button', { class: 'btn sm pri', onclick: () => decide(a, 'approved') }, 'Approve'),

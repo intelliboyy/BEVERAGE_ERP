@@ -8,7 +8,8 @@ const reports = require('../server/reports');
 const { today } = require('../server/core');
 
 const date = today();
-const ctx = { user: { id: 1, site_id: 1, grants: [{ permission: '*.*.*', scope: 'org' },
+// These cover the cost of recorded history. Freight approval for new orders is in freight.test.js.
+const ctx = { historyImport: true, user: { id: 1, site_id: 1, grants: [{ permission: '*.*.*', scope: 'org' },
   { permission: 'inventory.cost.view', scope: 'org' }], overrides: [] } };
 const add = db.insert;
 let site, product, customer, lot, supplier;

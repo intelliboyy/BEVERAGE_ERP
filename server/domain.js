@@ -259,7 +259,7 @@ function eligible(user, role, record) {
     const manager = record.owner_id && managerOf(record.owner_id);
     return manager ? user.id === manager || user.level === 1 : covers(user, 'hr.leave.approve', record);
   }
-  return user.roles.some(r => r.key === role) && (orgWide(role) || record.site_id === user.site_id);
+  return user.roles.some(r => r.key === role) && (orgWide(role) || rbac.atSite(user, record.site_id));
 }
 
 const approvers = (role, record) => db.all('SELECT id, site_id, department_id FROM users WHERE active = 1').filter(u => eligible(rbac.load(u), role, record));
@@ -466,7 +466,7 @@ function confirmOrder(ctx, so) {
 /** The plant's managers hear about an order that is theirs to prepare. */
 function notifyPlant(ctx, so, siteId) {
   const managers = db.all(`SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
-    WHERE r.key = 'site_manager' AND u.site_id = ? AND u.active = 1`, siteId).map(u => u.id).filter(id => id !== ctx.user.id);
+    WHERE r.key = 'site_manager' AND (u.site_id = ? OR u.all_sites = 1) AND u.active = 1`, siteId).map(u => u.id).filter(id => id !== ctx.user.id);
   const site = db.val('SELECT name FROM sites WHERE id = ?', siteId);
   notify(managers, `Order ${so.number} was assigned to ${String(site).split(' - ').at(-1)}: check the stock`, `#/order/${so.id}`);
 }
@@ -548,9 +548,12 @@ function dispatchOrder(ctx, so, input = {}) {
     WHERE sales_order_id=? ORDER BY a.id`, so.id);
   quantitiesFor(input.quantities, allocations);
   const lines = db.all('SELECT * FROM so_lines WHERE parent_id=? ORDER BY id', so.id);
+  const quantity = allocations.reduce((sum,a) => sum + (input.quantities ? Number(input.quantities[a.id] || 0) : a.qty),0);
+  const estimate = ctx.historyImport === true ? null : require('./freight').approved(so,input,quantity);
   const number = nextNumber('DN');
   const id = db.insert('dispatches', { number, sales_order_id: so.id, site_id: so.site_id, date: today(), created_by: ctx.user.id,
-    transporter: input.transporter, vehicle: input.vehicle, driver: input.driver, expected_on: input.expected_on, client_key: input.client_key || null });
+    started_at: nowIso(), freight_estimate_id: estimate?.id, location_id: estimate?.location_id, vehicle_id: estimate?.vehicle_id,
+    transporter: input.transporter, vehicle: estimate?.plate || input.vehicle, driver: estimate?.driver || input.driver, expected_on: input.expected_on, client_key: input.client_key || null });
   let cost = 0;
   let shipped = 0;
   for (const a of allocations) {
@@ -578,6 +581,14 @@ function dispatchOrder(ctx, so, input = {}) {
   }
   if (!shipped) throw conflict('Choose a reserved quantity to dispatch');
   post(ctx, { memo: 'Dispatch ' + number, lines: [['1220', cost, 0], ['1210', 0, cost]], refType: 'dispatches', refId: id, siteId: so.site_id });
+  if (estimate) {
+    const expense = db.insert('expenses', {number: nextNumber('EX'),date: today(),account_id: account('5600'),amount: estimate.amount,
+      site_id: so.site_id,description: 'Freight ' + number,status: 'approved',created_by: ctx.user.id});
+    APPROVABLE.expenses.onApprove(ctx,db.get('SELECT * FROM expenses WHERE id=?',expense));
+    db.update('dispatches',id,{freight_expense_id:expense});
+    db.update('freight_estimates',estimate.id,{status:'used',dispatch_id:id,version:estimate.version+1});
+    db.run("UPDATE vehicles SET status='in_transit',version=version+1 WHERE id=?",estimate.vehicle_id);
+  }
   if (lines.every(l => l.qty === l.shipped_qty)) return dispatchResult(id, invoiceOrder(ctx, so, input.legacyNumber));
   db.update('sales_orders', so.id, { status: 'part_dispatched', version: so.version + 1 });
   return dispatchResult(id);
@@ -647,7 +658,7 @@ function recipeRequest(ctx, id, body = {}) {
   const rid = db.insert('requests', { number: nextNumber('RQ'), type: 'recipe', site_id: so.site_id, item_id: line.item_id, qty: line.qty, status: 'open', created_by: ctx.user.id,
     sales_order_id: id, description: `New recipe for ${so.number}: ${note}` });
   audit(ctx, 'create', 'requests', rid, { for_order: id });
-  const quality = db.all("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE r.key = 'quality_manager' AND u.active = 1").map(r => r.id);
+  const quality = db.all("SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE (r.key IN ('quality_manager','managing_director') OR (r.key='site_manager' AND (u.site_id=? OR u.all_sites=1))) AND u.active=1", so.site_id).map(r => r.id);
   notify(quality.filter(u => u !== ctx.user.id), `${so.number} needs a new recipe: ${note}`, `#/order/${id}`);
 }
 

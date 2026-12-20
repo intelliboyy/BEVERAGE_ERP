@@ -1,3 +1,4 @@
+import { approvalDialog, decorateOrderForm } from './stage-report.js';
 // The Managing Director's home: which orders are open, where each is, who holds it, whether it is late and what to do.
 // Everything shown comes from the order network and each order's lifecycle; nothing here is typed in or kept as its own status.
 import { h, api, state, attempt, card, chip, dialog, empty, format, resource, tabUrl, toast } from './ui.js';
@@ -32,32 +33,31 @@ const guarded = task => () => {
   return attempt(task).finally(() => { busy = false; });
 };
 
-function decide(id, decision, refresh) {
-  const approve = decision === 'approved';
-  const note = h('textarea', { name: 'note' });
-  dialog(approve ? 'Approve' : 'Reject', h('label', { class: 'fld' }, 'Note', note), async () => {
-    await api(`/approvals/${id}`, { method: 'POST', body: { decision, note: note.value } });
-    toast(approve ? 'Approved' : 'Rejected');
+function decide(row, decision, refresh) {
+  approvalDialog(row, decision, async note => {
+    await api(`/approvals/${row.id}`, { method: 'POST', body: { decision, note } });
+    toast(decision === 'approved' ? 'Approved' : 'Rejected');
     await refresh();
-  }, approve ? 'Approve' : 'Reject');
+  });
 }
 
 function runner(action, refresh, ctx) {
   if (action.kind === 'create') {
     return guarded(async () => {
       if (action.entity === 'recipes' || action.entity === 'recipe_versions') { location.hash = action.href || '#/recipes?new=1'; return; }
-      return openForm(resource(action.entity), null, id => { const to = createDestination(action.entity, id, false); if (to) location.hash = to; else refresh(); }, action.prefill);
+      await openForm(resource(action.entity), null, id => { const to = createDestination(action.entity, id, false); if (to) location.hash = to; else refresh(); }, action.prefill);
+      decorateOrderForm(ctx.orderId, ctx.stage);
     });
   }
   const record = { entity: action.entity, id: action.id, label: action.label };
-  return actionRunner({ state: ctx.state, refresh }, record, { key: action.action ?? action.key, label: action.label, kind: action.kind, approval_id: action.approval_id }, action.prefill || {});
+  return actionRunner({ ...ctx, refresh }, record, { key: action.action ?? action.key, label: action.label, kind: action.kind, approval_id: action.approval_id }, action.prefill || {});
 }
 
 function actionButton(action, refresh, ctx, order) {
   if (!action) return null;
   if (action.entity === 'orders' && action.id == null) action = { ...action, id: order?.id };
   if (action.kind === 'link' && action.href) return h('a', { class: 'btn pri mdh-action', href: action.href }, action.label);
-  return h('button', { type: 'button', class: 'btn pri mdh-action', onclick: runner(action, refresh, ctx) }, action.label);
+  return h('button', { type: 'button', class: 'btn pri mdh-action', onclick: runner(action, refresh, { ...ctx, orderId: order.id, stage: order.at }) }, action.label);
 }
 
 /* ---------- the pieces ---------- */
@@ -164,8 +164,8 @@ function decisions(result, refresh) {
         return h('li', { 'data-key': `d-${row.id}` },
           h('div', { class: 'mdh-dec-text' }, h('b', {}, row.title || 'Decision'), h('small', {}, [row.requester, row.amount != null && amount].filter(Boolean).join(' · '))),
           h('div', { class: 'acts' },
-            h('button', { type: 'button', class: 'btn sm pri', onclick: guarded(async () => decide(row.id, 'approved', refresh)) }, 'Approve'),
-            h('button', { type: 'button', class: 'btn sm', onclick: guarded(async () => decide(row.id, 'rejected', refresh)) }, 'Reject'),
+            h('button', { type: 'button', class: 'btn sm pri', onclick: guarded(async () => decide(row, 'approved', refresh)) }, 'Approve'),
+            h('button', { type: 'button', class: 'btn sm', onclick: guarded(async () => decide(row, 'rejected', refresh)) }, 'Reject'),
             h('a', { class: 'btn sm', href: link }, 'Open')));
       })) : h('p', { class: 'mute empty-state' }, 'You have no decisions waiting.'));
 }

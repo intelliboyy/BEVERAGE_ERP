@@ -17,10 +17,10 @@ const due = addDays(date, 5);
 
 before(() => {
   require('../server/seed').seed({ password: PASSWORD });
-  const ctx = key => ({ user: rbac.load(db.get('SELECT * FROM users WHERE email=?', key + '@brimworks.internal')) });
+  const ctx = key => ({ user: rbac.load(db.get('SELECT * FROM users WHERE email=?', key + '@visio.internal')) });
   [md, plant, other, quality, finance, sales] = ['md', 'plant', 'lubumbashi', 'quality', 'finance', 'sales'].map(ctx);
   site = plant.user.site_id;
-  customer = db.insert('customers', { name: 'River Market' });
+  customer = db.insert('customers', { name: 'River Market', city: 'Matadi' });
   supplier = db.insert('suppliers', { name: 'River Supply' });
   product = db.insert('items', { code: 'RV-F', name: 'River Soda', kind: 'finished', uom: 'case' });
   material = db.insert('items', { code: 'RV-M', name: 'River Sugar', kind: 'raw', uom: 'kg' });
@@ -171,7 +171,7 @@ test('scopes stations, actions and attachments to the viewer and plant', () => {
   assert.equal(readByQuality.order.value ?? null, null);
   assert.equal(readByQuality.costs, null);
   assert.equal(station(readByQuality, 'laboratory').visible, true);
-  assert.throws(() => view(id, { user: rbac.load(db.get("SELECT * FROM users WHERE email='worker@brimworks.internal'")) }), { status: 403 });
+  assert.throws(() => view(id, { user: rbac.load(db.get("SELECT * FROM users WHERE email='worker@visio.internal'")) }), { status: 403 });
   const qualityWithOrderView = { user: { ...quality.user, overrides: [...quality.user.overrides, { effect: 'allow', permission: 'sales.sales_orders.view', scope: 'site' }] } };
   assert.equal(station(view(id, qualityWithOrderView), 'laboratory').visible, true);
   assert.equal(view(id, qualityWithOrderView).documents.length, 1);
@@ -233,6 +233,11 @@ test('follows CRUD allocation, partial dispatch, close short and receipt for a b
   clearOrder(id);
   act(sales, 'sales_orders', id, 'allocate');
   const allocation = db.get('SELECT * FROM allocations WHERE sales_order_id=?', id);
+  const freight = require('../server/freight');
+  const estimate = freight.quote(plant, db.get('SELECT * FROM sales_orders WHERE id=?', id), { qty: 4 });
+  freight.review(plant, estimate.id, {}, true);
+  assert.ok(view(id, finance).stations.find(s => s.key === 'dispatch').next.some(a => a.label === 'Decide the freight'), 'Finance is shown the freight to decide');
+  freight.review(finance, estimate.id, { decision: 'approved', note: 'Agreed' }, false);
   const shipped = act(md, 'sales_orders', id, 'dispatch', { quantities: { [allocation.id]: 4 }, client_key: 'rv-close-short' });
   assert.equal(shipped.invoice_id, undefined);
   assert.equal(position(id).at, 'dispatch');

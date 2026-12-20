@@ -1,7 +1,9 @@
 // Recipes: a product list, a product page with the approved recipe and its versions, and a three-step builder.
 // Everything unsaved lives in ctx.state, so a live refresh never wipes what is being typed.
 import { h, api, head, card, empty, format, nice, toast, state, dialog, attempt } from './ui.js';
-import { sameName } from './fields.js';
+import { pickBox } from './pick.js';
+
+const choices = items => items.map(i => ({ id: i.id, label: i.name, sub: i.uom }));
 
 const GROUPS = [['ingredient', 'Ingredients'], ['packaging', 'Packaging']];
 const SHARES = [['ingredient', 'Ingredients'], ['packaging', 'Packaging'], ['utility', 'Utilities']];
@@ -339,8 +341,8 @@ function wizard(ctx, d, go) {
         h('button', { type: 'button', 'data-key': `rbm-${v}`, 'aria-pressed': String(w.mode === v), disabled: v === 'new' && !d.canCreateItems, onclick: () => set(() => { w.mode = v; }) }, label))),
       d.canCreateItems ? null : h('small', { class: 'mute' }, 'A new product or new item has to be added by a Procurement Manager or the Managing Director.'),
       w.mode === 'existing'
-        ? field('Product', h('select', { value: w.productId, onchange: e => { st.wiz = e.target.value ? loadWiz(d, e.target.value, user) : blankWiz(); ctx.refresh(); } },
-          h('option', { value: '' }, 'Choose a product…'), finished.map(i => h('option', { value: String(i.id) }, `${i.name}${d.recipes?.[i.id]?.length ? '' : ' (no recipe yet)'}`))),
+        ? field('Product', pickBox({ label: 'Product', options: choices(finished), value: choices(finished).find(r => String(r.id) === w.productId) || '',
+          onPick: r => { st.wiz = loadWiz(d, r.id, user); ctx.refresh(); } }).node,
           w.resumed ? `Carrying on with your draft, version ${w.resumed}.` : w.productId && w.rows.length ? 'Starts from the current approved recipe.' : null)
         : h('div', { class: 'rb-grid' },
           txt('name', 'Product name', { placeholder: 'For example RTD Fruit Nectar 12 °Brix, 500 ml PET', required: true }),
@@ -348,9 +350,8 @@ function wizard(ctx, d, go) {
           txt('price', 'List price', { type: 'number', min: 0, step: 'any' }),
           txt('shelf_life_days', 'Shelf life (days)', { type: 'number', min: 0, step: 1 }),
           txt('code', 'Code (optional)', { placeholder: 'Made for you if left empty' })),
-      copyFrom.length ? field('Start from an existing recipe', h('select', {
-        value: '', onchange: e => { if (e.target.value) set(() => { w.rows = linesToRows(d, d.recipes[e.target.value]); }); }
-      }, h('option', { value: '' }, w.rows.length ? 'Replace the lines with another recipe…' : 'Copy the lines of…'), copyFrom.map(i => h('option', { value: String(i.id) }, i.name))), 'Optional. You can change every line in the next step.') : null
+      copyFrom.length ? field('Start from an existing recipe', pickBox({ label: 'Start from an existing recipe', options: choices(copyFrom),
+        onPick: r => set(() => { w.rows = linesToRows(d, d.recipes[r.id]); }) }).node, 'Optional. You can change every line in the next step.') : null
     ];
   } else if (w.step === 1) {
     const n = size(w.batch);
@@ -361,23 +362,19 @@ function wizard(ctx, d, go) {
       const options = d.items.filter(it => (r.group === 'packaging' ? it.kind === 'pack' : it.kind !== 'pack') && String(it.id) !== w.productId);
       const move = dir => set(() => { const j = i + dir; [w.rows[i], w.rows[j]] = [w.rows[j], w.rows[i]]; });
       const nm = r.newItem;
+      const record = choice => {
+        r.typed = choice.name;
+        r.component_id = choice.id ? String(choice.id) : '';
+        r.isNew = choice.isNew;
+        if (r.isNew) nm.name = choice.name;
+      };
+      const component = pickBox({ label: 'Item, line ' + (i + 1), value: r.typed ?? item?.name ?? '', options: choices(options), allowNew: d.canCreateItems,
+        onEdit: record, onPick: choice => { record(choice); ctx.refresh(); } });
+      component.input.addEventListener('change', () => ctx.refresh());
       return h('li', { class: 'rb-line', 'data-key': `rbl-${r.key}` },
         h('div', { class: 'rb-main' },
           h('div', { class: 'pot' },
-            h('input', {
-              type: 'text', list: `rb-items-${r.key}`, autocomplete: 'off', 'aria-label': `Item, line ${i + 1}`, placeholder: 'Pick an item or type a new name', maxlength: 120,
-              value: r.typed ?? item?.name ?? '',
-              oninput: e => {
-                const text = e.target.value;
-                const found = options.find(it => sameName(it.name, text));
-                r.typed = text;
-                r.component_id = found ? String(found.id) : '';
-                r.isNew = Boolean(text.trim()) && !found && d.canCreateItems;
-                if (r.isNew) nm.name = text.trim();
-                ctx.refresh();
-              }
-            }),
-            h('datalist', { id: `rb-items-${r.key}` }, options.map(it => h('option', { value: it.name }, `${it.uom}`))),
+            component.node,
             r.isNew ? h('small', { class: 'mute pot-hint', role: 'status' }, `New: ${nm.name}`)
               : r.typed && !r.component_id ? h('small', { class: 'mute pot-hint', role: 'status' }, 'This item is not in the list. Ask a Procurement Manager or the Managing Director to add it.') : null,
             r.isNew ? h('div', { class: 'rb-new' },

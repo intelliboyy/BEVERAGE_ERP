@@ -1,6 +1,8 @@
 // Form inputs built from the server's field metadata.
 import { h, api, state, toast, dialog, nice, format } from './ui.js';
 
+import { pickBox } from './pick.js';
+
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const round3 = n => Math.round(n * 1000) / 1000;
 const todayIso = () => new Date().toLocaleDateString('en-CA');
@@ -10,8 +12,15 @@ async function input(f, value, resourceKey) {
   const common = { name: f.name, required: f.required };
   if (f.type === 'ref') {
     const inspecting = f.to === 'lots' && resourceKey === 'inspections';
-    const options = await api(`/lookup/${f.to}${inspecting ? `?for=inspection${value ? '&keep=' + Number(value) : ''}` : ''}`);
+    const options = (await api(`/lookup/${f.to}${inspecting ? `?for=inspection${value ? '&keep=' + Number(value) : ''}` : ''}`)) || [];
     if (value != null && !options.some(o => o.id === value)) options.unshift({ id: value, label: `#${value}` });
+    if (options.length > 20) {
+      const kind = ({ sites: 'plants', sales_orders: 'orders' })[f.to] || f.to;
+      const remote = ['plants', 'customers', 'suppliers', 'orders', 'items', 'recipes', 'locations', 'vehicles'].includes(kind);
+      const pick = pickBox({ kind, name: f.name, label: f.label, options: remote ? undefined : options, value: options.find(o => String(o.id) === String(value)) || '' });
+      Object.defineProperty(pick.node, 'value', { get: () => pick.read().id ?? '' });
+      return pick.node;
+    }
     const option = o => h('option', { value: o.id }, o.label);
     const grouped = options.some(o => o.group) ? [...new Set(options.map(o => o.group))].map(g => h('optgroup', { label: g || 'Chosen' }, options.filter(o => o.group === g).map(option))) : options.map(option);
     return h('select', { ...common, value: value ?? '' }, h('option', { value: '' }, 'Choose…'), grouped);
@@ -488,8 +497,32 @@ export async function runAction(key, record, action, done) {
   const detail = types.has('po_receipt') || types.has('component_usage') || shipping ? await api(`/r/${key}/${record.id}`) : null;
   const reservations = shipping && Array.isArray(detail.reservations) && detail.reservations.length ? detail.reservations : null;
   const remaining = reservations ? (detail.record.lines || []).reduce((a, l) => a + Math.max(0, Number(l.qty) - Number(l.shipped_qty || 0)), 0) : null;
-  const fields = [...(reservations ? [{ name: 'quantities', label: 'Quantity to ship from each batch', type: 'dispatch_lines' }] : []), ...action.input].filter(f => f.name !== 'client_key').map(f => (f.name === 'delivered_on' && f.default == null ? { ...f, default: todayIso() } : f));
+  const fields = [...(reservations ? [{ name: 'quantities', label: 'Quantity to ship from each batch', type: 'dispatch_lines' }] : []), ...action.input].filter(f => f.name !== 'client_key' && !(shipping && ['vehicle', 'vehicle_id', 'location_id', 'freight_estimate_id'].includes(f.name))).map(f => (f.name === 'delivered_on' && f.default == null ? { ...f, default: todayIso() } : f));
   const form = await fieldSet(fields, {}, { lines: detail?.record.lines, materials: detail?.materials, planned: Number(detail?.record.qty_planned), reservations, remaining });
+  let shipment;
+  if (shipping) {
+    const [locations, freight] = await Promise.all([api('/orders/' + record.id + '/locations').catch(() => null), api('/orders/' + record.id + '/freight').catch(() => null)]);
+    const stops = Array.isArray(locations) ? locations : locations?.locations || locations?.rows || [];
+    const stop = h('select', { 'aria-label': 'Delivery location' }, h('option', { value: '' }, 'Choose a location'), stops.map(l => h('option', { value: l.location_id ?? l.id }, l.name || l.label)));
+    const preview = h('div', {});
+    const driver = form.control('driver');
+    const vehicle = pickBox({ kind: 'vehicles', name: 'vehicle', label: 'Vehicle or plate', allowNew: true,
+      onEdit: () => { preview.replaceChildren(); if (driver) driver.value = ''; show(); },
+      onPick: async ({ row }) => {
+        const v = row.extra || {};
+        preview.replaceChildren(h('b', {}, v.plate), h('p', {}, v.summary), v.photo ? h('img', { src: v.photo, alt: row.label, width: 120 }) : null);
+        show();
+        let person = v.driver;
+        if (person == null) person = (await api('/r/vehicles/' + row.id).catch(() => null))?.record?.driver;
+        if (driver && vehicle.read().id === row.id) driver.value = person || '';
+      } });
+    const status = h('p', { role: 'status' });
+    const approved = () => (freight?.estimates || []).find(e => e.status === 'approved' && (!stop.value || String(e.location_id) === stop.value) && (!vehicle.read().id || Number(e.vehicle_id) === Number(vehicle.read().id)));
+    function show() { const e = approved(); status.textContent = !freight ? 'Freight approval information is unavailable.' : e ? 'Approved freight: ' + format(e.amount, 'money') : 'Freight approval is still missing.'; }
+    stop.addEventListener('change', show); show();
+    form.node.append(h('label', { class: 'fld' }, 'Delivery location', stop), h('label', { class: 'fld' }, 'Vehicle or plate', vehicle.node), preview, status);
+    shipment = () => ({ vehicle: vehicle.read().row?.extra?.plate || vehicle.read().name, vehicle_id: vehicle.read().id, location_id: Number(stop.value) || null, freight_estimate_id: approved()?.id ?? null });
+  }
   const label = ATTACH[`${key}:${action.key}`];
   const file = label ? filePicker(label) : null;
   const dispatchKey = key === 'sales_orders' && action.key === 'dispatch' ? crypto.randomUUID() : null;
@@ -508,6 +541,7 @@ export async function runAction(key, record, action, done) {
   dialog(action.label, h('div', {}, action.note ? h('p', { class: 'mute' }, action.note) : null, balanceNode, form.node, file?.node), async () => {
     if (!form.check() || file?.check() === false) throw new Error('Some fields need attention. They are marked below.');
     const input = form.read();
+    if (shipment) Object.assign(input, shipment());
     if (dispatchKey && !input.client_key) input.client_key = dispatchKey;
     try { await send(input); } catch (e) { form.blame(e.message); throw e; }
     await file?.send(key, record.id);

@@ -96,8 +96,12 @@ function load(user) {
     db.all('SELECT permission, scope FROM role_permissions WHERE role_id = ?', r.id).map(g => ({ ...g, limit: r.approval_limit }))
   );
   const overrides = db.all('SELECT permission, effect, scope FROM user_overrides WHERE user_id = ?', user.id);
+  // One manager for every plant: what the role allows at its own plant, this user may do at all of them.
+  const all_sites = Boolean(db.val('SELECT all_sites FROM users WHERE id = ?', user.id));
+  if (all_sites) grants.push(...grants.filter(g => g.scope === 'site').map(g => ({ ...g, scope: 'org' })));
   return {
     ...user,
+    all_sites,
     roles: roles.map(r => ({ key: r.key, name: r.name, level: r.level })),
     level: Math.min(99, ...roles.map(r => r.level)),
     grants,
@@ -116,6 +120,9 @@ function scopes(user, permission) {
   for (const o of user.overrides) if (o.effect === 'allow' && covered(o.permission, permission)) out.add(o.scope);
   return out;
 }
+
+/** Whether a plant is one this user looks after. */
+const atSite = (user, siteId) => user.all_sites || siteId === user.site_id;
 
 const can = (user, permission) => scopes(user, permission).size > 0;
 
@@ -157,4 +164,4 @@ function scopeWhere(user, permission, shape = {}) {
   return parts.length ? { sql: `(${parts.join(' OR ')})`, params } : { sql: '0', params: [] };
 }
 
-module.exports = { SCOPES, ACTIONS, EXPLICIT, syncRoles, load, matches, scopes, can, require: require_, approvalLimit, scopeWhere };
+module.exports = { SCOPES, ACTIONS, EXPLICIT, syncRoles, load, matches, scopes, can, atSite, require: require_, approvalLimit, scopeWhere };

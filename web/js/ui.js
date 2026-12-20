@@ -1,5 +1,19 @@
 // DOM builders, API client, formatting and shared widgets. No data is ever parsed as HTML.
-export const state = { me: null, approvals: { visible: false, count: 0 } };
+import { t } from './i18n.js';
+export const state = { currency: null, lang: 'en', usdRate: 2800, me: null, approvals: { visible: false, count: 0 } };
+const options = { lang: ['en', 'fr'], currency: ['USD', 'INR', 'CDF'] };
+const preferenceKey = key => 'erp-' + state.me.user.id + '-' + key;
+export function loadPreferences() {
+  for (const [key, allowed] of Object.entries(options)) {
+    const saved = localStorage.getItem(preferenceKey(key));
+    state[key] = allowed.includes(saved) ? saved : key === 'lang' ? 'en' : baseCurrency();
+  }
+}
+export function savePreference(key, value) {
+  if (!options[key]?.includes(value)) return;
+  localStorage.setItem(preferenceKey(key), value);
+  state[key] = value;
+}
 const COMMANDS = [];
 export const registerCommand = command => COMMANDS.push(command);
 /** The menu module sets `palette.source` to the places the search box may open for this person. */
@@ -16,9 +30,9 @@ function build(el, props, children) {
       (el.handlers ||= {})[k.slice(2)] = v;
       el.addEventListener(k.slice(2), relay);
     } else if (k === 'value') el.value = v;
-    else el.setAttribute(k, v === true ? '' : v);
+    else el.setAttribute(k, v === true ? '' : (k === 'aria-label' || k === 'title' || k.startsWith('place')) ? t(v) : v);
   }
-  for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : t(String(c)));
   return el;
 }
 export function h(tag, props, ...children) {
@@ -42,10 +56,10 @@ export function newTabSession() {
 }
 if (!tab) { tab = newId(); sessionStorage.setItem('erp-tab', tab); }
 /** Adds this tab to an address the browser opens itself, such as a download. */
-export const tabUrl = url => `${url}${url.includes('?') ? '&' : '?'}tab=${tab}`;
+export const tabUrl = url => `${url}${url.includes('?') ? '&' : '?'}tab=${tab}&lang=${state.lang}&cur=${state.currency || baseCurrency()}`;
 
 export async function api(path, { method = 'GET', body, raw } = {}) {
-  const headers = { 'x-erp-tab': tab };
+  const headers = { 'x-erp-tab': tab, lang: state.lang, cur: state.currency || baseCurrency() };
   if (unclaimed) headers['x-erp-new-tab'] = '1';
   if (state.me) headers['x-csrf-token'] = state.me.csrf;
   if (body !== undefined && !raw) headers['content-type'] = 'application/json';
@@ -54,17 +68,22 @@ export async function api(path, { method = 'GET', body, raw } = {}) {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && state.me) location.reload();
-    throw Object.assign(new Error(json.error?.message || `Request failed (${res.status})`), { status: res.status });
+    throw Object.assign(new Error(t(json.error?.message || `Request failed (${res.status})`)), { status: res.status });
   }
   return json.data;
 }
 
+export function photoFallback(event) {
+  const img = event.currentTarget;
+  const match = /\/img\/(people|vehicles)\/(\w+)\.jpg$/.exec(img.src);
+  if (match) img.src = '/img/' + match[1] + '-' + match[2] + '.png';
+}
 export const resource = key => state.me?.resources?.find(r => r.key === key);
 
 let toastTimer;
 export function toast(message, error) {
   const el = document.getElementById('toast');
-  el.textContent = message;
+  el.textContent = t(message);
   el.className = error ? 'on err' : 'on';
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el.className = ''), 4000);
@@ -86,11 +105,24 @@ export const nice = v => {
 };
 const quantityFormats = { INR: new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 }), CDF: new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }) };
 const baseCurrency = () => state.me?.base_currency || 'INR';
+const unitsPerDollar = () => ({ USD: 1, CDF: state.usdRate, INR: 83, AED: 83 / 22.7, GBP: 83 / 106.5 });
+export function convert(value, from, to) {
+  const rates = unitsPerDollar();
+  return from === to ? Number(value) : Number(value) / rates[from] * rates[to];
+}
+export function moneyInput(valueInBase) {
+  const currency = state.currency || baseCurrency();
+  const initial = valueInBase == null || valueInBase === '' ? '' : convert(valueInBase, 'CDF', currency).toFixed(2);
+  const input = h('input', { type: 'number', step: 'any', value: initial, 'aria-label': currency });
+  input.readBase = () => input.value === initial ? valueInBase : input.value === '' ? null : convert(input.value, currency, 'CDF');
+  return input;
+}
 const money = (v, currency) => currency === 'CDF'
   ? 'CDF ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   : new Intl.NumberFormat(baseCurrency() === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency, maximumFractionDigits: 2 }).format(v);
-export const short = v => {
-  const currency = baseCurrency();
+export const short = (v, from = baseCurrency()) => {
+  const currency = state.currency || baseCurrency();
+  v = convert(v, from, currency);
   const scales = currency === 'INR' ? [[1e7, 'Cr'], [1e5, 'L']] : [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
   for (const [scale, suffix] of scales) {
     if (Math.abs(v) >= scale) return (currency === 'INR' ? '₹' : currency + ' ') + (v / scale).toFixed(2) + ' ' + suffix;
@@ -102,7 +134,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const day = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v)); return m && +m[2] >= 1 && +m[2] <= 12 ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : String(v); };
 export const format = (v, type, currency = baseCurrency()) => {
   if (v == null || v === '') return '–';
-  if (type === 'money') return money(v, currency);
+  if (type === 'money') return money(convert(v, currency, state.currency || currency), state.currency || currency);
   if (type === 'number' || type === 'stock') return quantityFormats[baseCurrency()].format(v);
   if (type === 'percent') return quantityFormats[baseCurrency()].format(v) + '%';
   if (type === 'bool') return v ? 'Yes' : 'No';
@@ -207,6 +239,7 @@ export function table(columns, rows, { totals, href, sort, onSort, currency } = 
   const cell = (row, c) => {
     const v = row._labels?.[c.key] ?? row[c.key];
     if (c.render) return c.render(row);
+    if (typeof v === 'string' && (row._labels?.[c.key] != null || ['text', 'textarea', 'email'].includes(c.type))) return document.createTextNode ? document.createTextNode(v) : v;
     if (c.type === 'status' || c.key === 'status') return v ? chip(v) : '–';
     return c.type === 'select' && v ? nice(v).replace(/^./, x => x.toUpperCase()) : format(v, c.type, currency || row.currency || baseCurrency());
   };

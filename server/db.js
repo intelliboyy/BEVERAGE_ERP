@@ -118,6 +118,11 @@ CREATE TABLE IF NOT EXISTS order_signoffs(id INTEGER PRIMARY KEY, sales_order_id
   user_id INTEGER NOT NULL REFERENCES users(id), result TEXT NOT NULL CHECK(result IN('pass','fail')), note TEXT, at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_signoffs_order ON order_signoffs(sales_order_id, stage);
 
+CREATE TABLE IF NOT EXISTS locations(id INTEGER PRIMARY KEY,customer_id INTEGER REFERENCES customers(id),name TEXT NOT NULL,address TEXT,city TEXT,state TEXT,lat REAL,lon REAL,uses INTEGER NOT NULL DEFAULT 0,last_used_at TEXT,created_by INTEGER REFERENCES users(id),version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS order_locations(id INTEGER PRIMARY KEY,sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id) ON DELETE CASCADE,location_id INTEGER NOT NULL REFERENCES locations(id),qty REAL CHECK(qty>0),seq INTEGER NOT NULL, UNIQUE(sales_order_id,location_id));
+CREATE TABLE IF NOT EXISTS vehicles(id INTEGER PRIMARY KEY,plate TEXT NOT NULL UNIQUE,name TEXT NOT NULL,type TEXT NOT NULL,photo TEXT,capacity_kg REAL NOT NULL CHECK(capacity_kg>0),fuel_l_per_100km REAL NOT NULL CHECK(fuel_l_per_100km>0),condition_pct REAL NOT NULL CHECK(condition_pct BETWEEN 0 AND 100),fixed_cost INTEGER NOT NULL DEFAULT 0,driver TEXT,status TEXT NOT NULL DEFAULT 'available' CHECK(status IN('available','reserved','in_transit','maintenance')),home_site_id INTEGER NOT NULL REFERENCES sites(id),summary TEXT,version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS freight_estimates(id INTEGER PRIMARY KEY,number TEXT NOT NULL UNIQUE,sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id),site_id INTEGER NOT NULL REFERENCES sites(id),location_id INTEGER REFERENCES locations(id),vehicle_id INTEGER REFERENCES vehicles(id),qty REAL NOT NULL,distance_km REAL NOT NULL,amount INTEGER NOT NULL,breakdown TEXT NOT NULL,route TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN('draft','pending_approval','approved','rejected','used')),dispatch_id INTEGER UNIQUE REFERENCES dispatches(id),created_by INTEGER REFERENCES users(id),forwarded_by INTEGER REFERENCES users(id),decided_by INTEGER REFERENCES users(id),note TEXT,version INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX IF NOT EXISTS ix_estimate_order ON freight_estimates(sales_order_id,status);
 CREATE INDEX IF NOT EXISTS ix_lots_item ON lots(item_id, site_id, status);
 CREATE INDEX IF NOT EXISTS ix_checks_order ON stock_checks(sales_order_id);
 CREATE INDEX IF NOT EXISTS ix_moves_ref ON stock_moves(ref_type, ref_id);
@@ -129,6 +134,8 @@ CREATE INDEX IF NOT EXISTS ix_audit_entity ON audit_log(entity, entity_id);
 /* Columns added after the first release, so existing databases gain them on start. */
 const excise = { excise_rate: 'REAL NOT NULL DEFAULT 0', excise: 'INTEGER NOT NULL DEFAULT 0' };
 const ADDED = {
+  dispatches: { location_id: 'INTEGER REFERENCES locations(id)', vehicle_id: 'INTEGER REFERENCES vehicles(id)', freight_estimate_id: 'INTEGER REFERENCES freight_estimates(id)', started_at: 'TEXT' },
+  users: { photo: 'TEXT', all_sites: 'INTEGER NOT NULL DEFAULT 0' },
   so_lines: { ...excise, shipped_qty: 'REAL NOT NULL DEFAULT 0', recipe_version_id: 'INTEGER REFERENCES recipe_versions(id)' },
   po_lines: excise, quotation_lines: excise,
   items: { category: 'TEXT', excise_rate: 'REAL NOT NULL DEFAULT 0' },
@@ -138,7 +145,7 @@ const ADDED = {
   requests: { sales_order_id: 'INTEGER REFERENCES sales_orders(id)', supplier_id: 'INTEGER REFERENCES suppliers(id)', quote_id: 'INTEGER REFERENCES request_quotes(id)' },
   sales_orders: { settled_at: 'TEXT', settled_by: 'INTEGER REFERENCES users(id)' },
   recipe_versions: { sales_order_id: 'INTEGER REFERENCES sales_orders(id)' },
-  sites: { rccm: 'TEXT', address: 'TEXT', country: "TEXT NOT NULL DEFAULT 'IN'", tax_id: 'TEXT', currency: "TEXT NOT NULL DEFAULT 'INR'" },
+  sites: { lat: 'REAL', lon: 'REAL', rccm: 'TEXT', address: 'TEXT', country: "TEXT NOT NULL DEFAULT 'IN'", tax_id: 'TEXT', currency: "TEXT NOT NULL DEFAULT 'INR'" },
   customers: { address: 'TEXT', country: "TEXT NOT NULL DEFAULT 'IN'" },
   suppliers: { country: "TEXT NOT NULL DEFAULT 'IN'" },
   invoices: { excise: 'INTEGER NOT NULL DEFAULT 0', usd_rate: 'REAL', fiscal_status: "TEXT NOT NULL DEFAULT 'pending'", fiscal_device: 'TEXT', fiscal_code: 'TEXT', currency: "TEXT NOT NULL DEFAULT 'INR'", fx_rate: 'REAL NOT NULL DEFAULT 1', tax_breakdown: "TEXT NOT NULL DEFAULT '[]'" },
@@ -152,6 +159,10 @@ function migrate() {
   for (const [table, columns] of Object.entries(ADDED)) {
     const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
     for (const [name, type] of Object.entries(columns)) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+  // Search sorts by name. Databases from before a column existed go without its index.
+  for (const [table, column] of [['locations','name'],['customers','name'],['suppliers','name'],['items','name'],['sites','name'],['vehicles','name'],['sales_orders','number']]) {
+    if (get(`SELECT 1 FROM pragma_table_info('${table}') WHERE name=?`, column)) db.exec(`CREATE INDEX IF NOT EXISTS ix_${table}_${column} ON ${table}(${column} COLLATE NOCASE)`);
   }
   if (recoverSubmitters) db.exec(`
     UPDATE approvals AS a SET submitted_by=COALESCE((

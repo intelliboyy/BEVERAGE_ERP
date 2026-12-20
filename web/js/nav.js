@@ -32,6 +32,7 @@ const maintenance = [screen('/equipment', 'Equipment health', can('equipment')),
 const sales = [records('customers', 'Customers'), records('quotations', 'Quotations'), records('sales_orders', 'Orders'), records('invoices', 'Invoices')];
 const supply = [records('requests', 'Requests'), records('purchase_orders', 'Purchase orders'), records('suppliers', 'Suppliers'), records('items', 'Items'), records('lots', 'Batches'), records('stock_moves', 'Movements')];
 const people = [records('employees', 'People'), records('attendance', 'Attendance'), records('leave', 'Leave'), records('payroll_runs', 'Payroll'), records('payslips', 'Payslips')];
+const freight = screen('/freight', 'Freight & Dispatch');
 const currency = screen('/currency', 'Currency', () => resource('accounts')?.can.edit);
 const finance = [records('expenses', 'Expenses'), records('payments', 'Payments'), records('accounts', 'Accounts'), records('journals', 'Ledger entries'), records('supplier_bills', 'Supplier bills'), currency, screen('/reports', 'Reports', () => state.me?.reports?.length)];
 const admin = [screen('/users', 'Users', can('users')), screen('/roles', 'Roles', can('roles')), screen('/rules', 'Approval rules', can('rules')), records('sites', 'Sites'), records('departments', 'Departments'), screen('/integrations', 'Integrations', can('integrations'))];
@@ -50,12 +51,12 @@ const focusedAreas = () => {
   return {
     md: [home, mine, approvals,
       area('Plants and forecast', 'var(--red)', [screen('/plant', 'Live plant', can('plant')), screen('/schedule', 'Schedule', can('plant')), screen('/forecast', 'Forecast')]),
-      area('Map', 'var(--blue)', [screen('/geo', 'Map', () => resource('customers')?.can.view || resource('suppliers')?.can.view)]),
+      area('Map', 'var(--blue)', [screen('/geo', 'Map', () => resource('customers')?.can.view || resource('suppliers')?.can.view), freight]),
       recipes, area('All records', 'var(--mute)', [screen('/all', 'All records')])],
     plant: [home, mine,
       area('Materials and purchasing', 'var(--amber)', [records('requests', 'Requests'), records('purchase_orders', 'Purchase orders'), records('items', 'Materials'), records('lots', 'Batches')]),
       area('Production', 'var(--red)', [screen('/plant', 'Live plant', can('plant')), screen('/schedule', 'Schedule', can('plant')), records('work_orders', 'Work orders'), records('production_lines', 'Lines')]),
-      area('Dispatch', 'var(--green)', [records('dispatches', 'Shipments'), report('unbilled_dispatches', 'Not yet billed')]),
+      area('Dispatch', 'var(--green)', [freight, records('dispatches', 'Shipments'), report('unbilled_dispatches', 'Not yet billed')]),
       recipes],
     finance: [home, mine, approvals,
       area('Supplier bills', 'var(--amber)', [records('supplier_bills', 'Supplier bills'), records('purchase_orders', 'Purchase orders')]),
@@ -138,7 +139,7 @@ export function areaTitle(route) {
   const group = visible().find(g => g.tabs.some(t => covers(t.path, UNDER[route.split('/')[1]] ?? route)));
   if (group) return group.label;
   const [page, key] = route.split('/').filter(Boolean);
-  const text = String((page === 'r' ? key : page) || 'Brimworks').replaceAll('_', ' ');
+  const text = String((page === 'r' ? key : page) || 'VISIO-IT').replaceAll('_', ' ');
   return text[0].toUpperCase() + text.slice(1);
 }
 

@@ -211,10 +211,36 @@ function pdf(t) {
   return Buffer.from(body, 'latin1');
 }
 
+// Route callers pass lang and cur on the table. Invoice amounts retain their statutory currency.
+function presentation(table) {
+  if (!table.cur && table.lang !== 'fr') return table;
+  const labels = table.lang === 'fr' ? require('../config/fr.json') : {};
+  const tr = value => Object.hasOwn(labels, value) ? labels[value] : value;
+  const source = table.currency || fx.base();
+  const currency = ['USD', 'CDF', 'INR'].includes(table.cur) && !/^Tax Invoice /.test(table.title) ? table.cur : source;
+  const rates = new Map([[currency, 1]]);
+  function scale(from) {
+    if (!rates.has(from)) rates.set(from, fx.rate(from) / fx.rate(currency));
+    return rates.get(from);
+  }
+  const columns = table.columns.map(c => ({ ...c, label: tr(c.label) + (c.type === 'money' && currency !== source ? ' (' + currency + ')' : '') }));
+  const row = r => {
+    const out = { ...r };
+    for (const c of columns) {
+      if (c.type === 'money' && isNum(r[c.key])) out[c.key] = Math.round(r[c.key] * scale(r.currency || source) * 100) / 100;
+      if (c.type === 'status') out[c.key] = tr(r[c.key]);
+    }
+    return out;
+  };
+  return { ...table, columns, currency, title: tr(table.title), subtitle: table.subtitle?.replace('Amounts in ' + source, (table.lang === 'fr' ? 'Montants en ' : 'Amounts in ') + currency),
+    rows: table.rows.map(row), totals: table.totals && row(table.totals), meta: table.meta?.map(([k,v]) => [tr(k), v]),
+    summary: table.summary?.map(([k,v]) => [tr(k), isNum(v) ? v * scale(source) : v]) };
+}
+
 const FORMATS = {
-  csv: { make: csv, mime: 'text/csv; charset=utf-8' },
-  xlsx: { make: xlsx, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-  pdf: { make: pdf, mime: 'application/pdf' }
+  csv: { make: t => csv(presentation(t)), mime: 'text/csv; charset=utf-8' },
+  xlsx: { make: t => xlsx(presentation(t)), mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  pdf: { make: t => pdf(presentation(t)), mime: 'application/pdf' }
 };
 
 module.exports = { csv, xlsx, pdf, FORMATS, COMPANY };

@@ -771,7 +771,7 @@ function plant(user) {
       .map(o => ({
         ...o, total: o.total / 100,
         canAllocate: ['draft', 'pending_approval', 'approved', 'rejected'].includes(o.status) && rbac.can(user, 'procurement.purchase_orders.allocate'),
-        canAnswer: o.allocation === 'pending' && o.site_id === user.site_id && rbac.scopes(user, 'procurement.purchase_orders.accept').has('site')
+        canAnswer: o.allocation === 'pending' && rbac.atSite(user, o.site_id) && rbac.scopes(user, 'procurement.purchase_orders.accept').has('site')
       }));
   }
   const sites = db.all('SELECT id, name FROM sites ORDER BY id');
@@ -932,4 +932,4 @@ function dashboard(user) {
 }
 const byPersonShape = { site: 't.site_id', department: 't.department_id', owner: '(SELECT user_id FROM employees e WHERE e.id = t.employee_id)' };
 
-module.exports = { REPORTS, catalog, runReport, listTable, documentTable, dashboard, plant, seesPlant, approvalSummary, qualitySummary };
+module.exports = { homeKind, REPORTS, catalog, runReport, listTable, documentTable, dashboard, plant, seesPlant, approvalSummary, qualitySummary };

@@ -10,6 +10,7 @@ const crud = require('./crud');
 const domain = require('./domain');
 const rules = require('./rules');
 const reports = require('./reports');
+const { homeCharts } = require('./home-charts');
 const visio = require('./visio');
 const lines = require('./lines');
 const documents = require('./documents');
@@ -28,9 +29,11 @@ const fx = require('./fx');
 const { FORMATS } = require('./exports');
 const { ApiError, bad, forbidden, notFound, conflict, today, nowIso, audit } = require('./core');
 
+const destinations = require('./destinations');
+const freight = require('./freight');
 const WEB = path.join(db.ROOT, 'web');
 const SECURE_COOKIE = process.env.ERP_SECURE_COOKIE === '1';
-const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png' };
+const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png', jpg: 'image/jpeg' };
 // The original plant demo, served unchanged to signed-in users. Only these paths are exposed.
 const DEMO = /^\/demo\/(index\.html|app\.js|client-stories\.js|(core|data|modules|simulation)\/[\w-]+\.js|styles\/([\w-]+\/)?[\w-]+\.css)?$/;
 
@@ -107,7 +110,7 @@ const route = (method, pattern, handler, opts = {}) =>
   routes.push({ method, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$'), handler, ...opts });
 
 const me = ctx => ({
-  user: { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email, roles: ctx.user.roles, level: ctx.user.level, site_id: ctx.user.site_id, department_id: ctx.user.department_id, org_access: ctx.user.grants.some(g => g.scope === 'org'), must_change_password: ctx.user.must_change_password },
+  user: { photo: ctx.user.photo || null, employee: db.get(`SELECT e.code,e.designation,s.name site,d.name department,e.join_date FROM employees e JOIN sites s ON s.id=e.site_id JOIN departments d ON d.id=e.department_id WHERE e.user_id=?`, ctx.user.id) || null, id: ctx.user.id, name: ctx.user.name, email: ctx.user.email, roles: ctx.user.roles, level: ctx.user.level, site_id: ctx.user.site_id, department_id: ctx.user.department_id, org_access: ctx.user.grants.some(g => g.scope === 'org'), must_change_password: ctx.user.must_change_password },
   base_currency: fx.base?.() || db.val("SELECT value FROM settings WHERE key='base_currency'") || 'INR',
   csrf: ctx.csrf,
   resources: crud.meta(ctx.user),
@@ -148,6 +151,7 @@ route('GET', '/api/me', ctx => me(ctx), { evenIfPasswordStale: true });
 route('POST', '/api/auth/password', (ctx, p, body) => { auth.changePassword(ctx, body.current, body.next); return {}; }, { evenIfPasswordStale: true });
 
 route('GET', '/api/dashboard', ctx => reports.dashboard(ctx.user));
+route('GET', '/api/home/charts', ctx => homeCharts(ctx.user));
 route('GET', '/api/plant', ctx => reports.plant(ctx.user));
 route('POST', '/api/visio/ask', (ctx, p, body) => visio.ask(ctx, body));
 route('GET', '/api/visio/docs', ctx => visio.listDocs(ctx));
@@ -186,16 +190,24 @@ route('PATCH', '/api/r/:key/:id', (ctx, p, body) => crud.edit(ctx, p.key, p.id, 
 route('DELETE', '/api/r/:key/:id', (ctx, p) => crud.remove(ctx, p.key, p.id));
 route('POST', '/api/r/:key/:id/actions/:action', (ctx, p, body) => crud.act(ctx, p.key, p.id, p.action, body));
 
+/** Reading language and currency of a download, from the address or a header. Anything else is ignored. */
+const view = (req, query) => {
+  const pick = (name, allowed) => [query[name], req.headers[name]].find(v => allowed.includes(v));
+  return { lang: pick('lang', ['en', 'fr']), cur: pick('cur', ['USD', 'INR', 'CDF']) };
+};
 route('GET', '/api/export/:key', (ctx, p, body, req, res, query) => {
   const format = Object.hasOwn(FORMATS, query.format) ? query.format : 'csv';
   const table = reports.listTable(ctx, p.key, query);
   audit(ctx, 'export', p.key, null, { format });
-  attachment(res, fileName(`${p.key}-${today()}`) + '.' + format, FORMATS[format].mime, FORMATS[format].make({ ...table, by: ctx.user.name }));
+  attachment(res, fileName(`${p.key}-${today()}`) + '.' + format, FORMATS[format].mime, FORMATS[format].make({ ...table, ...view(req, query), by: ctx.user.name }));
 });
 route('GET', '/api/print/:key/:id', (ctx, p, body, req, res, query) => {
   const table = reports.documentTable(ctx, p.key, p.id);
   audit(ctx, 'print', p.key, Number(p.id));
-  attachment(res, fileName(table.name) + '.pdf', 'application/pdf', FORMATS.pdf.make({ ...table, by: ctx.user.name }), query.inline === '1');
+  const shown = view(req, query);
+  // A customer invoice keeps its legal currency: CDF with the USD value beside it.
+  if (p.key === 'invoices') delete shown.cur;
+  attachment(res, fileName(table.name) + '.pdf', 'application/pdf', FORMATS.pdf.make({ ...table, ...shown, by: ctx.user.name }), query.inline === '1');
 });
 route('GET', '/api/reports/:key', (ctx, p, body, req, res, query) => {
   const report = reports.runReport(ctx.user, p.key, query);
@@ -203,7 +215,7 @@ route('GET', '/api/reports/:key', (ctx, p, body, req, res, query) => {
   if (!Object.hasOwn(FORMATS, query.format)) throw bad('Format must be csv, xlsx or pdf');
   rbac.require(ctx.user, `${report.permission}.export`);
   audit(ctx, 'export', 'report:' + p.key, null, { format: query.format });
-  attachment(res, fileName(`${p.key}-${today()}`) + '.' + query.format, FORMATS[query.format].mime, FORMATS[query.format].make({ ...report, by: ctx.user.name }));
+  attachment(res, fileName(`${p.key}-${today()}`) + '.' + query.format, FORMATS[query.format].mime, FORMATS[query.format].make({ ...report, ...view(req, query), by: ctx.user.name }));
 });
 
 route('GET', '/api/documents/:key/:id', (ctx, p) => documents.list(ctx, p.key, p.id));
@@ -244,7 +256,7 @@ function visibleOrder(ctx, id) {
   // Quality reads the orders it must sign, without the money.
   if (!rbac.can(ctx.user, 'sales.sales_orders.view') && rbac.can(ctx.user, 'quality.orders.view')) {
     const row = db.get('SELECT * FROM sales_orders WHERE id = ?', Number(id));
-    if (!row) throw notFound();
+    if (!row || !domain.covers(ctx.user,'quality.orders.view',row)) throw notFound();
     return row;
   }
   rbac.require(ctx.user, 'sales.sales_orders.view');
@@ -257,6 +269,26 @@ route('GET', '/api/orders/network', (ctx, p, body, req, res, query) => {
   const scopes = rbac.scopes(ctx.user, 'sales.sales_orders.view');
   if (!scopes.has('org') && query.site && Number(query.site) !== ctx.user.site_id) throw notFound();
   return lifecycle.network(ctx, query);
+});
+const salesOrder = (ctx,id) => crud.find(ctx,crud.resource('sales_orders'),destinations.id(id));
+route('GET', '/api/search/:kind', (ctx,p,b,req,res,q) => destinations.search(ctx,p.kind,q));
+route('GET', '/api/locations/suggest', (ctx,p,b,req,res,q) => destinations.suggest(ctx,q));
+route('POST', '/api/locations', (ctx,p,b) => destinations.create(ctx,b));
+route('GET', '/api/nearest-plant', (ctx,p,b,req,res,q) => destinations.nearest(ctx,q));
+route('GET', '/api/orders/:id/locations', (ctx,p) => destinations.forOrder(salesOrder(ctx,p.id)));
+route('GET', '/api/orders/:id/freight', (ctx,p) => freight.list(ctx,salesOrder(ctx,p.id)));
+route('POST', '/api/orders/:id/freight/estimate', (ctx,p,b) => db.tx(() => freight.quote(ctx,salesOrder(ctx,p.id),b)));
+route('POST', '/api/freight/:id/forward', (ctx,p,b) => db.tx(() => freight.review(ctx,p.id,b,true)));
+route('POST', '/api/freight/:id/decide', (ctx,p,b) => db.tx(() => freight.review(ctx,p.id,b,false)));
+route('GET', '/api/freight/overview', ctx => freight.overview(ctx));
+route('GET', '/api/orders/:id/report', (ctx,p,b,req,res,q) => {
+  const order = visibleOrder(ctx,p.id);
+  if (!fs.existsSync(path.join(__dirname,'stage-report.js'))) throw notFound('Stage report is unavailable');
+  return require('./stage-report').report(ctx,order.id,q.stage);
+});
+route('GET', '/api/reasons', () => {
+  if (!fs.existsSync(path.join(db.ROOT,'config','reasons.json'))) throw notFound('Decision reasons are unavailable');
+  return require('../config/reasons.json');
 });
 route('GET', '/api/orders/:id/lifecycle', (ctx, p) => lifecycle.order(ctx, visibleOrder(ctx, p.id).id));
 route('GET', '/api/orders/:id/costs', (ctx, p) => {
@@ -330,7 +362,7 @@ function serveStatic(req, res, url, session) {
     csp = DEMO_CSP;
   } else {
     const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-    if (!/^(index\.html|(js|css)\/[\w-]+\.(js|css)|fonts\/[\w-]+\.woff2|vendor\/leaflet\/(leaflet\.(js|css)|images\/[\w-]+\.png))$/.test(rel)) throw notFound();
+    if (!/^(index\.html|(js|css)\/[\w-]+\.(js|css)|img\/(people\/|vehicles\/)?[\w-]+\.(png|svg|jpg)|fonts\/[\w-]+\.woff2|vendor\/leaflet\/(leaflet\.(js|css)|images\/[\w-]+\.png))$/.test(rel)) throw notFound();
     file = path.join(WEB, rel);
   }
   if (!fs.existsSync(file)) throw notFound();
