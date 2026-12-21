@@ -16,3 +16,8 @@ dialog.sheet.oj-new { width: min(796px, calc(100vw - 24px)); margin: auto; borde
 .oj-new legend .danger { border: 1px solid currentColor }
 .oj-new legend .danger:disabled { color: var(--mute); cursor: default }
 .order-pin { height: 360px; position: relative; z-index: 0; margin: .5rem 0 }
+
+/* the tax lines read across, and the buttons stay in view while the form scrolls */
+.oj-new .oj-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.oj-new .sheet-actions { position: sticky; bottom: -18px; z-index: 1; background: var(--glass-sheet); }
+.order-role[hidden] { display: none; }

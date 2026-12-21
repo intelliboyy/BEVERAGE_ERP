@@ -121,10 +121,19 @@ export function moneyInput(valueInBase) {
   input.readBase = () => input.value === initial ? valueInBase : input.value === '' ? null : convert(input.value, currency, baseCurrency());
   return input;
 }
+// Congolese francs are shown whole ("CDF 130,412"); the stored value keeps its cents.
 const money = (v, currency) => currency === 'CDF'
-  ? 'CDF ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  ? 'CDF ' + (Math.round(Number(v)) || 0).toLocaleString('en-US')
   : new Intl.NumberFormat(baseCurrency() === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency, maximumFractionDigits: 2 }).format(v);
-setAmountDisplay(n => { const to = state.currency || baseCurrency(); return to === 'CDF' || !Number.isFinite(n) ? null : money(convert(n, 'CDF', to), to); });
+setAmountDisplay(n => { const to = state.currency || baseCurrency(); return !Number.isFinite(n) ? null : money(convert(n, 'CDF', to), to); });
+/** A unit rate such as 3,200 CDF/L: converted to the shown currency, keeping its decimals. */
+export function rate(value, unit) {
+  const m = /^([A-Z]{3})\/(.+)$/.exec(unit || '');
+  if (!m) return [format(value, 'number'), unit].filter(Boolean).join(' ');
+  const to = state.currency || baseCurrency();
+  const n = convert(value, m[1], to);
+  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(n)} ${to}/${m[2]}`;
+}
 export const short = (v, from = baseCurrency()) => {
   const currency = state.currency || baseCurrency();
   v = convert(v, from, currency);
@@ -141,21 +150,26 @@ export const format = (v, type, currency = baseCurrency()) => {
   if (v == null || v === '') return '–';
   if (type === 'money') return money(convert(v, currency, state.currency || currency), state.currency || currency);
   if (type === 'number' || type === 'stock') return quantityFormats[baseCurrency()].format(v);
-  if (type === 'percent') return quantityFormats[baseCurrency()].format(v) + '%';
+  if (type === 'percent') return new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(v) + '%';
   if (type === 'bool') return v ? 'Yes' : 'No';
   if (type === 'date') return day(v);
+  // A date that came without a time is stored at midnight UTC; it is shown as a date, not as a made-up time of day.
+  if (type === 'datetime' && /T00:00:00(\.000)?Z$/.test(String(v))) return day(v);
   if (type === 'datetime') return new Date(v).toLocaleString(baseCurrency() === 'INR' ? 'en-IN' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   return String(v);
 };
 
 const TONE = {
   good: ['ordered', 'fulfilled', 'available', 'approved', 'paid', 'received', 'completed', 'dispatched', 'done', 'closed', 'pass', 'accepted', 'converted', 'present', 'ok'],
-  bad: ['blocked', 'rejected', 'cancelled', 'fail', 'absent', 'failed'],
-  warn: ['pending_approval', 'pending_finance', 'pending', 'quarantine', 'in_progress', 'investigating', 'part_received', 'part_dispatched', 'partial', 'open', 'allocated', 'half_day', 'queued'],
-  info: ['confirmed', 'released', 'planned', 'sent', 'leave']
+  bad: ['blocked', 'rejected', 'cancelled', 'fail', 'absent', 'failed', 'problem'],
+  warn: ['waiting', 'pending_approval', 'pending_finance', 'pending', 'quarantine', 'in_progress', 'investigating', 'part_received', 'part_dispatched', 'partial', 'open', 'allocated', 'half_day', 'queued'],
+  info: ['now', 'confirmed', 'released', 'planned', 'sent', 'leave']
 };
 export const tone = v => Object.keys(TONE).find(k => TONE[k].includes(v)) || '';
 export const chip = v => h('span', { class: 'chip ' + tone(v) }, nice(v));
+/** Label/value pairs as an aligned grid: `rows` is [label, value] where value is text or a node. Empty values are left out. */
+export const factsGrid = (rows, className = '') => h('dl', { class: `facts ${className}`.trim() },
+  rows.filter(([, value]) => value != null && value !== '' && value !== false).map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value))));
 
 /* ---------- layout ---------- */
 
@@ -283,6 +297,8 @@ export function dialog(title, content, submit, label = 'Save') {
     }
   }, h('h2', {}, title), content, error,
     h('div', { class: 'acts' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, submit ? 'Cancel' : 'Close'), ok)));
+  // The order summary is background: it sits under the form, folded away.
+  for (const fold of d.querySelectorAll?.('.summary-fold') || []) error.before(fold);
   d.addEventListener('close', () => d.remove());
   document.body.append(d);
   d.showModal();

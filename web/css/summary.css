@@ -63,3 +63,27 @@ dialog.sheet:has(.stage-report) { width: min(1100px, 100vw); }
   .summary-card .table { overflow: visible; }
   .order-summary * { animation: none !important; }
 }
+
+/* the step being opened leads the cards */
+.summary-card.is-current { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.summary-now { color: var(--blue); font-size: 12px; font-weight: 600; }
+.summary-say { font-size: 14px; font-weight: 500; }
+.summary-locked { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; border: 1px dashed var(--rule); border-radius: 12px; color: var(--mute); font-size: 13px; }
+.summary-locked b { color: var(--ink); }
+.summary-money { margin-top: -6px; }
+.summary-figures dd small { display: block; font-size: 12px; font-weight: 400; }
+.summary-fold { margin-top: 12px; border-top: 1px solid var(--rule); padding-top: 8px; }
+.summary-fold > summary { cursor: pointer; color: var(--blue); font-size: 13px; font-weight: 600; }
+.summary-fold-body { margin-top: 10px; }
+/* decisions: the thing being approved, then the form */
+.decision-card { display: grid; gap: 8px; padding: 12px 14px; margin-bottom: 12px; background: var(--card); border: 1px solid var(--rule); border-radius: 12px; }
+.decision-card h3, .freight-estimate h4 { margin: 0; font-size: 15px; }
+.freight-estimate { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.freight-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.freight-head > div { flex: 1; display: grid; gap: 8px; min-width: 0; }
+.freight-head img { border-radius: 8px; object-fit: cover; max-height: 64px; }
+.freight-acts { margin-top: 4px; }
+.freight-panel .table { font-size: 13px; }
+.oj-group { display: grid; gap: 6px; margin-top: 14px; }
+.oj-group h3 { margin: 0; color: var(--mute); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.oj-group dd small { font-weight: 400; }

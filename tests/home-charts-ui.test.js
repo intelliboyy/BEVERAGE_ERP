@@ -38,9 +38,9 @@ test('every chart type draws, the budget leads, dates read short, bars fold', as
   assert.equal(charts[0], 'hc-budget');
   assert.ok(text.includes('19 Dec') && text.includes('Nov') && !text.includes('2026-12-19'));
   assert.ok(text.includes('Others'));
-  assert.ok(text.includes('CDF 123,456.50') && text.includes('Not available'));
+  assert.ok(text.includes('CDF\u00a0123,457') && text.includes('Not available'));
   assert.ok(text.includes('Approved requests and orders are taken off as soon as Finance approves them.'));
-  assert.ok(text.includes('CDF 600,000.00') && text.includes('CDF 150,000.00') && text.includes('No budget set'));
+  assert.ok(text.includes('CDF 600,000') && text.includes('CDF 150,000') && text.includes('No budget set'));
   assert.ok(data.find(root, n => n.tag === 'details').length >= 6);
 });
 
@@ -61,7 +61,7 @@ test('overspent budget says by how much; a missing budget falls back to the plai
   const p = payload();
   p.budget = { ...budget, used: 1200000, left: -200000, plants: [] };
   const text = data.text(hc.homeChartsSection(p, 'CDF'));
-  assert.match(text, /Over budget by CDF 200,000\.00/);
+  assert.match(text, /Over budget by CDF 200,000/);
   bad(text);
   const none = payload();
   none.budget = null;

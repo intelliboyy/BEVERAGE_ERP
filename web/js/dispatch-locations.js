@@ -1,5 +1,6 @@
 import { api, attempt, dialog, h, state } from './ui.js';
 import { pickBox } from './pick.js';
+import { unitWord } from './units.js';
 
 const button = (label, onclick) => h('button', { type: 'button', class: 'btn sm', onclick }, label);
 const title = 'Edit delivery locations';
@@ -8,10 +9,10 @@ export function dispatchLocations(ctx, order, station, freight) {
   const user = state.me.user;
   if (station.look === 'locked' || !freight?.data?.can.forward || !freight.data.can.estimate ||
       !user.roles.some(r => r.key === 'managing_director' || (r.key === 'site_manager' && user.site_id === order.site.id))) return null;
-  return button(title, () => attempt(() => edit(ctx, order.id)));
+  return button(title, () => attempt(() => edit(ctx, order.id, order.uom)));
 }
 
-async function edit(ctx, id) {
+async function edit(ctx, id, uom) {
   const path = `/orders/${id}/locations`;
   const current = await api(path);
   const list = h('div', { class: 'lines' });
@@ -20,8 +21,8 @@ async function edit(ctx, id) {
     const qty = h('input', { type: 'number', min: '0.001', step: '0.001', value: row.qty ?? '', disabled: row.locked });
     const stop = { row, qty };
     const node = h('div', { class: 'line' },
-      h('b', {}, document.createTextNode([row.label || row.name, row.address || row.city].filter(Boolean).join(' · '))),
-      h('label', { class: 'fld' }, 'Quantity (optional)', qty),
+      h('div', { class: 'loc-name' }, h('b', {}, document.createTextNode(row.label || row.name || '')), (row.address || row.city) && h('small', { class: 'mute' }, document.createTextNode(row.address || row.city))),
+      h('label', { class: 'fld' }, 'Quantity (optional)', h('span', { class: 'unit-input' }, qty, uom ? h('span', { class: 'mute' }, unitWord(uom, 2)) : null)),
       row.locked ? h('span', { class: 'mute' }, 'Shipped · Locked') : button('Remove location', () => {
         stops.splice(stops.indexOf(stop), 1);
         node.remove();

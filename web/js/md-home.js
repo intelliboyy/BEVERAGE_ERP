@@ -128,12 +128,12 @@ function feature(order, md, life, refresh, select, close, ctx) {
   const late = order.days_left != null && order.days_left < 0;
   const open = stops.find(stop => stop.key === md.stop);
   const amount = order.qty == null ? '' : ` · ${quantity(order.qty, order.uom)}`;
-  const facts = [['Value', order.value], ['Cost so far', order.cost_so_far], ['Expected profit', order.expected_profit]];
+  const facts = [['Value', order.value], ['Cost so far', order.cost_so_far], ['Expected margin', order.expected_profit]];
   return h('section', { class: `card mdh-feature tone-${headline?.tone || 'info'}`, 'data-key': 'mdh-feature', 'aria-label': 'Most urgent order' },
     h('div', { class: 'mdh-fhead' },
       h('div', {}, h('h2', { class: 'mdh-title', tabindex: -1 }, order.product || 'Product not available', h('span', {}, amount)),
         h('p', { class: 'mute' }, [order.reference || order.number, nameOf(order.customer), nameOf(order.site) && `${String(nameOf(order.site)).split(' - ').pop()} plant`].filter(Boolean).join(' · '))),
-      h('span', { class: `mdh-due${late ? ' late' : ''}` }, dueText(order.days_left, order.due_date))),
+      h('span', { class: `mdh-due${late ? ' late' : ''}` }, dueText(order.days_left, order.due_date, order.closed_at))),
     metroLine(order, { size: 'full', selected: md.stop, onSelect: select, controls: open ? 'md-panel' : null }),
     open ? panel(order, open, life, close, refresh) : null,
     h('div', { class: 'mdh-headline' },

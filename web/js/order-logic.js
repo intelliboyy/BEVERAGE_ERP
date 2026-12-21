@@ -3,6 +3,13 @@
 // What the order was expected to earn: its value before tax less the estimated total. Not the profit made.
 export const estimatedProfit = costs => costs?.revenue?.net == null || costs?.estimated?.total == null ? null : Math.round((costs.revenue.net - costs.estimated.total) * 100) / 100;
 
+/** Expected margin: net revenue less the estimated cost, with its share of net revenue. The same figure the home shows as expected. */
+export function marginOf(costs) {
+  const profit = estimatedProfit(costs);
+  const net = costs?.revenue?.net;
+  return { amount: profit, pct: profit == null || !net ? null : Math.round(profit / net * 1000) / 10 };
+}
+
 const WORD = { pass: 'passed', fail: 'failed', pending: 'waiting' };
 
 // One line per batch: its number and, in order, what each test said ("Failed 12 Mar, then passed 14 Mar").

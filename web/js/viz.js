@@ -131,6 +131,13 @@ export function controlChart(points, lo, hi, unit) {
  * dashed amber line with open markers and a whisker for the range (expected).
  * `months` are YYYY-MM; the three maps are keyed by month. The HTML legend and table carry the same facts.
  */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 2026-06 reads "Jun 26" on a chart axis and "Jun 2026" in a table. */
+export const monthLabel = (month, long = false) => {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(month));
+  return m && +m[2] >= 1 && +m[2] <= 12 ? `${MONTHS[+m[2] - 1]} ${long ? m[1] : m[1].slice(2)}` : String(month);
+};
+
 export function demandChart({ months, shipped, confirmed, expected, uom = '' }) {
   const W = 1000, H = 220, top = 14, base = H - 6;
   const n = months.length;
@@ -154,7 +161,7 @@ export function demandChart({ months, shipped, confirmed, expected, uom = '' }) 
         s('line', { x1: (i + 0.5) * col - 9, x2: (i + 0.5) * col + 9, y1: y(expected[m].high), y2: y(expected[m].high) })) : null),
       line ? s('polyline', { class: 'dc-expected', points: line }) : null,
       points.map(p => p ? s('circle', { class: 'dc-dot', cx: p[0], cy: p[1], r: 6 }) : null)),
-    h('div', { class: 'dc-months', 'aria-hidden': 'true' }, months.map(m => h('span', {}, m.slice(2)))),
+    h('div', { class: 'dc-months', 'aria-hidden': 'true' }, months.map(m => h('span', {}, monthLabel(m)))),
     h('ul', { class: 'dc-legend' },
       h('li', {}, h('i', { class: 'dc-key shipped' }), 'Shipped'),
       h('li', {}, h('i', { class: 'dc-key confirmed' }), 'Confirmed orders'),

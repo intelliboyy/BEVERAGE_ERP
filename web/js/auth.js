@@ -38,7 +38,7 @@ function authScreen({ title, subtitle, fields, label, submit, foot }) {
       button.disabled = false;
       button.classList.remove('busy');
     }
-  }, h('img', { class: 'appicon', src: '/img/logo.png', alt: '' }), h('div', {}, h('h1', {}, title), h('p', { class: 'mute' }, subtitle)), fields, error, button);
+  }, h('img', { class: 'appicon', src: '/img/wordmark.svg', alt: '' }), h('div', {}, h('h1', {}, title), h('p', { class: 'mute' }, subtitle)), fields, error, button);
   document.getElementById('root').replaceChildren(h('div', { class: 'auth' }, form, foot ? h('p', { class: 'foot' }, foot) : null));
 }
 
@@ -78,7 +78,9 @@ export function changePassword() {
 }
 
 export const signOut = () => attempt(async () => {
+  (await import('./live.js')).stopLive();
   await api('/auth/logout', { method: 'POST', body: {} });
-  location.hash = '';
+  // Clearing the address quietly: a hash change would draw the old page once more with a session that is already closed.
+  history.replaceState(null, '', location.pathname);
   location.reload();
 });

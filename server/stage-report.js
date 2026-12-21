@@ -13,6 +13,19 @@ const roles = {
   site_manager: ['recommendation', 'assignment', 'materials', 'budget', 'purchasing', 'incoming', 'production', 'laboratory', 'dispatch']
 };
 
+/** The money block of an order: net revenue, tax, estimated and actual cost, and the margin the estimate leaves. */
+function money(life) {
+  const c = life.costs;
+  if (!c) return {};
+  const net = c.revenue?.net ?? null;
+  const margin = net == null ? null : round3(net - c.estimated.total);
+  return {
+    net_revenue: net, excise: c.revenue?.excise ?? null, vat: c.revenue?.vat ?? null, estimated_cost: c.estimated.total, actual_cost: c.incurred.total,
+    expected_margin: margin, margin_pct: margin == null || !net ? null : round3(margin / net * 100),
+    invoiced: c.revenue?.invoiced ?? null, received: c.revenue?.received ?? null, outstanding: c.revenue?.outstanding ?? null
+  };
+}
+
 function report(ctx, orderId, stage) {
   if (!KEYS.includes(stage)) throw bad('Choose an order stage.');
   const role = Object.keys(roles).find(key => ctx.user.roles.some(r => r.key === key));
@@ -24,8 +37,9 @@ function report(ctx, orderId, stage) {
   const quantities = Object.values(Object.groupBy(lines, l => l.uom)).map(group => ({
     qty: round3(group.reduce((n, l) => n + l.qty, 0)), uom: group[0].uom
   }));
-  const header = { number, customer, plant: site.name, due_date, status, quantities,
-    ...(financial ? { currency, order_value: total } : {}) };
+  const header = { number, customer, plant: site.name, due_date, status, quantities, days_left: life.order.days_left, closed_at: life.order.closed_at,
+    at: life.stations.find(st => ['now', 'waiting', 'problem'].includes(st.look))?.key || null,
+    ...(financial ? { currency, order_value: total, ...money(life) } : {}) };
   const stations = [];
   const sections = [];
   for (const st of life.stations) {
@@ -34,10 +48,17 @@ function report(ctx, orderId, stage) {
     const verdict = st.state === 'done' ? 'pass' : ['failed', 'blocked'].includes(st.state) || st.signoff?.result === 'fail' ? 'fail' : 'pending';
     // Show the route, but only attach details for stages preceding the decision.
     stations.push({ key: st.key, look: verdictOnly ? { pass: 'done', fail: 'problem', pending: 'waiting' }[verdict] : st.look });
-    if (KEYS.indexOf(st.key) >= KEYS.indexOf(stage)) continue;
+    // The stage being opened gets its own card; stages after it are left out.
+    if (KEYS.indexOf(st.key) > KEYS.indexOf(stage)) continue;
     const facts = [];
-    const section = { stage: st.key, title: st.label, status: st.state, by: null, at: null, summary: quality ? st.label : st.sentence, facts };
+    const section = { stage: st.key, title: st.label, status: st.state, look: verdictOnly ? stations.at(-1).look : st.look, current: st.key === stage, by: null, at: null, summary: quality ? st.label : st.sentence, facts };
     sections.push(section);
+    // A stage that cannot start yet is one line saying what it waits for, with no owner or time.
+    if (st.look === 'locked' && !verdictOnly) {
+      section.locked_by = quality ? null : st.locked_by?.label || null;
+      section.summary = null;
+      continue;
+    }
     if (verdictOnly) {
       section.status = section.summary = verdict;
       continue;
@@ -46,6 +67,7 @@ function report(ctx, orderId, stage) {
       section.summary = 'Budget decision: ' + st.state.replaceAll('_', ' ');
       continue;
     }
+    if (section.current && st.holder && !quality) facts.push(['With', [st.holder.name, st.holder.role && `(${String(st.holder.role).replaceAll('_', ' ').toLowerCase()})`].filter(Boolean).join(' '), 'text']);
     section.by = st.signoff?.by || st.holder?.name || st.holder?.role || null;
     section.at = st.signoff?.at || st.completed_on || st.since;
     if (st.signoff?.result) facts.push(['Sign-off', st.signoff.result, 'status']);
@@ -56,9 +78,15 @@ function report(ctx, orderId, stage) {
       if (st.key === 'order') {
         facts.push(['Order date', life.order.date, 'date'], ['Order value', total, 'money', currency]);
         section.table = { columns: ['Product', 'Ordered', 'Unit'], types: ['text', 'number', 'text'], rows: lines.map(l => [l.item, l.qty, l.uom]) };
-      } else if (st.state === 'done') facts.push(['Plant', site.name, 'text']);
+      } else if (st.state === 'done') facts.push(['Plant', site.name, 'plant']);
     }
-    if (st.key === 'recommendation' && st.state === 'done') section.by = 'System';
+    if (st.key === 'recommendation' && st.state === 'done') {
+      section.by = 'System';
+      try {
+        const advice = require('./plant-options').forOrder(ctx, id);
+        if (advice.recommended) facts.push(['Recommended plant', advice.recommended.name, 'plant'], ['Plant chosen', site.name, 'plant']);
+      } catch { /* the comparison is advisory; the card keeps its sentence */ }
+    }
     const records = st.records.filter(r => r.entity !== 'sales_orders');
     if (st.key === 'laboratory' && role !== 'site_manager' && records.some(r => r.entity === 'inspections')) {
       section.table = { columns: ['Batch', 'Status', 'Brix (°Bx)', 'pH', 'CO₂ (vol)', 'Fill (ml)', 'Microbiology'],
@@ -98,10 +126,15 @@ function report(ctx, orderId, stage) {
         if (rows.length) section.chart = { type: 'donut', rows, currency: budget.currency };
       }
     }
-    if (st.key === 'billing' && life.costs) facts.push(['Cost incurred', life.costs.incurred.total, 'money', life.costs.currency]);
+    if (st.key === 'billing' && life.costs) {
+      facts.push(['Cost incurred', life.costs.incurred.total, 'money', life.costs.currency]);
+      if (financial) facts.push(['Invoiced', life.costs.revenue.invoiced, 'money', life.costs.currency], ['Received', life.costs.revenue.received, 'money', life.costs.currency], ['Outstanding', life.costs.revenue.outstanding, 'money', life.costs.currency]);
+    }
     if (st.key === 'dispatch' && db.val("SELECT 1 FROM sqlite_master WHERE type='table' AND name='freight_estimates'")) {
-      for (const r of db.all('SELECT number,status,amount FROM freight_estimates WHERE sales_order_id=? ORDER BY id', id)) {
-        facts.push([r.number, r.status, 'status'], ['Freight estimate', r.amount / 100, 'money', fx.base()]);
+      for (const r of db.all(`SELECT e.number,e.status,e.amount,e.qty,e.distance_km,l.name location,v.plate FROM freight_estimates e
+        LEFT JOIN locations l ON l.id=e.location_id LEFT JOIN vehicles v ON v.id=e.vehicle_id WHERE e.sales_order_id=? ORDER BY e.id`, id)) {
+        facts.push(['Freight estimate', r.number, 'text'], ['Status', r.status, 'status'], ['Delivery location', r.location, 'text'], ['Quantity', r.qty, 'number', uom],
+          ['Vehicle', r.plate, 'text'], ['Distance', r.distance_km, 'number', 'km'], ['Amount', r.amount / 100, 'money', fx.base()]);
       }
     }
     if (role === 'managing_director') {

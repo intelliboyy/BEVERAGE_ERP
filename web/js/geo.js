@@ -128,7 +128,8 @@ async function createMap(ctx) {
   streetTiles(L, map, failed => { st.fallback = failed; ctx.refresh(); });
   const sizing = new ResizeObserver(() => map.invalidateSize());
   sizing.observe(canvas);
-  m.stop = () => { sizing.disconnect(); map.remove(); };
+  // A zoom still animating when the page is left would finish on a removed map and throw; stop it first.
+  m.stop = () => { sizing.disconnect(); map.off(); map.stop(); map.remove(); };
   map.on('zoomend', () => arrange(ctx));
   map.setView(DRC_CENTRE, 5);
   return m;

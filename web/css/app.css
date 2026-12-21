@@ -576,7 +576,7 @@ dialog form h2 ~ div h2 { margin: 4px 0 10px; font-size: 13px; }
   animation: sheet .4s var(--ease);
 }
 .auth form.shake { animation: shake .36s; }
-.appicon { justify-self: center; width: 88px; height: 88px; object-fit: contain; }
+.appicon { justify-self: center; width: min(210px, 70%); height: auto; }
 .auth h1 { font-size: 21px; text-align: center; }
 .auth h1 + p { margin: 4px 0 6px; text-align: center; }
 .auth input { min-height: 40px; border-radius: 10px; background: light-dark(rgb(255 255 255 / .8), rgb(0 0 0 / .28)); }
@@ -856,7 +856,7 @@ html[data-theme="dark"] { color-scheme: dark; }
 .job-card b { font-size: 18px; }
 .job-card small { color: var(--mute); }
 .worker-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.sheet { width: min(560px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: var(--r-xl); background: var(--glass-sheet); box-shadow: var(--shadow-3); color: var(--ink); }
+.sheet { width: min(560px, calc(100vw - 32px)); overflow-x: hidden; padding: 0; border: 0; border-radius: var(--r-xl); background: var(--glass-sheet); box-shadow: var(--shadow-3); color: var(--ink); }
 .sheet::backdrop { background: rgb(0 0 0 / .25); backdrop-filter: blur(4px); }
 .sheet form { padding: 18px; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 16px; }
@@ -1081,3 +1081,10 @@ body { isolation: isolate; }
 .profile-card dl { display: grid; grid-template-columns: auto 1fr; gap: .35rem .75rem; }
 .profile-card dd { margin: 0; }
 @media (max-width: 760px) { .top { flex-wrap: wrap; } }
+
+/* delivery location rows: name over address, quantity with its unit */
+.loc-name { display: grid; gap: 2px; min-width: 0; }
+.loc-name small { overflow-wrap: anywhere; }
+.unit-input { display: flex; align-items: center; gap: 8px; }
+.unit-input input { min-width: 0; }
+p[tabindex="-1"]:focus { outline: none; }

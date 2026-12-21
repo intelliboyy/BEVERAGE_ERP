@@ -24,7 +24,8 @@ test('billing summary has a scoped route, order figures and typed stage details'
     assert.ok(header.customer && header.plant && header.quantities.length);
     assert.ok(header.quantities.every(q => q.qty > 0 && q.uom));
     assert.ok(sections.every(s => 'by' in s && 'at' in s && s.facts.every(f => f[2])));
-    assert.ok(!sections.some(s => ['billing', 'review'].includes(s.stage)));
+    assert.ok(!sections.some(s => s.stage === 'review'));
+    assert.equal(sections.filter(s => s.current).map(s => s.stage).join(), role === 'quality' ? '' : 'billing');
     if (role === 'md') assert.deepEqual(stations.map(s => s.key), KEYS);
     if (role === 'quality') {
       assert.deepEqual(stations.map(s => s.key), ['materials', 'incoming', 'production', 'laboratory']);
@@ -39,9 +40,16 @@ test('billing summary has a scoped route, order figures and typed stage details'
     }
   }
 });
-test('the director report stops before each requested stage', () => {
+test('the director report ends with the requested stage, which is its current card', () => {
   for (const stage of KEYS) {
-    assert.deepEqual(report(ctx('md'), id, stage).sections.map(s => s.stage), KEYS.slice(0, KEYS.indexOf(stage)));
+    const { sections } = report(ctx('md'), id, stage);
+    assert.deepEqual(sections.map(s => s.stage), KEYS.slice(0, KEYS.indexOf(stage) + 1));
+    assert.deepEqual(sections.filter(s => s.current).map(s => s.stage), [stage]);
+    // One vocabulary: every card carries the order line's own look, and a locked step has no owner or time.
+    for (const s of sections) {
+      assert.ok(['done', 'now', 'waiting', 'problem', 'locked', 'not_needed'].includes(s.look), s.look);
+      if (s.look === 'locked') assert.deepEqual([s.by, s.at, s.facts, s.table], [null, null, [], undefined]);
+    }
   }
   assert.throws(() => report(ctx('md'), id, 'unknown'));
 });
@@ -86,18 +94,24 @@ test('the summary draws the vertical route, formats figures and navigates to vis
   const stops = dom.find(node, n => n.classes.includes('mline-btn'));
   const cards = dom.find(node, n => n.classes.includes('summary-card'));
   assert.equal(stops.length, 12);
-  assert.equal(cards.length, 10);
-  assert.equal(stops[10].disabled, true);
+  assert.equal(cards.length, 11);
+  assert.equal(stops[11].disabled, true);
+  assert.equal(stops[10].disabled, false);
   assert.equal(stops[3].disabled, false);
   let scrolled = false;
-  cards[3].focus = () => {};
-  cards[3].scrollIntoView = () => { scrolled = true; };
+  const materials = dom.find(node, n => n.attrs['data-key'] === 'card-materials')[0];
+  assert.equal(cards[0].attrs['data-key'], 'card-billing');
+  materials.focus = () => {};
+  materials.scrollIntoView = () => { scrolled = true; };
   stops[3].handlers.click();
   assert.ok(scrolled);
   assert.match(node.textContent, /CDF /);
   assert.match(node.textContent, /cases/);
-  assert.doesNotMatch(node.textContent, /\d{4}-\d{2}-\d{2}|not_started|undefined|NaN|Lab test/);
-  for (const cls of ['summary-figures', 'summary-facts', 'num', 'gl-legend']) assert.ok(dom.find(node, n => n.classes.includes(cls)).length, cls);
+  assert.doesNotMatch(node.textContent, /\d{4}-\d{2}-\d{2}|not_started|undefined|NaN|Laboratory/);
+  assert.match(node.textContent, /Lab test/);
+  // A budget with nothing requested is one ring of one colour: it is left out, so "Left after" is said once.
+  assert.equal((node.textContent.match(/Left after/g) || []).length, 1);
+  for (const cls of ['summary-figures', 'summary-facts', 'num']) assert.ok(dom.find(node, n => n.classes.includes(cls)).length, cls);
 });
 test('quality gets no money in any stage; finance budget view is advisory with a chart', () => {
   for (const stage of KEYS) assert.doesNotMatch(JSON.stringify(report(ctx('quality'), id, stage).sections), /amount|budget|price|cost|CDF|INR|"money"/i);

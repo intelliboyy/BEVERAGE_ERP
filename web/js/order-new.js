@@ -2,6 +2,7 @@ import * as ui from './ui.js';
 import { t as translate } from './i18n.js';
 import { h, api, format, sheet, resource, state } from './ui.js';
 import { pickBox } from './pick.js';
+import { plantName } from './units.js';
 import { customerIdFor, orderPayload } from './order-logic.js';
 import { loadLeaflet, streetTiles } from './geo.js';
 import GEO from './geo-data.js';
@@ -57,7 +58,7 @@ async function openOrder() {
   } catch (err) { content.textContent = err.message; return; }
   if (!dialog.open) return;
   const customer = pickBox({ kind: 'customers', name: 'customer', label: 'Customer', allowNew: true });
-  const site = h('select', { value: state.me.user.site_id || sites[0]?.id }, sites.map(s => h('option', { value: s.id }, s.label)));
+  const site = h('select', { value: state.me.user.site_id || sites[0]?.id }, sites.map(s => h('option', { value: s.id }, plantName(s.label))));
   const due = h('input', { type: 'date', name: 'due_date', required: true });
   const distance = h('small', {}), message = h('p', { role: 'alert' });
   const request = h('textarea', { name: 'recipe_request', maxlength: 400, placeholder: 'What should be different?' });
@@ -73,7 +74,7 @@ async function openOrder() {
     total.replaceChildren(...[['Value before tax', net], ['Excise', excise], ['VAT', vat], ['Total', net + excise + vat]].map(([label, v]) => h('div', {}, h('dt', {}, label), h('dd', {}, format(v, 'money')))));
   };
   function updateLines() {
-    for (const line of lines) line.remove.disabled = lines.length === 1;
+    for (const line of lines) line.remove.hidden = lines.length === 1;
     totals();
   }
   function addLine() {
@@ -85,7 +86,7 @@ async function openOrder() {
     const kind = h('select', {}, Object.entries(roles).map(([k, [label]]) => h('option', { value: k }, label)));
     const unit = h('input', { placeholder: 'Unit' }), code = h('input', { placeholder: 'Item code' });
     const details = h('div', { class: 'form', hidden: true }, field('New item type', kind), field('Code', code), field('Unit', unit));
-    function showRole(k) { const [word, color] = roles[k] || ['Other item', '#657482']; badge.textContent = translate(word); badge.style.setProperty('--role-color', color); }
+    function showRole(k) { badge.hidden = !k; const [word, color] = roles[k] || ['Other item', '#657482']; badge.textContent = translate(word); badge.style.setProperty('--role-color', color); }
     kind.onchange = () => showRole(kind.value);
     function update({ row, name }) {
       picked = row;
@@ -173,7 +174,7 @@ async function openOrder() {
   const city = pickBox({ label: 'Search city', placeholder: 'Search city', options: cities.map(([label, point]) => ({ label, point })),
     onPick: ({ row }) => map.setView(row.point, 12) });
   const mapBox = h('div', { hidden: true }, city.node, pin, coordinates);
-  dialog.addEventListener('close', () => map?.remove());
+  dialog.addEventListener('close', () => { map?.off(); map?.stop(); map?.remove(); });
   async function openMap() {
     mapBox.hidden = !mapBox.hidden;
     if (mapBox.hidden) return;

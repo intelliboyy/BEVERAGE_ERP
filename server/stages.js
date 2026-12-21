@@ -57,7 +57,9 @@ const money = (minor, currency) => `${currency} ${(minor / 100).toLocaleString('
 const plain = name => String(name || '').split(' - ').at(-1);
 const list = names => { const n = [...new Set(names)]; return n.length < 3 ? n.join(' and ') : `${n.slice(0, -1).join(', ')} and ${n.at(-1)}`; };
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const shortDate = d => (d ? String(d).slice(0, 10) : '');
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A date inside a sentence reads "2 Jan 2027", never 2027-01-02. */
+const shortDate = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d ?? '')); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ''; };
 
 /** Records of the given orders (null for every order), grouped for derive(). */
 function collect(ids) {

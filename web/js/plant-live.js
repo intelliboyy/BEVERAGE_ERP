@@ -39,8 +39,8 @@ function figures(lines, d) {
   return h('div', { class: 'kpis pz-figs' },
     stat('running', 'Lines running', `${count('running')} of ${lines.length}`, 'good', vzRing(running, 'var(--green-f)', 'Lines running')),
     stat('stopped', 'Lines stopped', count('down'), count('down') ? 'bad' : 'good', null, down ? down.name : 'All lines can run'),
-    stat('today', 'Cases made today', format(sum('todayGood'), 'number'), 'info', vzSpark(history, 'var(--viz-1)', 'Cases made per day')),
-    stat('week', 'Cases made, 7 days', format(sum('weekGood'), 'number'), 'info', vzRing(plan, 'var(--viz-1)', 'Share of the 7-day plan'), `of ${format(sum('weekPlanned'), 'number')} planned`));
+    stat('today', 'Units made today', format(sum('todayGood'), 'number'), 'info', vzSpark(history, 'var(--viz-1)', 'Units made per day')),
+    stat('week', 'Units made, 7 days', format(sum('weekGood'), 'number'), 'info', vzRing(plan, 'var(--viz-1)', 'Share of the 7-day plan'), `of ${format(sum('weekPlanned'), 'number')} planned`));
 }
 
 const materialLevels = materials => card('Material levels', h('p', { class: 'mute' }, `Full means three times the reorder point.${materials.some(m => m.value <= m.reorder) ? ` ${materials.filter(m => m.value <= m.reorder).length} to reorder.` : ''}`),

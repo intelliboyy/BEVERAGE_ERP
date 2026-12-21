@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 252 64" role="img" aria-label="VISIO-IT">
+  <style>
+    .w { fill: none; stroke: #0b3a73; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+    @media (prefers-color-scheme: dark) { .w { stroke: #f2f2f5; } }
+  </style>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0b3a73"/>
+  <path d="M17 17 L32 42 L47 17" fill="none" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15 52 H49" fill="none" stroke="#4db3ff" stroke-width="4.5" stroke-linecap="round"/>
+  <g class="w">
+    <path d="M84 22 L94 44 L104 22"/>
+    <path d="M116 22 V44"/>
+    <path d="M142 27 C142 20 126 20 126 28 C126 36 142 33 142 41 C142 48 126 48 126 41"/>
+    <path d="M154 22 V44"/>
+    <circle cx="177" cy="33" r="11"/>
+    <path d="M198 33 H208"/>
+    <path d="M217 22 V44"/>
+    <path d="M226 22 H246 M236 22 V44"/>
+  </g>
+</svg>

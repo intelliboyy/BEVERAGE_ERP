@@ -1,7 +1,7 @@
 // Homes for the Plant Manager, the Finance Head and the Quality Manager. Each has the same three parts:
 // your next step, your orders, your work. Everything shown comes from the order network and the lists the server already sends;
 // the only thing decided here is which order stages belong to which job (contract v2 section 8, "who acts").
-import { h, api, state, card, chip, empty, format, short } from './ui.js';
+import { h, api, state, card, chip, empty, format, short, factsGrid } from './ui.js';
 import { actionRunner } from './order.js';
 import { homeOrderFilter } from './network.js';
 import { atIndex, byUrgency, dueText, lineStops, metroLine } from './metro.js';
@@ -55,7 +55,7 @@ function turn(order, job) {
 }
 
 const orderTitle = order => `${order.product || order.reference || order.number || 'Order'}${order.qty == null ? '' : ' · ' + quantity(order.qty, order.uom)}`;
-const orderSub = order => [order.reference || order.number, nameOf(order.customer), dueText(order.days_left, order.due_date)].filter(Boolean).join(' · ');
+const orderSub = order => [order.reference || order.number, nameOf(order.customer), dueText(order.days_left, order.due_date, order.closed_at)].filter(Boolean).join(' · ');
 
 /** Rows of work that come from the orders: one per order, at the stop that is this job's turn. */
 function orderRows(orders, job, skip) {
@@ -113,7 +113,8 @@ function arrival(orders, job) {
     const stops = lineStops(order);
     const here = atIndex(order, stops);
     const ahead = stops.findIndex((stop, i) => i > here && here >= 0 && job.stages[stop.key] && !['done', 'not_needed'].includes(stop.look));
-    if (ahead >= 0) return `Next for you: ${orderTitle(order)}${nameOf(order.customer) ? ' for ' + nameOf(order.customer) : ''}. It reaches you at ${stops[ahead].label} and is now at ${stops[here].label}.`;
+    if (ahead >= 0) return [h('span', {}, 'Next for you'), factsGrid([['Order', [order.reference || order.number, nameOf(order.customer)].filter(Boolean).join(' · ')], ['Product', orderTitle(order)],
+      ['Reaches you at', stops[ahead].label], ['Now at', stops[here].label]], 'summary-facts')];
   }
   return `New work shows here as soon as an order reaches your step. ${job.soon}`;
 }
@@ -127,6 +128,8 @@ function nextStep(job, orders, rows, ctx) {
     const action = flagged.headline?.action;
     say = flagged.headline?.sentence || mine?.stop.sentence || `${mine?.kind || 'This order'} needs you.`;
     why = flagged.headline?.next || null;
+    // The decider is told what they decide; the order's own sentence (about the plant) becomes the context.
+    if (action?.label === 'Decide the freight') { why = say; say = 'A freight estimate is waiting for your decision.'; }
     meta = flagged.product ? `${orderTitle(flagged)} · ${orderSub(flagged)}` : orderSub(flagged);
     href = action?.kind === 'link' && action.href ? action.href : orderHref(flagged, mine?.stop.key || flagged.at);
     if (action && action.kind !== 'link') run = action.entity === 'orders' && action.id == null ? { ...action, id: flagged.id } : action;
@@ -143,7 +146,7 @@ function nextStep(job, orders, rows, ctx) {
     return h('section', { class: 'card rh-next tone-good', 'data-key': 'rh-next', 'aria-labelledby': 'rh-next-title' },
       h('h2', { id: 'rh-next-title' }, 'Your next step'),
       h('p', { class: 'rh-sentence' }, 'Nothing is waiting for you.'),
-      h('p', { class: 'rh-why mute' }, arrival(orders, job)));
+      h('div', { class: 'rh-why mute' }, arrival(orders, job)));
   }
   return h('section', { class: `card rh-next tone-${tone}`, 'data-key': 'rh-next', 'aria-labelledby': 'rh-next-title' },
     h('h2', { id: 'rh-next-title' }, 'Your next step'),
@@ -207,7 +210,7 @@ export async function roleHome(d, ctx) {
     rows = [...orderRows(orders, job, (order, mine) => mine.stop.key === 'budget' && covered.has(order.id)), ...money.rows];
     const budgets = orders.map(o => o.budget).filter(Boolean);
     const sum = key => budgets.reduce((total, b) => total + (Number(b[key]) || 0), 0);
-    figs = [['Budget spent against approved', sum('approved') ? `${short(sum('actual'))} of ${short(sum('approved'))}` : 'None yet'],
+    figs = [['Budget spent against approved', sum('approved') ? `${short(sum('actual'))} of ${short(sum('approved'))}` : '–'],
       ['Waiting for your approval', format(d.home.approvals?.count ?? (d.home.inbox || []).length, 'number'), 'warn'],
       ['Owed to suppliers', d.home.cash ? short(d.home.cash.payable) : NA, null, 'payable'], ['Owed by customers', d.home.cash ? short(d.home.cash.receivable) : NA, null, 'receivable']];
   } else {
