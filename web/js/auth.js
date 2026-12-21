@@ -38,7 +38,7 @@ function authScreen({ title, subtitle, fields, label, submit, foot }) {
       button.disabled = false;
       button.classList.remove('busy');
     }
-  }, h('img', { class: 'appicon', src: '/img/wordmark.svg', alt: '' }), h('div', {}, h('h1', {}, title), h('p', { class: 'mute' }, subtitle)), fields, error, button);
+  }, h('img', { class: 'appicon', src: '/img/logo.png', alt: '' }), h('div', {}, h('h1', {}, title), h('p', { class: 'mute' }, subtitle)), fields, error, button);
   document.getElementById('root').replaceChildren(h('div', { class: 'auth' }, form, foot ? h('p', { class: 'foot' }, foot) : null));
 }
 

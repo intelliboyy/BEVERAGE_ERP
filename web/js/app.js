@@ -17,7 +17,7 @@ async function notifications() {
   setUnread(0);
 }
 
-const brand = () => h('div', { class: 'brand' }, h('img', { class: 'dot', src: '/img/logo.svg', alt: '' }), h('div', {}, h('b', {}, 'VISIO-IT'), h('small', {}, 'Beverage ERP')));
+const brand = () => h('div', { class: 'brand' }, h('img', { class: 'dot', src: '/img/logo.png', alt: '' }), h('div', {}, h('b', {}, 'VISIO-IT'), h('small', {}, 'Beverage ERP')));
 
 const icon = name => {
   const props = { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
