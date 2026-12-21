@@ -8,6 +8,7 @@ const ROOT = path.join(__dirname, '..');
 const DATA_DIR = path.resolve(process.env.ERP_DATA_DIR || path.join(ROOT, 'var'));
 
 // Money is stored as integer paise. Quantities are REAL rounded to 3 decimals.
+const FREIGHT_TABLE = `CREATE TABLE IF NOT EXISTS freight_estimates(id INTEGER PRIMARY KEY,number TEXT NOT NULL UNIQUE,sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id),site_id INTEGER NOT NULL REFERENCES sites(id),location_id INTEGER REFERENCES locations(id),vehicle_id INTEGER REFERENCES vehicles(id),qty REAL NOT NULL,distance_km REAL NOT NULL,amount INTEGER NOT NULL,breakdown TEXT NOT NULL,route TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN('draft','pending_approval','approved','rejected','used','superseded')),dispatch_id INTEGER UNIQUE REFERENCES dispatches(id),created_by INTEGER REFERENCES users(id),forwarded_by INTEGER REFERENCES users(id),decided_by INTEGER REFERENCES users(id),note TEXT,version INTEGER NOT NULL DEFAULT 1);`;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sites(id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, city TEXT, state TEXT NOT NULL DEFAULT 'Maharashtra', version INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS departments(id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1);
@@ -121,7 +122,7 @@ CREATE INDEX IF NOT EXISTS ix_signoffs_order ON order_signoffs(sales_order_id, s
 CREATE TABLE IF NOT EXISTS locations(id INTEGER PRIMARY KEY,customer_id INTEGER REFERENCES customers(id),name TEXT NOT NULL,address TEXT,city TEXT,state TEXT,lat REAL,lon REAL,uses INTEGER NOT NULL DEFAULT 0,last_used_at TEXT,created_by INTEGER REFERENCES users(id),version INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS order_locations(id INTEGER PRIMARY KEY,sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id) ON DELETE CASCADE,location_id INTEGER NOT NULL REFERENCES locations(id),qty REAL CHECK(qty>0),seq INTEGER NOT NULL, UNIQUE(sales_order_id,location_id));
 CREATE TABLE IF NOT EXISTS vehicles(id INTEGER PRIMARY KEY,plate TEXT NOT NULL UNIQUE,name TEXT NOT NULL,type TEXT NOT NULL,photo TEXT,capacity_kg REAL NOT NULL CHECK(capacity_kg>0),fuel_l_per_100km REAL NOT NULL CHECK(fuel_l_per_100km>0),condition_pct REAL NOT NULL CHECK(condition_pct BETWEEN 0 AND 100),fixed_cost INTEGER NOT NULL DEFAULT 0,driver TEXT,status TEXT NOT NULL DEFAULT 'available' CHECK(status IN('available','reserved','in_transit','maintenance')),home_site_id INTEGER NOT NULL REFERENCES sites(id),summary TEXT,version INTEGER NOT NULL DEFAULT 1);
-CREATE TABLE IF NOT EXISTS freight_estimates(id INTEGER PRIMARY KEY,number TEXT NOT NULL UNIQUE,sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id),site_id INTEGER NOT NULL REFERENCES sites(id),location_id INTEGER REFERENCES locations(id),vehicle_id INTEGER REFERENCES vehicles(id),qty REAL NOT NULL,distance_km REAL NOT NULL,amount INTEGER NOT NULL,breakdown TEXT NOT NULL,route TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN('draft','pending_approval','approved','rejected','used')),dispatch_id INTEGER UNIQUE REFERENCES dispatches(id),created_by INTEGER REFERENCES users(id),forwarded_by INTEGER REFERENCES users(id),decided_by INTEGER REFERENCES users(id),note TEXT,version INTEGER NOT NULL DEFAULT 1);
+${FREIGHT_TABLE}
 CREATE INDEX IF NOT EXISTS ix_estimate_order ON freight_estimates(sales_order_id,status);
 CREATE INDEX IF NOT EXISTS ix_lots_item ON lots(item_id, site_id, status);
 CREATE INDEX IF NOT EXISTS ix_checks_order ON stock_checks(sales_order_id);
@@ -220,12 +221,27 @@ function open(file) {
   if (target !== ':memory:') fs.mkdirSync(path.dirname(target), { recursive: true });
   db = new DatabaseSync(target);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 4000;');
-  tx(() => {
-    db.exec(SCHEMA);
-    migrate();
-    backfill();
-    carrySignoffs();
-  });
+  // SQLite needs a table rebuild to widen a CHECK. Dispatches and estimates
+  // reference each other, so suspend enforcement only for this migration.
+  const freight = val("SELECT sql FROM sqlite_master WHERE type='table' AND name='freight_estimates'");
+  const rebuild = freight && !freight.includes("'superseded'");
+  if (rebuild) db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    tx(() => {
+      if (rebuild) db.exec(`
+        ${FREIGHT_TABLE.replace('freight_estimates', 'freight_estimates_new')}
+        INSERT INTO freight_estimates_new SELECT * FROM freight_estimates;
+        DROP TABLE freight_estimates;
+        ALTER TABLE freight_estimates_new RENAME TO freight_estimates;`);
+      db.exec(SCHEMA);
+      migrate();
+      backfill();
+      carrySignoffs();
+      if (rebuild && get('PRAGMA foreign_key_check')) throw new Error('Foreign key violation after freight migration');
+    });
+  } finally {
+    if (rebuild) db.exec('PRAGMA foreign_keys = ON');
+  }
   return db;
 }
 

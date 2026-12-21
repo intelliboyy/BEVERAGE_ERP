@@ -276,7 +276,10 @@ route('GET', '/api/search/:kind', (ctx,p,b,req,res,q) => destinations.search(ctx
 route('GET', '/api/locations/suggest', (ctx,p,b,req,res,q) => destinations.suggest(ctx,q));
 route('POST', '/api/locations', (ctx,p,b) => destinations.create(ctx,b));
 route('GET', '/api/nearest-plant', (ctx,p,b,req,res,q) => destinations.nearest(ctx,q));
-route('GET', '/api/orders/:id/locations', (ctx,p) => destinations.forOrder(salesOrder(ctx,p.id)));
+route('GET', '/api/orders/:id/locations', (ctx,p) => destinations.deliveryLocations(salesOrder(ctx,p.id)));
+route('GET', '/api/orders/:id/locations/suggest', (ctx,p,b,req,res,q) => destinations.suggest(ctx,q,p.id));
+route('POST', '/api/orders/:id/locations', (ctx,p,b) => db.tx(() => destinations.create(ctx,b,p.id)));
+route('PUT', '/api/orders/:id/locations', (ctx,p,b) => db.tx(() => destinations.replace(ctx,p.id,b)));
 route('GET', '/api/orders/:id/freight', (ctx,p) => freight.list(ctx,salesOrder(ctx,p.id)));
 route('POST', '/api/orders/:id/freight/estimate', (ctx,p,b) => db.tx(() => freight.quote(ctx,salesOrder(ctx,p.id),b)));
 route('POST', '/api/freight/:id/forward', (ctx,p,b) => db.tx(() => freight.review(ctx,p.id,b,true)));
