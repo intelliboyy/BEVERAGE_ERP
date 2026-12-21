@@ -241,7 +241,7 @@ function stepPanel(ctx, station, model) {
   if (files.length) body.push(h('section', { class: 'order-subsection' }, h('h3', {}, 'Files'), documents(files)));
   return h('section', { id: 'order-station', class: `card oj-step is-${station.look || 'na'}`, 'data-key': 'station', 'aria-labelledby': 'order-station-title' },
     h('div', { class: 'oj-step-head' }, h('h2', { id: 'order-station-title', tabindex: -1 }, station.label, station.look && LOOKS[station.look]?.word ? h('span', { class: 'oj-word' }, ` · ${LOOKS[station.look].word}`) : null),
-      h('button', { type: 'button', class: 'btn sm', onclick: () => sheet('Order report', stageReport(order.id, station.key)) }, 'Report'),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => sheet('Order summary', stageReport(order.id, station.key)) }, 'Summary'),
       h('button', { type: 'button', class: 'btn sm', onclick: () => selectStation(ctx, null) }, 'Close')),
     station.visible === false ? empty('Ask an administrator for access to this step.') : [
       h('p', { class: 'oj-say' }, station.sentence || station.summary || NA),

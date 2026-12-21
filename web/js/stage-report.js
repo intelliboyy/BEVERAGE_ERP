@@ -1,4 +1,6 @@
-import { api, h, format, dialog, nice } from './ui.js';
+import { api, h, format, dialog, nice, chip, table, tabUrl } from './ui.js';
+import { metroLine, STAGES } from './metro.js';
+import { withUnit, plantName } from './units.js';
 import { t as translate } from './i18n.js';
 import { donutOf } from './charts.js';
 import { reasonField } from './reasons.js';
@@ -7,30 +9,73 @@ const grid = (columns, rows, types = [], currency) => h('div', { class: 'table' 
   h('thead', {}, h('tr', {}, columns.map(c => h('th', {}, c)))),
   h('tbody', {}, rows.map(row => h('tr', {}, row.map((cell, i) => h('td', {}, cell == null ? '—' : types[i] === 'status' ? nice(cell) : types[i] ? format(cell, types[i], currency) : cell)))))));
 
+function figures(header) {
+  const tile = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
+  return h('dl', { class: 'summary-figures' },
+    tile('Customer', header.customer), tile('Plant', plantName(header.plant)),
+    tile('Due date', format(header.due_date, 'date')),
+    tile('Ordered', header.quantities.map(({ qty, uom }) => withUnit(qty, uom, format(qty, 'number'))).join(' / ')),
+    header.order_value != null && tile('Order value', format(header.order_value, 'money', header.currency)));
+}
+
 function section(s) {
-  return h('section', {}, h('h4', {}, s.title), h('p', {}, s.summary, ' · ', nice(s.status)),
-    (s.facts || []).map(([label, value, type]) => h('p', {}, label, ' · ', type ? format(value, type) : value)),
-    s.table && grid(s.table.columns, s.table.rows, s.table.types, s.table.currency),
-    s.chart && donutOf(s.chart.rows, ['', ''], n => format(n, 'money')),
-    (s.files || []).map(f => h('a', { href: f.href }, f.label)));
+  const { facts, table: detail, chart } = s;
+  return h('section', { class: 'summary-card', tabindex: -1 },
+    h('div', { class: 'summary-heading' }, h('h4', {}, s.stage === 'laboratory' ? 'Laboratory' : s.title), chip(s.status),
+      h('div', { class: 'summary-meta' }, s.by && h('span', {}, nice(s.by)), s.at && h('time', { datetime: s.at }, format(s.at, 'datetime')))),
+    (s.stage === 'recommendation' || (s.stage === 'budget' && facts.some(([key]) => key === 'Available'))) && h('div', { class: 'mute' }, s.summary),
+    facts.length > 0 && h('dl', { class: 'summary-facts' }, facts.map(([label, value, type, unit]) =>
+      h('div', {}, h('dt', {}, label), h('dd', {}, type === 'status' ? nice(value) : type === 'number'
+        ? withUnit(value, unit, format(value, type)) : format(value, type, unit))))),
+    detail && table(detail.columns.map((label, key) => ({ label, key, type: detail.types[key] })), detail.rows, { currency: detail.currency }),
+    chart && donutOf(chart.rows, ['', ''], n => format(n, 'money', chart.currency)),
+    (s.files || []).map(f => h('a', { href: tabUrl(f.href) }, f.label)));
+}
+
+function route(stations, cards) {
+  const stops = STAGES.map(([key, label]) => ({ key, label: key === 'laboratory' ? 'Laboratory' : label,
+    look: stations.find(st => st.key === key)?.look }));
+  const line = metroLine({ stations: stops }, { onSelect: key => {
+    const card = cards.get(key);
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'start' });
+  } });
+  for (const button of line.querySelectorAll('button')) {
+    button.removeAttribute('aria-expanded');
+    button.disabled = !cards.has(button.dataset.key.slice('stop-'.length));
+  }
+  return line;
+}
+
+async function printSummary(body, number) {
+  const page = window.open('', '_blank');
+  if (!page) return;
+  page.opener = null;
+  page.document.title = number + translate(' order summary');
+  const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].map(link => new Promise(resolve => {
+    const copy = link.cloneNode();
+    copy.onload = copy.onerror = resolve;
+    page.document.head.append(copy);
+  }));
+  page.document.body.append(body.cloneNode(true));
+  await Promise.all(styles);
+  await page.document.fonts.ready;
+  page.print();
 }
 
 export function stageReport(orderId, stage) {
-  const node = h('section', { class: 'stage-report', 'aria-live': 'polite' }, 'Loading order report…');
-  if (!orderId || !stage) { node.textContent = translate('No linked order report.'); return node; }
+  const node = h('section', { class: 'stage-report', 'aria-live': 'polite' }, 'Loading order summary…');
+  if (!orderId || !stage) { node.textContent = translate('No linked order summary.'); return node; }
   api(`/orders/${orderId}/report?stage=${encodeURIComponent(stage)}`).then(r => {
-    const body = h('div', {}, h('h3', {}, 'Order report · ', r.order.number), (r.sections || []).map(section),
-      !r.sections?.length && h('p', {}, 'No earlier stages to show.'));
-    const print = () => {
-      const page = window.open('', '_blank');
-      if (!page) return;
-      page.opener = null;
-      page.document.title = r.order.number + ' order report';
-      page.document.body.append(body.cloneNode(true));
-      page.print();
-    };
-    node.replaceChildren(body, h('button', { type: 'button', class: 'btn sm', onclick: print }, 'Download'));
-  }).catch(() => { node.textContent = translate('Order report unavailable.'); });
+    const cards = new Map(r.sections.map(s => [s.stage, section(s)]));
+    const body = h('div', { class: 'order-summary' },
+      h('div', { class: 'summary-heading' }, h('h3', {}, r.header.number), chip(r.header.status),
+        h('button', { type: 'button', class: 'btn sm', onclick: () => printSummary(body, r.header.number) }, 'Download')),
+      figures(r.header),
+      h('div', { class: 'summary-layout' }, route(r.stations, cards),
+        h('div', { class: 'summary-details' }, [...cards.values()], !cards.size && h('p', {}, 'No earlier stages to show.'))));
+    node.replaceChildren(body);
+  }).catch(() => { node.textContent = translate('Order summary unavailable.'); });
   return node;
 }
 
