@@ -6,6 +6,7 @@ import { openForm } from './fields.js';
 import { actionRunner } from './order.js';
 import { glanceSection, loadGlance } from './charts.js';
 import { quantity } from './role-home.js';
+import { homeOrderFilter } from './network.js';
 import { LOOKS, ago, atIndex, byUrgency, createDestination, dueText, lineStops, metroLine } from './metro.js';
 
 const NA = 'Not available';
@@ -223,7 +224,7 @@ export async function mdHome(ctx) {
       : card(null, empty('Orders could not be loaded. Try again.'), h('button', { type: 'button', class: 'btn', onclick: refresh }, 'Try again')))];
   }
   const orders = [...(network.data?.orders || [])].sort(byUrgency);
-  if (!orders.length) return [h('div', { class: 'mdh' }, top(h('p', { class: 'mdh-sum' }, 'Nothing is open right now.'), false), await welcome(create), h('div', { class: 'mdh-cols', 'data-key': 'mdh-cols' }, decisions(dash, refresh), plants(dash, refresh)))];
+  if (!orders.length) return [h('div', { class: 'mdh' }, top(h('p', { class: 'mdh-sum' }, 'Nothing is open right now.'), false), homeOrderFilter(), await welcome(create), h('div', { class: 'mdh-cols', 'data-key': 'mdh-cols' }, decisions(dash, refresh), plants(dash, refresh)))];
 
   const chosen = orders.find(order => order.id === md.orderId) || orders[0];
   if (chosen.id !== md.orderId) { md.orderId = chosen.id; md.stop = null; }
@@ -246,6 +247,7 @@ export async function mdHome(ctx) {
   };
   return [h('div', { class: 'mdh', onkeydown: e => { if (e.key === 'Escape' && md.stop && !document.querySelector('dialog[open]')) { e.preventDefault(); close(); } } },
     top(summaryLine(orders)),
+    homeOrderFilter(),
     feature(chosen, md, life, refresh, select, close, ctx),
     others(rest, promote),
     h('div', { class: 'mdh-cols', 'data-key': 'mdh-cols' }, decisions(dash, refresh), plants(dash, refresh)),

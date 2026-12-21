@@ -10,7 +10,6 @@ const domain = require('./domain');
 const auth = require('./auth');
 const crud = require('./crud');
 const recipes = require('./recipes');
-const planning = require('./planning');
 const { excise, vat_classes: vat } = require('../config/tax-cd.json');
 const { today, addDays, nowIso } = require('./core');
 const common = require('./seed-common');
@@ -58,8 +57,8 @@ function plantActivity({ ctx, act, items, lines, assets, customers, supplier, us
     }
   }
 
-  /* quotations and more orders */
-  [[1, 'CL300P', 900, []], [2, 'LM330C', 500, ['send']], [3, 'SW500P', 300, ['send', 'accept']], [4, 'JJ250G', 250, ['send', 'decline']], [5, 'MG200T', 400, ['send']]].forEach(([c, sku, qty, steps]) => {
+  /* quotations */
+  [[1, 'CL300P', 900, []], [2, 'LM330C', 500, ['send']], [3, 'SW500P', 300, ['send']], [4, 'JJ250G', 250, ['send', 'decline']], [5, 'MG200T', 400, ['send']]].forEach(([c, sku, qty, steps]) => {
     const { id } = crud.create(ctx('md'), 'quotations', { customer_id: customers[c % customers.length], site_id: kinshasa, valid_until: addDays(today(), 15), lines: [{ item_id: items[sku], qty }] });
     for (const step of steps) act('md', 'quotations', id, step);
   });
@@ -524,8 +523,10 @@ function seed({ password } = {}) {
       require('./signoff').clear(so.id, as);
       for (const step of ['allocate', 'dispatch']) act('md', 'sales_orders', so.id, step);
       const invoice = db.get('SELECT * FROM invoices WHERE sales_order_id = ?', so.id);
-      if (i % 3 !== 2) act('finance', 'invoices', invoice.id, 'receipt', { amount: invoice.total / 100 });
       const age = i % 3 === 2 ? 42 + 15 * Math.floor(i / 3) : ago;
+      act('md', 'dispatches', db.val('SELECT id FROM dispatches WHERE sales_order_id=?', so.id), 'deliver',
+        { delivered_on: addDays(today(), -age), received_by: 'Distribution receiving desk' });
+      act('finance', 'invoices', invoice.id, 'receipt', { amount: invoice.total / 100 });
       backdate(since, addDays(today(), -age), addDays(today(), 30 - age));
       for (const e of db.all('SELECT * FROM employees')) {
         const absent = (e.id * 7 + i * 3) % 17 === 0;
@@ -572,14 +573,15 @@ function seed({ password } = {}) {
     }
     make('OR330C', 'L2', 1500, { release: false });
 
-    /* The plant counts the stock an order needs before anything is bought or made for it. */
-    const checkStock = id => {
-      const so = db.get('SELECT * FROM sales_orders WHERE id = ?', id);
-      const plan = planning.calculate(so);
-      const counts = {};
-      for (const item of new Set([...plan.products.map(p => p.item_id), ...plan.materials.map(m => m.item_id)])) counts[item] = domain.onHand(item, so.site_id);
-      planning.stockCheck(ctx(so.site_id === kinshasa ? 'plant' : 'lubumbashi'), id, { counts, note: 'Counted on the shelf' });
-    };
+    // Replenishment and lab checks for plant stock.
+    for (const [i, site] of [kinshasa, lubumbashi].entries()) {
+      const { id } = crud.create(md, 'purchase_orders', { supplier_id: supplier('Canmet Packaging'), site_id: site,
+        expected_date: addDays(today(), 4 + i), lines: [{ item_id: items.CNL, qty: 55000 }] });
+      act('md', 'purchase_orders', id, 'submit');
+      if (site === lubumbashi) approvePurchase(ctx, id);
+    }
+    make('SW500P', 'L1', 425, { lab: null });
+    make('SW500P', 'L1', 425, { lab: 'fail' });
 
     /* sales through the whole cycle */
     const order = (customer, lineItems, steps, site = kinshasa, due = 2) => {
@@ -590,46 +592,21 @@ function seed({ password } = {}) {
       }
       return id;
     };
-    order(0, [['CL300P', 420]], ['confirm', 'allocate', 'dispatch']);
-    const freightOrder = order(1, [['LM330C', 300], ['CL300P', 180]], ['confirm', 'allocate', 'dispatch']);
-    act('md', 'dispatches', db.val('SELECT id FROM dispatches WHERE sales_order_id=?', freightOrder), 'freight',
-      { amount: 186375, note: 'Haulage from Limete to Matadi' });
-    order(2, [['JJ250G', 800]], ['confirm', 'allocate']);
-    order(3, [['MG200T', 900]], ['confirm']);
-    order(4, [['CL300P', 500]], []);
     order(3, [['RFN500', 9000]], ['confirm'], lubumbashi, -3);
-    order(5, [['RFN500', 2200]], [], lubumbashi, 7);
-    order(0, [['MG200T', 380]], [], kinshasa, 12);
-    order(3, [['LM330C', 180]], ['confirm'], lubumbashi, 5);
-    for (const [i, approve] of [false, true].entries()) {
-      const site = approve ? lubumbashi : kinshasa;
-      const so = order(i + 1, [['LM330C', 3200]], ['confirm'], site, 9 + i);
-      checkStock(so);
-      const { id } = crud.create(md, 'purchase_orders', { supplier_id: supplier('Canmet Packaging'), site_id: site,
-        expected_date: addDays(today(), 4 + i), lines: [{ item_id: items.CNL, qty: 55000 }] });
-      domain.linkOrder(so, 'purchase_orders', id);
-      act('md', 'purchase_orders', id, 'submit');
-      if (approve) approvePurchase(ctx, id);
-    }
-    for (const [i, lab] of [null, 'fail', 'pass'].entries()) {
-      const so = order(i, [['SW500P', 400]], ['confirm']);
-      checkStock(so);
-      require('./signoff').clear(so, as);
-      const wo = make('SW500P', 'L1', 425, { sales_order_id: so, complete: i < 2, lab });
-      if (i === 2) act('plant', 'work_orders', wo, 'start');
-    }
-    const part = order(2, [['CL300P', 220]], ['confirm', 'allocate']);
+    const part = order(2, [['CL300P', 220]], ['confirm']);
+    require('./signoff').clear(part, as);
+    make('CL300P', 'L1', 225, { sales_order_id: part });
+    act('md', 'sales_orders', part, 'allocate');
     const allocation = db.get('SELECT id, qty FROM allocations WHERE sales_order_id=? AND qty>1 LIMIT 1', part);
     act('md', 'sales_orders', part, 'dispatch', { quantities: { [allocation.id]: Math.floor(allocation.qty / 2) },
       transporter: 'Transport Lukaya SARL', vehicle: 'KN 4821 BC', driver: 'Martin Luyeye', expected_on: addDays(today(), 1) });
-    const paidOrder = order(4, [['SW500P', 140]], ['confirm', 'allocate', 'dispatch']);
-    const invoice = db.get('SELECT * FROM invoices WHERE sales_order_id=?', paidOrder);
-    act('finance', 'invoices', invoice.id, 'receipt', { amount: Math.floor(invoice.total / 300) });
-    const closedOrder = order(5, [['CL300P', 130]], ['confirm', 'allocate', 'dispatch']);
-    act('md', 'dispatches', db.val('SELECT id FROM dispatches WHERE sales_order_id=?', closedOrder), 'deliver',
-      { delivered_on: today(), received_by: 'Solange Kamona' });
-    const closedInvoice = db.get('SELECT * FROM invoices WHERE sales_order_id=?', closedOrder);
-    act('finance', 'invoices', closedInvoice.id, 'receipt', { amount: closedInvoice.total / 100 });
+    for (const [customer, lines] of [[0, [['CL300P', 420]]], [1, [['LM330C', 300], ['CL300P', 180]]], [4, [['SW500P', 140]]], [5, [['CL300P', 130]]]]) {
+      const id = order(customer, lines, ['confirm', 'allocate', 'dispatch']);
+      act('md', 'dispatches', db.val('SELECT id FROM dispatches WHERE sales_order_id=?', id), 'deliver',
+        { delivered_on: today(), received_by: 'Solange Kamona' });
+      const invoice = db.get('SELECT * FROM invoices WHERE sales_order_id=?', id);
+      act('finance', 'invoices', invoice.id, 'receipt', { amount: invoice.total / 100 });
+    }
 
     /* purchasing, maintenance, people */
     const po = crud.create(ctx('md'), 'purchase_orders', { supplier_id: supplier('Citrus Pure'), site_id: kinshasa, expected_date: addDays(today(), 3), lines: [{ item_id: items.ORC, qty: 400 }] });

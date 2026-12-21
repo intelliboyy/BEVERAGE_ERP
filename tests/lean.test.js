@@ -48,16 +48,16 @@ test('seed is quick and has the agreed counts', () => {
   for (const t of ['payroll_runs', 'leave_requests', 'attendance', 'tickets', 'deviations']) assert.equal(n(`SELECT COUNT(*) FROM ${t}`), 0, t);
 });
 
-test('three orders are open at different stages and the rest of the books are closed', () => {
+test('two orders are open at different stages and the rest of the books are closed', () => {
   const n = sql => db.val(sql);
   const { stageOf } = require('../server/stages');
   const open = db.all("SELECT id, site_id FROM sales_orders WHERE status NOT IN ('dispatched','cancelled') ORDER BY id");
-  assert.deepEqual(open.map(o => stageOf(o.id)), ['materials', 'production', 'dispatch']);
-  assert.deepEqual(db.all('SELECT sales_order_id, status FROM freight_estimates WHERE dispatch_id IS NULL').map(Object.values), [[open[2].id, 'pending_approval']]);
+  assert.deepEqual(open.map(o => stageOf(o.id)), ['materials', 'dispatch']);
+  assert.deepEqual(db.all('SELECT sales_order_id, status FROM freight_estimates WHERE dispatch_id IS NULL').map(Object.values), [[open[1].id, 'pending_approval']]);
   assert.equal(n("SELECT COUNT(*) FROM approvals WHERE status='pending'"), 0);
   assert.equal(n("SELECT COUNT(*) FROM tasks WHERE status NOT IN ('done','closed','cancelled')"), 0);
   assert.equal(n("SELECT COUNT(*) FROM notifications WHERE read_at IS NULL AND link NOT IN (SELECT '#/order/' || id FROM sales_orders WHERE status<>'dispatched') AND link NOT LIKE '#/r/work_orders/%'"), 0);
-  assert.equal(n("SELECT COUNT(*) FROM work_orders WHERE status NOT IN ('completed','cancelled')"), 1);
+  assert.equal(n("SELECT COUNT(*) FROM work_orders WHERE status NOT IN ('completed','cancelled')"), 0);
   assert.equal(n("SELECT COUNT(*) FROM purchase_orders WHERE status NOT IN ('received','closed','cancelled')"), 0);
   assert.equal(n("SELECT COUNT(*) FROM invoices WHERE status != 'paid'"), 0);
   assert.equal(n("SELECT COUNT(*) FROM requests WHERE status NOT IN ('fulfilled','rejected','ordered','cancelled')"), 0);
@@ -119,7 +119,7 @@ const costs = require('../server/costs');
 const crud = require('../server/crud');
 
 test('each person sees the open orders of their plant; the past order has all twelve stages finished', () => {
-  for (const [who, open] of [['md', 3], ['plant', 2], ['finance', 3], ['lubumbashi', 1]]) {
+  for (const [who, open] of [['md', 2], ['plant', 1], ['finance', 2], ['lubumbashi', 1]]) {
     const net = lifecycle.network(as(who), {});
     assert.equal(net.orders.length, open, who);
     assert.equal(net.summary.open, open, who);

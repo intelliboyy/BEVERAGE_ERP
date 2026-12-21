@@ -3,6 +3,7 @@
 // the only thing decided here is which order stages belong to which job (contract v2 section 8, "who acts").
 import { h, api, state, card, chip, empty, format, short } from './ui.js';
 import { actionRunner } from './order.js';
+import { homeOrderFilter } from './network.js';
 import { atIndex, byUrgency, dueText, lineStops, metroLine } from './metro.js';
 import { homeChartsSection, loadHomeCharts } from './home-charts.js';
 
@@ -163,7 +164,8 @@ function ordersCard(network, orders, job) {
         metroLine(order, { size: 'compact', onSelect: key => { location.hash = orderHref(order, key); } }))))
       : empty('No orders are open. They appear here as soon as the Managing Director places one.');
   return h('section', { class: 'card rh-orders-card', 'data-key': 'rh-orders', 'aria-labelledby': 'rh-orders-title' },
-    h('h2', { id: 'rh-orders-title' }, 'Your orders', network.error ? null : h('a', { href: '#/network' }, orders.length > 5 ? `See all ${orders.length}` : 'See all orders')), body);
+    h('h2', { id: 'rh-orders-title' }, 'Your orders', network.error ? null : h('a', { href: '#/network' }, orders.length > 5 ? `See all ${orders.length}` : 'See all orders')),
+    network.error ? null : homeOrderFilter(), body);
 }
 
 function workCard(rows, job, ctx, failed) {
