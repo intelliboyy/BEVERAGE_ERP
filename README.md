@@ -1,6 +1,6 @@
-# Brimworks Beverage ERP
+# brimworks beverage
 
-Manufacturing ERP for a beverage bottler. Node 24 or later; no packages to install.
+for a beverage bottler. Node 24 or later; no packages to install.
 
 ## Start with company records
 ```
