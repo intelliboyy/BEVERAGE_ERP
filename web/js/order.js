@@ -9,6 +9,7 @@ import { newOrderPage } from './order-new.js';
 import { billsByOrder, estimatedProfit, labStories } from './order-logic.js';
 import { plantName, withUnit } from './units.js';
 import { tracking } from './freight.js';
+import { dispatchLocations } from './dispatch-locations.js';
 
 const NA = 'Not available';
 const quantity = (value, uom) => value == null ? NA : withUnit(value, uom, format(value, 'number'));
@@ -253,7 +254,7 @@ function stepPanel(ctx, station, model) {
           state.me?.can?.recipesWrite && order.lines?.[0]?.item_id ? h('a', { class: 'btn sm pri', 'data-key': 'write-recipe', href: `#/recipes?for_order=${order.id}&product=${order.lines[0].item_id}` }, 'Write the recipe') : null,
           state.me?.user?.level === 1 ? h('button', { type: 'button', class: 'btn sm', onclick: () => withdrawRecipe(ctx, order.id) }, 'Withdraw the request') : null)) : null,
       who && !locked ? h('p', { class: 'mute' }, `With ${who}${station.since ? ', since ' + format(station.since, 'datetime') : ''}`) : null,
-      station.key === 'dispatch' ? [model.trips?.length ? tracking(model.trips) : null, freightPanel(ctx, order.id, model.freight)] : null,
+      station.key === 'dispatch' ? [model.trips?.length ? tracking(model.trips) : null, dispatchLocations(ctx, order, station, model.freight), freightPanel(ctx, order.id, model.freight)] : null,
       buttons.length ? h('div', { class: 'acts oj-main' }, buttons) : null,
       body]);
 }
