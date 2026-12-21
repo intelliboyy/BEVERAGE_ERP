@@ -5,6 +5,15 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 let g;
+test('A delivery pin uses the nearest known city by Leaflet distance', async () => {
+  const { nearestCity } = await import('../web/js/order-new.js');
+  for (const city of ['Kinshasa', 'Goma', 'Uvira']) {
+    const [lat, lon] = g.default.cities[city];
+    const point = { distanceTo: ([y, x]) => Math.hypot(y - lat + .01, x - lon) };
+    assert.equal(nearestCity(point), city);
+  }
+});
+
 test.before(async () => { g = await import(pathToFileURL(path.join(__dirname, '../web/js/geo-data.js')).href); });
 
 test('A city places a row, then its state, and a missing city is not placed', () => {
