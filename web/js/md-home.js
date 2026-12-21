@@ -6,6 +6,7 @@ import { openForm } from './fields.js';
 import { actionRunner } from './order.js';
 import { glanceSection, loadGlance } from './charts.js';
 import { quantity } from './role-home.js';
+import { homeOrderFilter } from './network.js';
 import { LOOKS, ago, atIndex, byUrgency, createDestination, dueText, lineStops, metroLine } from './metro.js';
 
 const NA = 'Not available';
@@ -127,12 +128,12 @@ function feature(order, md, life, refresh, select, close, ctx) {
   const late = order.days_left != null && order.days_left < 0;
   const open = stops.find(stop => stop.key === md.stop);
   const amount = order.qty == null ? '' : ` · ${quantity(order.qty, order.uom)}`;
-  const facts = [['Value', order.value], ['Cost so far', order.cost_so_far], ['Expected profit', order.expected_profit]];
+  const facts = [['Value', order.value], ['Cost so far', order.cost_so_far], ['Expected margin', order.expected_profit]];
   return h('section', { class: `card mdh-feature tone-${headline?.tone || 'info'}`, 'data-key': 'mdh-feature', 'aria-label': 'Most urgent order' },
     h('div', { class: 'mdh-fhead' },
       h('div', {}, h('h2', { class: 'mdh-title', tabindex: -1 }, order.product || 'Product not available', h('span', {}, amount)),
         h('p', { class: 'mute' }, [order.reference || order.number, nameOf(order.customer), nameOf(order.site) && `${String(nameOf(order.site)).split(' - ').pop()} plant`].filter(Boolean).join(' · '))),
-      h('span', { class: `mdh-due${late ? ' late' : ''}` }, dueText(order.days_left, order.due_date))),
+      h('span', { class: `mdh-due${late ? ' late' : ''}` }, dueText(order.days_left, order.due_date, order.closed_at))),
     metroLine(order, { size: 'full', selected: md.stop, onSelect: select, controls: open ? 'md-panel' : null }),
     open ? panel(order, open, life, close, refresh) : null,
     h('div', { class: 'mdh-headline' },
@@ -223,7 +224,7 @@ export async function mdHome(ctx) {
       : card(null, empty('Orders could not be loaded. Try again.'), h('button', { type: 'button', class: 'btn', onclick: refresh }, 'Try again')))];
   }
   const orders = [...(network.data?.orders || [])].sort(byUrgency);
-  if (!orders.length) return [h('div', { class: 'mdh' }, top(h('p', { class: 'mdh-sum' }, 'Nothing is open right now.'), false), await welcome(create), h('div', { class: 'mdh-cols', 'data-key': 'mdh-cols' }, decisions(dash, refresh), plants(dash, refresh)))];
+  if (!orders.length) return [h('div', { class: 'mdh' }, top(h('p', { class: 'mdh-sum' }, 'Nothing is open right now.'), false), homeOrderFilter(), await welcome(create), h('div', { class: 'mdh-cols', 'data-key': 'mdh-cols' }, decisions(dash, refresh), plants(dash, refresh)))];
 
   const chosen = orders.find(order => order.id === md.orderId) || orders[0];
   if (chosen.id !== md.orderId) { md.orderId = chosen.id; md.stop = null; }
@@ -246,6 +247,7 @@ export async function mdHome(ctx) {
   };
   return [h('div', { class: 'mdh', onkeydown: e => { if (e.key === 'Escape' && md.stop && !document.querySelector('dialog[open]')) { e.preventDefault(); close(); } } },
     top(summaryLine(orders)),
+    homeOrderFilter(),
     feature(chosen, md, life, refresh, select, close, ctx),
     others(rest, promote),
     h('div', { class: 'mdh-cols', 'data-key': 'mdh-cols' }, decisions(dash, refresh), plants(dash, refresh)),

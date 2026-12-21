@@ -128,7 +128,7 @@ a.hc-card:hover { box-shadow: var(--shadow-1), 0 0 0 2px color-mix(in srgb, var(
 .tone-good > .hc-label .hc-dot { background: var(--viz-3); }
 .tone-warn > .hc-label .hc-dot { background: var(--viz-4); }
 .tone-bad > .hc-label .hc-dot { background: var(--red); }
-.hc-value { font-size: clamp(17px, 1.7vw, 23px); font-weight: 650; letter-spacing: -.015em; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.hc-value { white-space: nowrap; font-size: clamp(16px, 1.45vw, 22px); font-weight: 650; letter-spacing: -.015em; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .hc-value.none { font-size: 15px; font-weight: 500; color: var(--mute); }
 .hc-hint { color: var(--mute); font-size: 12px; }
 .hc-trend { margin-top: 6px; }
@@ -162,7 +162,7 @@ a.hc-card:hover { box-shadow: var(--shadow-1), 0 0 0 2px color-mix(in srgb, var(
 .hc-plants li { display: grid; grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .hc-plants b { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .hc-pbar { height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
-.hc-pbar i { display: block; height: 100%; border-radius: 3px; background: var(--viz-1); transition: width .6s var(--ease, ease); }
+.hc-pbar i { display: block; height: 100%; border-radius: 3px; background: var(--viz-3); transition: width .6s var(--ease, ease); }
 .hc-pbar i.bad { background: var(--red); }
 
 .hc-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; color: var(--mute); }

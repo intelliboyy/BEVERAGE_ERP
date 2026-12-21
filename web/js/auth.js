@@ -78,7 +78,9 @@ export function changePassword() {
 }
 
 export const signOut = () => attempt(async () => {
+  (await import('./live.js')).stopLive();
   await api('/auth/logout', { method: 'POST', body: {} });
-  location.hash = '';
+  // Clearing the address quietly: a hash change would draw the old page once more with a session that is already closed.
+  history.replaceState(null, '', location.pathname);
   location.reload();
 });

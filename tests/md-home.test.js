@@ -51,9 +51,9 @@ test('the home reads: greeting with one summary line, the most urgent order larg
   assert.equal(action.length, 1, 'one main button');
   assert.equal(data.text(action[0]), 'Open the batch');
   const money = data.text(data.find(feature, n => classOf(n, 'mdh-money'))[0]);
-  assert.match(money, /Value\s*CDF 8,400,000\.00/);
-  assert.match(money, /Cost so far\s*CDF 2,150,000\.00/);
-  assert.match(money, /Expected profit\s*CDF 3,100,000\.00/);
+  assert.match(money, /Value\s*CDF 8,400,000/);
+  assert.match(money, /Cost so far\s*CDF 2,150,000/);
+  assert.match(money, /Expected margin\s*CDF 3,100,000/);
   assert.equal(data.find(feature, n => n.tag === 'li' && classOf(n, 'mline-stop')).length, 12);
   const others = data.find(root, n => classOf(n, 'mdh-list'))[0].children;
   assert.equal(others.length, 2);
@@ -81,7 +81,7 @@ test('opening a stop shows its panel in place: sentence, who, when, records with
   assert.match(text, /waiting for a decision/);
   assert.match(text, /Held by\s*Finance head/);
   assert.match(text, /Since\s*2 days ago/);
-  assert.match(text, /Cost at this step\s*CDF 1,680,000\.00/);
+  assert.match(text, /Cost at this step\s*CDF 1,680,000/);
   const links = data.find(panel, n => n.tag === 'a').map(n => n.getAttribute('href'));
   assert.ok(links.includes('#/r/requests/41') && links.includes('#/r/requests/42'), links.join(' '));
   assert.ok(links.includes('#/order/12?at=budget'), 'the full order opens at this stop');
@@ -168,7 +168,7 @@ test('missing fields read "Not available", never undefined or a raw state', asyn
   assert.match(text, /Product not available/);
   assert.match(text, /Value\s*Not available/);
   assert.match(text, /Cost so far\s*Not available/);
-  assert.match(text, /Expected profit\s*Not available/);
+  assert.match(text, /Expected margin\s*Not available/);
   assert.match(text, /1 open order/);
   assert.doesNotMatch(text, BANNED_TEXT);
   net.orders = [{ id: 6, number: 'SO-6', stations: [] }];

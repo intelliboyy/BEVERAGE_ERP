@@ -19,7 +19,8 @@ test('sign-in and shell carry the product name and logo', () => {
   assert.match(read('js/app.js'), /h\('b', \{\}, 'VISIO-IT'\)/);
   assert.match(read('js/app.js'), /id: 'toolbar-title' \}, 'VISIO-IT'/);
   assert.match(read('js/nav.js'), /\|\| 'VISIO-IT'/);
-  for (const file of ['js/auth.js', 'js/app.js']) assert.ok(read(file).includes('/img/logo.png'));
+  assert.ok(read('js/app.js').includes('/img/logo.png'));
+  assert.ok(read('js/auth.js').includes('/img/logo.png'));
 });
 
 test('web copy reserves Brimworks for the company name', () => {

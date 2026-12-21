@@ -12,6 +12,7 @@ let unread = null;
 let onChange = async () => true;
 let timer;
 let checking = false;
+let stopped = false;
 
 export function setUnread(count) {
   unread = count;
@@ -40,7 +41,7 @@ function show(text, state) {
 }
 
 async function tick() {
-  if (checking) return;
+  if (checking || stopped) return;
   checking = true;
   clearTimeout(timer);
   if (!document.hidden) {
@@ -52,7 +53,13 @@ async function tick() {
     }
   }
   checking = false;
-  timer = setTimeout(tick, EVERY_MS);
+  if (!stopped) timer = setTimeout(tick, EVERY_MS);
+}
+
+/** Signing out ends the polling, so no request goes out with a session that is already closed. */
+export function stopLive() {
+  stopped = true;
+  clearTimeout(timer);
 }
 
 export async function startLive(refresh) {

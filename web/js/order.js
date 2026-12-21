@@ -1,14 +1,15 @@
-import { stageReport, freightPanel, approvalDialog, decorateOrderForm } from './stage-report.js';
+import { stageReport, summaryFold, freightPanel, approvalDialog, decorateOrderForm } from './stage-report.js';
 // One order, read from its twelve steps: header, the order line, the step you are on, and the money, files, batches and history below.
 // Nothing here is typed in as a status; every sentence, button and record comes from the order's own records through the server.
 import { h, api, attempt, chip, dialog, empty, format, head, notice, resource, sheet, state, table, tabUrl, toast } from './ui.js';
 import { openForm, runAction } from './fields.js';
-import { LOOKS, atIndex, createDestination, lineStops, metroLine } from './metro.js';
+import { LOOKS, atIndex, createDestination, dueText, lineStops, metroLine } from './metro.js';
 import { callAction, chooseQuote, orderStep, quoteForm, receiveGoods, withdrawRecipe } from './order-forms.js';
 import { newOrderPage } from './order-new.js';
-import { billsByOrder, estimatedProfit, labStories } from './order-logic.js';
+import { billsByOrder, estimatedProfit, labStories, marginOf } from './order-logic.js';
 import { plantName, withUnit } from './units.js';
 import { tracking } from './freight.js';
+import { dispatchLocations } from './dispatch-locations.js';
 
 const NA = 'Not available';
 const quantity = (value, uom) => value == null ? NA : withUnit(value, uom, format(value, 'number'));
@@ -17,7 +18,8 @@ const requestTypes = () => resource('requests')?.fields.find(field => field.name
 const canCreate = key => resource(key)?.can.create;
 const roleText = role => { const text = String(role ?? '').replaceAll('_', ' ').trim(); return text ? text[0].toUpperCase() + text.slice(1).toLowerCase() : ''; };
 
-export function dueLabel(days, date) {
+export function dueLabel(days, date, closedAt = null) {
+  if (closedAt) return dueText(null, null, closedAt);
   if (days == null) return date ? `Due ${format(date, 'date')}` : 'Due date unavailable';
   if (days < 0) return `${format(-days, 'number')} ${days === -1 ? 'day' : 'days'} late`;
   if (days === 0) return 'Due today';
@@ -65,7 +67,7 @@ export function actionRunner(ctx, record, action, defaults = {}) {
     const liveAction = (detail.actions || []).find(candidate => candidate.key === action.key);
     if (!liveAction) throw new Error('This action is no longer available. Refresh the order.');
     const input = liveAction.input?.map(field => ({ ...field, default: defaults[field.name] ?? field.default }));
-    if (!input && ctx.orderId) return dialog(action.label, stageReport(ctx.orderId, ctx.stage), async () => {
+    if (!input && ctx.orderId) return dialog(action.label, summaryFold(ctx.orderId, ctx.stage, { open: true }), async () => {
       await callAction(record.entity, record.id, action.key);
       await done();
     }, action.label);
@@ -129,7 +131,7 @@ function plantPanel(ctx, order, result, canAssign) {
   ];
   const why = best ? `${siteName(best)} is recommended, based on stock, capacity, materials and cost: ${quantity(best.free_stock, best.uom)} in stock, ready ${best.earliest_ready ? format(best.earliest_ready, 'date') : 'date not available'}, ${short(best) ? `${short(best)} materials short` : 'all materials ready'}.`
     : 'No plant can make this order yet. Open the details to see why.';
-  const assign = option => guarded(ctx, () => dialog('Assign to ' + siteName(option), stageReport(order.id, 'assignment'), async () => {
+  const assign = option => guarded(ctx, () => dialog('Assign to ' + siteName(option), summaryFold(order.id, 'assignment', { open: true }), async () => {
     await callAction('sales_orders', order.id, 'assign', { site_id: siteId(option) });
     toast(`Assigned to ${siteName(option)}`);
     await ctx.refresh();
@@ -189,10 +191,10 @@ const recordLink = record => record.href ? h('a', { href: record.href }, record.
 function recordTable(ctx, records, station, currency) {
   return table([
     { key: 'label', label: 'Record', render: recordLink }, { key: 'status', label: 'Status' }, { key: 'date', label: 'Date', type: 'date' },
-    { key: 'qty', label: 'Quantity', render: row => row.qty == null ? '–' : quantity(row.qty, row.uom) },
+    ...(records.some(row => row.qty != null) ? [{ key: 'qty', label: 'Quantity', type: 'number', render: row => row.qty == null ? '–' : quantity(row.qty, row.uom) }] : []),
     ...(records.some(row => row.amount != null) ? [{ key: 'amount', label: 'Amount', type: 'money' }] : []),
-    { key: 'actions', label: '', render: row => h('div', { class: 'acts' }, recordActions(row.record, station).map(action =>
-      h('button', { type: 'button', class: 'btn sm', 'data-key': `act-${row.record.entity}-${row.record.id}-${action.key}`, onclick: actionRunner(ctx, row.record, action) }, action.label || (action.key === 'approve' ? 'Approve' : 'Reject')))) }
+    ...(records.some(row => recordActions(row, station).length) ? [{ key: 'actions', label: '', render: row => h('div', { class: 'acts' }, recordActions(row.record, station).map(action =>
+      h('button', { type: 'button', class: 'btn sm', 'data-key': `act-${row.record.entity}-${row.record.id}-${action.key}`, onclick: actionRunner(ctx, row.record, action) }, action.label || (action.key === 'approve' ? 'Approve' : 'Reject')))) }] : [])
   ], records.map(record => ({ ...record, id: `${record.entity}/${record.id}`, record })), { currency });
 }
 
@@ -240,11 +242,12 @@ function stepPanel(ctx, station, model) {
   if (files.length) body.push(h('section', { class: 'order-subsection' }, h('h3', {}, 'Files'), documents(files)));
   return h('section', { id: 'order-station', class: `card oj-step is-${station.look || 'na'}`, 'data-key': 'station', 'aria-labelledby': 'order-station-title' },
     h('div', { class: 'oj-step-head' }, h('h2', { id: 'order-station-title', tabindex: -1 }, station.label, station.look && LOOKS[station.look]?.word ? h('span', { class: 'oj-word' }, ` · ${LOOKS[station.look].word}`) : null),
-      h('button', { type: 'button', class: 'btn sm', onclick: () => sheet('Order report', stageReport(order.id, station.key)) }, 'Report'),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => sheet('Order summary', stageReport(order.id, station.key)) }, 'Summary'),
       h('button', { type: 'button', class: 'btn sm', onclick: () => selectStation(ctx, null) }, 'Close')),
     station.visible === false ? empty('Ask an administrator for access to this step.') : [
-      h('p', { class: 'oj-say' }, station.sentence || station.summary || NA),
-      locked ? h('p', { class: 'oj-locked' }, `This step opens after ${station.locked_by.label}. ${station.locked_by.reason || ''}`) : null,
+      // A step that cannot start yet says what it waits for, not what its owner will do later.
+      locked ? h('p', { class: 'oj-locked' }, h('b', {}, `Locked until ${station.locked_by.label}`), station.locked_by.reason ? h('small', { class: 'mute' }, station.locked_by.reason) : null)
+        : h('p', { class: 'oj-say' }, station.sentence || station.summary || NA),
       station.signoff?.needed ? h('p', { class: 'oj-signoff-note' }, `Waiting for a sign-off: ${station.signoff.label}${station.signoff.role ? ` (${roleText(station.signoff.role)})` : ''}.`) : null,
       station.signoff?.result ? h('p', { class: 'mute' }, `Signed ${station.signoff.result === 'fail' ? 'as failed' : 'as passed'} by ${station.signoff.by}${station.signoff.note ? `: ${station.signoff.note}` : ''}`) : null,
       station.key === 'materials' && order.recipe_request?.status === 'open' ? h('div', { class: 'oj-recipe-request', 'data-key': 'recipe-request' },
@@ -253,7 +256,7 @@ function stepPanel(ctx, station, model) {
           state.me?.can?.recipesWrite && order.lines?.[0]?.item_id ? h('a', { class: 'btn sm pri', 'data-key': 'write-recipe', href: `#/recipes?for_order=${order.id}&product=${order.lines[0].item_id}` }, 'Write the recipe') : null,
           state.me?.user?.level === 1 ? h('button', { type: 'button', class: 'btn sm', onclick: () => withdrawRecipe(ctx, order.id) }, 'Withdraw the request') : null)) : null,
       who && !locked ? h('p', { class: 'mute' }, `With ${who}${station.since ? ', since ' + format(station.since, 'datetime') : ''}`) : null,
-      station.key === 'dispatch' ? [model.trips?.length ? tracking(model.trips) : null, freightPanel(ctx, order.id, model.freight)] : null,
+      station.key === 'dispatch' ? [model.trips?.length ? tracking(model.trips) : null, dispatchLocations(ctx, order, station, model.freight), freightPanel(ctx, order.id, model.freight, order.uom)] : null,
       buttons.length ? h('div', { class: 'acts oj-main' }, buttons) : null,
       body]);
 }
@@ -292,12 +295,19 @@ function moneyTab(model) {
   const { costs, order } = model;
   if (!costs) return empty('Cost figures are not available to you.');
   const c = costs.currency || order.currency;
+  const margin = marginOf(costs);
   const rows = [['Materials', 'material'], ['Production', 'conversion'], ['Freight', 'freight'], ['Total', 'total']].map(([label, key]) => ({ id: key, label, estimated: costs.estimated?.[key], incurred: costs.incurred?.[key] }));
-  return [table([{ key: 'label', label: 'Cost' }, { key: 'estimated', label: 'Estimated', render: row => row.estimated == null ? (row.id === 'freight' && costs.freight_estimate && costs.incurred?.freight === 0 ? h('span', {}, money(costs.freight_estimate.amount, c), h('small', { class: 'mute' }, costs.freight_estimate.status === 'approved' ? ' · estimate, approved' : ' · estimate, waiting for approval')) : 'No estimate yet') : money(row.estimated, c) }, { key: 'incurred', label: 'Actual so far', render: row => row.incurred == null ? 'None yet' : money(row.incurred, c) }], rows),
-    h('dl', { class: 'oj-figs' }, [['Invoiced', costs.revenue?.invoiced], ['Received', costs.revenue?.received], ['Outstanding', costs.revenue?.outstanding], [costs.provisional ? 'Profit so far' : 'Profit', costs.contribution],
-      ['On order with suppliers', costs.memo?.po_committed], ['Supplier bills', costs.memo?.billed], ['Paid to suppliers', costs.memo?.paid_suppliers]]
-      .map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, money(value, c)))))];
+  return [table([{ key: 'label', label: 'Cost' }, { key: 'estimated', label: 'Estimated', type: 'money', render: row => row.estimated == null ? (row.id === 'freight' && costs.freight_estimate && costs.incurred?.freight === 0 ? h('span', {}, money(costs.freight_estimate.amount, c), h('small', { class: 'mute' }, costs.freight_estimate.status === 'approved' ? ' · estimate, approved' : ' · estimate, waiting for approval')) : 'No estimate yet') : money(row.estimated, c) }, { key: 'incurred', label: 'Actual so far', type: 'money', render: row => row.incurred == null ? 'None yet' : money(row.incurred, c) }], rows),
+    ...figureGroups(c, [
+      ['Revenue and margin', [['Net revenue', costs.revenue?.net], ['Excise', costs.revenue?.excise], ['VAT', costs.revenue?.vat], ['Total with tax', costs.revenue?.total],
+        ['Estimated cost', costs.estimated?.total], ['Actual cost so far', costs.incurred?.total], [costs.provisional ? 'Expected margin' : 'Margin', costs.provisional ? margin.amount : costs.contribution, costs.provisional ? margin.pct : costs.contribution_pct]]],
+      ['Invoicing', [['Invoiced', costs.revenue?.invoiced], ['Received', costs.revenue?.received], ['Outstanding', costs.revenue?.outstanding]]],
+      ['Suppliers', [['On order with suppliers', costs.memo?.po_committed], ['Supplier bills', costs.memo?.billed], ['Paid to suppliers', costs.memo?.paid_suppliers]]]])];
 }
+
+/** Figures in captioned groups: label above, amount in the shown currency, and a margin's share beside it. */
+const figureGroups = (currency, groups) => groups.map(([title, rows]) => h('section', { class: 'oj-group' }, h('h3', {}, title),
+  h('dl', { class: 'oj-figs' }, rows.map(([label, value, pct]) => h('div', {}, h('dt', {}, label), h('dd', {}, money(value, currency), pct == null ? null : h('small', { class: 'mute' }, ` · ${format(pct, 'number')}%`)))))));
 
 function batchesTab(model) {
   const supply = model.supply || [];
@@ -326,7 +336,7 @@ function orderHeader(ctx, order) {
     h('a', { href: '#/network' }, 'Orders'),
     head(order.reference || order.number, [order.reference && order.reference !== order.number ? order.number : null, order.customer, order.site?.name && plantName(order.site.name)].filter(Boolean).join(' · '),
       h('button', { type: 'button', class: 'btn', onclick: () => raiseMenu(ctx, order) }, 'Raise')),
-    h('div', { class: 'order-heading-facts' }, chip(order.status), h('span', { class: order.days_left < 0 ? 'network-late' : null }, dueLabel(order.days_left, order.due_date)),
+    h('div', { class: 'order-heading-facts' }, chip(order.closed_at ? 'closed' : order.status), h('span', { class: order.days_left < 0 ? 'network-late' : null }, dueLabel(order.days_left, order.due_date, order.closed_at)),
       order.total == null ? null : h('strong', {}, money(order.total, order.currency)),
       lines.map(line => h('span', { class: 'mute' }, `${line.item} · ${quantity(line.qty, line.uom)}`))));
 }

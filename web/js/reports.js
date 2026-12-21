@@ -8,7 +8,7 @@ const orderHref = href => (typeof href === 'string' ? href.replace(/^#\/r\/sales
 function catalogue() {
   const groups = Object.groupBy(state.me.reports, r => r.module);
   return [head('Reports'), h('div', { class: 'grid' }, Object.entries(groups).map(([m, list]) =>
-    card(nice(m).replace(/^./, c => c.toUpperCase()), h('ul', { class: 'list' }, list.map(r =>
+    card(m === 'hr' ? 'HR' : nice(m).replace(/^./, c => c.toUpperCase()), h('ul', { class: 'list' }, list.map(r =>
       h('li', {}, h('a', { href: `#/reports/${r.key}` }, r.title), r.export ? h('span', { class: 'mute' }, 'PDF · Excel · CSV') : null))))))];
 }
 

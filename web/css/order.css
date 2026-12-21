@@ -199,7 +199,8 @@
 .oj-step-head h2 { margin: 0; }
 .oj-word { color: var(--mute); font-weight: 500; }
 .oj-say { margin: 0; font-size: 15px; }
-.oj-locked { margin: 0; color: var(--mute); }
+.oj-locked { display: grid; gap: 2px; margin: 0; color: var(--mute); }
+.oj-locked b { color: var(--ink); }
 .oj-main { display: flex; flex-wrap: wrap; gap: 8px; }
 .oj-compare { display: grid; gap: 10px; min-width: 0; }
 .oj-why { margin: 0; font-weight: 600; }

@@ -124,7 +124,10 @@ test('browser money follows the signed-in base currency', async () => {
     assert.equal(format(1250000, 'money'), '₹12,50,000.00');
     assert.equal(short(1250000), '₹12.50 L');
     state.me = { base_currency: 'CDF' };
-    assert.equal(format(1250000, 'money'), 'CDF 1,250,000.00');
+    assert.equal(format(1250000, 'money'), 'CDF 1,250,000');
+    // Whole francs on screen; the cents stay in the books.
+    assert.equal(format(130411.78, 'money'), 'CDF 130,412');
+    assert.equal(format(0.4, 'money'), 'CDF 0');
     assert.equal(short(1250000), 'CDF 1.25 M');
   } finally {
     if (storage) Object.defineProperty(globalThis, 'sessionStorage', storage);

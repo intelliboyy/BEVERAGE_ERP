@@ -1,9 +1,10 @@
 import * as ui from './ui.js';
 import { t as translate } from './i18n.js';
-import { h, api, format, head, notice, resource, state } from './ui.js';
+import { h, api, format, sheet, resource, state } from './ui.js';
 import { pickBox } from './pick.js';
+import { plantName } from './units.js';
 import { customerIdFor, orderPayload } from './order-logic.js';
-import { loadLeaflet } from './geo.js';
+import { loadLeaflet, streetTiles } from './geo.js';
 import GEO from './geo-data.js';
 
 const field = (label, control) => h('label', { class: 'fld' }, label, control);
@@ -12,12 +13,52 @@ const number = (name, value = '') => h('input', { type: 'number', name, min: 0, 
 const post = (path, body) => api(path, { method: 'POST', body });
 const roles = { finished: ['Final product', '#198754'], raw: ['Raw material', '#b56800'], pack: ['Packaging', '#6e47ae'] };
 
-export async function newOrderPage(ctx) {
-  if (!resource('sales_orders')?.can.create) return notice("You don't have access", 'Ask the Managing Director to place the order.');
-  if (ctx.state.editor) return ctx.state.editor;
-  const [sites, catalogue, stock] = await Promise.all([api('/lookup/sites'), api('/recipes').catch(() => null), api('/reports/stock_on_hand').catch(() => null)]);
+const cities = Object.entries(GEO.cities);
+
+export function nearestCity(point) {
+  let nearest, distance = Infinity;
+  for (const [city, coords] of cities) {
+    const metres = point.distanceTo(coords);
+    if (metres < distance) { nearest = city; distance = metres; }
+  }
+  return nearest;
+}
+
+// openForm sets the hash. Handle it before the router replaces the current view.
+if (typeof window !== 'undefined' && window.navigation) window.navigation.addEventListener('navigate', event => {
+  if (!event.hashChange || !event.cancelable || !state.me || new URL(event.destination.url).hash !== '#/order/new') return;
+  event.preventDefault();
+  openOrder();
+});
+else if (typeof window !== 'undefined') window.addEventListener('hashchange', event => {
+  if (location.hash !== '#/order/new' || !state.me) return;
+  event.stopImmediatePropagation();
+  history.replaceState(history.state, '', event.oldURL);
+  openOrder();
+}, true);
+
+// A bookmark has no previous screen to keep behind the dialog.
+export function newOrderPage() {
+  addEventListener('erp:route', () => openOrder(), { once: true });
+  location.replace('#/r/sales_orders');
+  return [];
+}
+
+async function openOrder() {
+  if (!resource('sales_orders')?.can.create) return ui.toast("You don't have access", true);
+  const content = h('div', { class: 'oj-form' }, 'Loading…');
+  const dialog = sheet('New order', content);
+  dialog.classList.add('oj-new');
+  const close = dialog.querySelector('.sheet-head button');
+  close.type = 'button';
+  close.onclick = () => dialog.close();
+  let sites, catalogue, stock;
+  try {
+    [sites, catalogue, stock] = await Promise.all([api('/lookup/sites'), api('/recipes').catch(() => null), api('/reports/stock_on_hand').catch(() => null)]);
+  } catch (err) { content.textContent = err.message; return; }
+  if (!dialog.open) return;
   const customer = pickBox({ kind: 'customers', name: 'customer', label: 'Customer', allowNew: true });
-  const site = h('select', { value: state.me.user.site_id || sites[0]?.id }, sites.map(s => h('option', { value: s.id }, s.label)));
+  const site = h('select', { value: state.me.user.site_id || sites[0]?.id }, sites.map(s => h('option', { value: s.id }, plantName(s.label))));
   const due = h('input', { type: 'date', name: 'due_date', required: true });
   const distance = h('small', {}), message = h('p', { role: 'alert' });
   const request = h('textarea', { name: 'recipe_request', maxlength: 400, placeholder: 'What should be different?' });
@@ -32,6 +73,10 @@ export async function newOrderPage(ctx) {
     }
     total.replaceChildren(...[['Value before tax', net], ['Excise', excise], ['VAT', vat], ['Total', net + excise + vat]].map(([label, v]) => h('div', {}, h('dt', {}, label), h('dd', {}, format(v, 'money')))));
   };
+  function updateLines() {
+    for (const line of lines) line.remove.hidden = lines.length === 1;
+    totals();
+  }
   function addLine() {
     const qty = number('qty'), priceBox = h('div', {}), recipeBox = h('div', {}), stockNote = h('small', {});
     const badge = h('span', { class: 'order-role' });
@@ -41,7 +86,7 @@ export async function newOrderPage(ctx) {
     const kind = h('select', {}, Object.entries(roles).map(([k, [label]]) => h('option', { value: k }, label)));
     const unit = h('input', { placeholder: 'Unit' }), code = h('input', { placeholder: 'Item code' });
     const details = h('div', { class: 'form', hidden: true }, field('New item type', kind), field('Code', code), field('Unit', unit));
-    function showRole(k) { const [word, color] = roles[k] || ['Other item', '#657482']; badge.textContent = translate(word); badge.style.setProperty('--role-color', color); }
+    function showRole(k) { badge.hidden = !k; const [word, color] = roles[k] || ['Other item', '#657482']; badge.textContent = translate(word); badge.style.setProperty('--role-color', color); }
     kind.onchange = () => showRole(kind.value);
     function update({ row, name }) {
       picked = row;
@@ -70,9 +115,15 @@ export async function newOrderPage(ctx) {
       const r = recipe.read();
       return { item: id, qty: qty.value, price: line.price(), recipe: r.id, request: r.isNew ? r.name : '' };
     };
-    const node = h('fieldset', {}, h('legend', {}, 'Order line'), h('div', { class: 'form' }, field('Item *', item.node), badge, details, field('Recipe', recipeBox), field('Quantity *', qty), h('label', { class: 'fld' }, 'Selling price each', ` (${ui.shownCurrency()}) *`, priceBox)), stockNote,
-      button('Remove line', () => { lines.splice(lines.indexOf(line), 1); node.remove(); totals(); }));
-    node.addEventListener('input', totals); lineBox.append(node); totals();
+    line.remove = button('Remove line', () => {
+      lines.splice(lines.indexOf(line), 1);
+      node.remove();
+      updateLines();
+    });
+    line.remove.classList.add('danger');
+    line.remove.prepend('× ');
+    const node = h('fieldset', {}, h('legend', {}, h('span', {}, 'Order line', line.remove)), h('div', { class: 'form' }, field('Item *', item.node), badge, details, field('Recipe', recipeBox), field('Quantity *', qty), h('label', { class: 'fld' }, 'Selling price each', ` (${ui.shownCurrency()}) *`, priceBox)), stockNote);
+    node.addEventListener('input', totals); lineBox.append(node); updateLines();
   }
 
   let nearestSeq = 0, distances = [];
@@ -118,28 +169,42 @@ export async function newOrderPage(ctx) {
     }
     return { rows: rows.slice((page-1)*20,page*20), total: rows.length };
   }, onPick: ({ row }) => { addStop(row); if (row.lat != null) anchor = row; locations.input.value = ''; } });
-  const pin = h('div', { class: 'order-pin', hidden: true });
-  let map, marker;
+  const pin = h('div', { class: 'order-pin' }), coordinates = h('output', {});
+  let map, marker, pinned;
+  const city = pickBox({ label: 'Search city', placeholder: 'Search city', options: cities.map(([label, point]) => ({ label, point })),
+    onPick: ({ row }) => map.setView(row.point, 12) });
+  const mapBox = h('div', { hidden: true }, city.node, pin, coordinates);
+  dialog.addEventListener('close', () => { map?.off(); map?.stop(); map?.remove(); });
   async function openMap() {
-    pin.hidden = !pin.hidden;
-    if (pin.hidden) return;
+    mapBox.hidden = !mapBox.hidden;
+    if (mapBox.hidden) return;
+    if (map) return map.invalidateSize();
     try {
       if (!document.querySelector('link[href="/vendor/leaflet/leaflet.css"]')) document.head.append(h('link', { rel: 'stylesheet', href: '/vendor/leaflet/leaflet.css' }));
-      const L = await loadLeaflet();
-      if (map) return map.invalidateSize();
-      map = L.map(pin).setView([-3,23],5);
-      L.polygon(GEO.outline.map(([lon,lat]) => [lat,lon]), { fillOpacity: .08 }).addTo(map);
-      for (const [city, point] of Object.entries(GEO.cities)) L.circleMarker(point, { radius: 3, interactive: false }).bindTooltip(h('span', {},city), { permanent: true }).addTo(map);
+      const [L, plants] = await Promise.all([loadLeaflet(), api('/search/plants?size=100').catch(() => null)]);
+      if (!dialog.open || mapBox.hidden || map) return;
+      const plant = plants?.rows.find(r => String(r.id) === site.value);
+      const who = customer.read().row;
+      const centre = GEO.cities[who?.sub] || GEO.cities[plant?.sub] ||
+        (plant?.lat != null ? [plant.lat, plant.lon] : cities.find(([name]) => site.selectedOptions[0]?.text.includes(name))?.[1]);
+      map = L.map(pin, { maxZoom: 18 });
+      const labels = L.layerGroup();
+      for (const [name, point] of cities) L.circleMarker(point, { radius: 3, interactive: false }).bindTooltip(h('span', {}, name), { permanent: true }).addTo(labels);
+      streetTiles(L, map, failed => {
+        if (failed) { labels.addTo(map); map.fitBounds(cities.map(([, point]) => point)); }
+        else labels.remove();
+      });
+      map.setView(centre || [-3, 23], centre ? 12 : 5);
       map.on('click', ({ latlng }) => {
-        anchor = { lat: latlng.lat, lon: latlng.lng };
+        anchor = pinned = { lat: latlng.lat, lon: latlng.lng, label: 'Pin ' + latlng.lat.toFixed(4) + ', ' + latlng.lng.toFixed(4) };
+        coordinates.replaceChildren(pinned.label, ' · ', translate('Nearest city'), ': ', nearestCity(latlng));
         if (marker) marker.remove();
         marker = L.marker(latlng).addTo(map);
         pinAdd.hidden = false;
       });
-      addEventListener('erp:route', () => map.remove(), { once: true });
     } catch { message.textContent = translate('The delivery map is unavailable.'); }
   }
-  const pinAdd = button('Add pinned location', () => { addStop({ ...anchor, label: 'Pin ' + anchor.lat.toFixed(4) + ', ' + anchor.lon.toFixed(4) }); pinAdd.hidden = true; });
+  const pinAdd = button('Add pinned location', () => { addStop(pinned); pinAdd.hidden = true; });
   pinAdd.hidden = true;
   const send = h('button', { type: 'submit', class: 'btn pri' }, 'Save and compare plants');
   async function submit(e) {
@@ -166,8 +231,10 @@ export async function newOrderPage(ctx) {
     } catch (err) { message.textContent = translate(err.message); send.disabled = false; }
   }
   addLine();
-  return ctx.state.editor = h('section', { class: 'oj-new' }, head('New order'), h('form', { class: 'card oj-form', onsubmit: submit },
+  dialog.querySelector('form').addEventListener('submit', submit);
+  content.replaceChildren(
     field('Customer *', customer.node), lineBox, button('Add line', addLine), h('details', {}, h('summary', {}, 'Request a new recipe'), request),
-    h('h3', {}, 'Delivery locations'), locations.node, button('Pin on map', openMap), pin, pinAdd, stopBox,
-    field('Plant', site), distance, field('Delivery deadline *', due), total, message, send));
+    h('h3', {}, 'Delivery locations'), locations.node, button('Pin on map', openMap), mapBox, pinAdd, stopBox,
+    field('Plant', site), distance, field('Delivery deadline *', due), total, message,
+    h('div', { class: 'sheet-actions' }, button('Cancel', () => dialog.close()), send));
 }

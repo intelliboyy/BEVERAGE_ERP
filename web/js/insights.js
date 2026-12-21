@@ -14,7 +14,7 @@ const DAY = 864e5;
  *   split: { title, fallback, group, value, unit, money, pair: [a, b, [names]], kind } the breakdown
  */
 const KEYS = {
-  work_orders: { date: 'planned_date', by: 'day', value: 'qty_good', trend: 'Cases made, last 14 days', split: { title: 'Planned against made, by line', group: 'line_id', pair: ['qty_planned', 'qty_good', ['Planned', 'Made']] } },
+  work_orders: { date: 'planned_date', by: 'day', value: 'qty_good', trend: 'Units made, last 14 days', split: { title: 'Planned against made, by line', group: 'line_id', pair: ['qty_planned', 'qty_good', ['Planned', 'Made']] } },
   production_lines: { donut: 'site_id', donutTitle: 'Lines by plant', split: { title: 'Cases per hour, by line', group: 'name', value: 'rated_per_hour' } },
   requests: { date: 'needed_by', by: 'month', trend: 'Needed by month', split: { title: 'Value by status', group: 'status', value: 'amount', money: true } },
   purchase_orders: { date: 'date', by: 'month', trend: 'Orders by month', split: { title: 'Value by supplier', group: 'supplier_id', value: 'total', money: true } },

@@ -20,7 +20,7 @@ function mayDecide(user, e) {
   const byDirector = db.get("SELECT 1 FROM user_roles u JOIN roles r ON r.id=u.role_id WHERE u.user_id=? AND r.key='managing_director'",e.forwarded_by);
   return has('finance_head') || (has('managing_director') && !byDirector);
 }
-const VIEW = `SELECT e.*,v.plate,v.name,v.photo,v.condition_pct,v.type vehicle_type,l.name location FROM freight_estimates e
+const VIEW = `SELECT e.*,v.plate,v.name,v.photo,v.condition_pct,v.type vehicle_type,l.name location,(SELECT i.uom FROM so_lines sl JOIN items i ON i.id=sl.item_id WHERE sl.parent_id=e.sales_order_id ORDER BY sl.id LIMIT 1) uom FROM freight_estimates e
   LEFT JOIN vehicles v ON v.id=e.vehicle_id LEFT JOIN locations l ON l.id=e.location_id`;
 function display(e) {
   return {...e, amount:e.amount/100, breakdown:JSON.parse(e.breakdown), route:JSON.parse(e.route)};

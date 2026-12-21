@@ -44,7 +44,7 @@ function cardOf(c, currency) {
   const tone = ['good', 'warn', 'bad', 'info'].includes(c.tone) ? c.tone : 'info';
   const body = [
     h('span', { class: 'hc-label' }, h('i', { class: 'hc-dot', 'aria-hidden': 'true' }), String(c.label ?? '')),
-    h('b', { class: value == null ? 'hc-value none' : 'hc-value' }, full(value)),
+    h('b', { class: value == null ? 'hc-value none' : 'hc-value' }, full(value).replace(/^([A-Z]{3}) /, '$1\u00a0')),
     c.hint ? h('small', { class: 'hc-hint' }, c.hint) : null,
     series.length > 1 ? trend(series) : null
   ];
@@ -109,7 +109,8 @@ function budgetCard(b, tone, currency, link) {
     p.over ? h('p', { class: 'hc-over', role: 'status' }, `Over budget by ${money(p.over)}.`) : null,
     plants.length > 1 ? h('ul', { class: 'hc-plants' }, plants.map(x => {
       const set = num(x.budget) != null;
-      const share = set && x.budget > 0 ? Math.min(100, Math.max(0, (x.used / x.budget) * 100)) : 0;
+      // The bar sits beside "X left", so it shows what is left (all of it when nothing is used), and fills red when over budget.
+      const share = set && x.budget > 0 ? (x.left < 0 ? 100 : Math.min(100, Math.max(0, (x.left / x.budget) * 100))) : 0;
       return h('li', { 'data-key': `hc-plant-${x.site_id ?? x.plant}` }, h('span', {}, x.plant),
         set ? h('span', { class: 'hc-pbar', 'aria-hidden': 'true' }, h('i', { class: x.left < 0 ? 'bad' : '', style: `width:${share.toFixed(1)}%` })) : h('span', {}),
         h('b', {}, set ? `${money(x.left)} left` : 'No budget set'));

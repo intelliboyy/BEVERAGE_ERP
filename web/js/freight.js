@@ -1,4 +1,4 @@
-import { h, api, head, card, notice, empty, chip, format, photoFallback, reducedMotion } from './ui.js';
+import { h, api, head, card, notice, empty, chip, format, photoFallback, reducedMotion, table } from './ui.js';
 import { t } from './i18n.js';
 import geo from './geo-data.js';
 
@@ -7,12 +7,10 @@ const distance = value => format(value, 'number') + ' km';
 const points = trip => (Array.isArray(trip.route) && trip.route.length > 1 ? trip.route : [trip.from, trip.to].map(p => [p?.lat, p?.lon]))
   .filter(p => Array.isArray(p) && p.length >= 2 && p.every(n => n != null && Number.isFinite(Number(n)))).map(p => p.map(Number));
 
-function chart(title, rows) {
-  const maxKm = Math.max(1, ...rows.map(r => r.km));
-  const maxCost = Math.max(1, ...rows.map(r => r.amount));
-  return card(title, rows.length ? rows.map(r => h('section', { class: 'freight-row' },
-    h('b', {}, document.createTextNode(r.label)), h('span', {}, 'Distance'), h('meter', { min: 0, max: maxKm, value: r.km }), distance(r.km),
-    h('span', {}, 'Cost'), h('meter', { min: 0, max: maxCost, value: r.amount }), amount(r.amount))) : empty('No trips yet.'));
+function chart(title, rows, first) {
+  const total = key => rows.reduce((n, r) => n + (Number(r[key]) || 0), 0);
+  return card(title, rows.length ? table([{ key: 'label', label: first }, { key: 'km', label: 'Distance (km)', type: 'number' }, { key: 'amount', label: 'Cost', type: 'money' }],
+    rows.map((r, id) => ({ ...r, id })), { currency: 'CDF', totals: { label: 'Total', km: total('km'), amount: total('amount') } }) : empty('No trips yet.'));
 }
 
 function tripDetails(trip) {
@@ -113,5 +111,5 @@ export async function freightPage() {
     h('article', {}, h('img', { src: v.photo || '/img/vehicles/' + v.type + '.jpg', alt: '', onerror: photoFallback }), h('b', {}, v.name), h('span', {}, v.plate),
       h('small', {}, 'Condition', ' ', format(v.condition_pct, 'percent')), chip(v.status)))) : empty('No vehicles available.')),
     tracking(trips),
-    h('div', { class: 'freight-charts' }, chart('By location', by_location), chart('By order', [...orders.values()]))];
+    h('div', { class: 'freight-charts' }, chart('By location', by_location, 'Location'), chart('By order', [...orders.values()], 'Order'))];
 }

@@ -1,7 +1,7 @@
 // Forecast: confirmed orders and expected sales, then what to make and what to buy.
 import { h, api, attempt, card, dialog, empty, format, head, nice, notice, resource, state, toast } from './ui.js';
 import { fieldSet } from './fields.js';
-import { demandChart } from './viz.js';
+import { demandChart, monthLabel } from './viz.js';
 
 const HISTORY_MONTHS = 6;
 const qty = (value, uom) => value == null ? 'Not available' : [format(value, 'number'), uom].filter(Boolean).join(' ');
@@ -57,7 +57,7 @@ function productBlock(id, data) {
     h('caption', { class: 'sr' }, `${first.product} by month`),
     h('thead', {}, h('tr', {}, ['Month', 'Confirmed', 'Expected sales', 'Range', 'Planned', 'Basis'].map(t => h('th', { scope: 'col' }, t)))),
     h('tbody', {}, rows.map(r => h('tr', {},
-      h('th', { scope: 'row' }, r.month),
+      h('th', { scope: 'row' }, monthLabel(r.month, true)),
       h('td', {}, qty(r.confirmed ?? confirmed.find(c => c.month === r.month)?.qty ?? 0, first.uom)),
       h('td', {}, r.basis === 'confirmed only' ? 'Not forecast' : qty(r.qty, first.uom)),
       h('td', {}, r.basis === 'confirmed only' ? 'No range' : range(r)),

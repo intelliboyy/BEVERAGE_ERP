@@ -328,8 +328,9 @@ export function atIndex(order, stops = lineStops(order)) {
 
 export const stopName = stop => `${stop.label}, ${stop.look ? LOOKS[stop.look].say : 'not available'}`;
 
-export function dueText(days, date) {
-
+/** Due text for a live order; a settled order has a closing date, never a count of days late. */
+export function dueText(days, date, closedAt = null) {
+  if (closedAt) return `Closed ${format(closedAt, 'date')}`;
   if (days == null) return date ? `Due ${date}` : 'Due date not available';
   if (days < 0) return `${-days} ${days === -1 ? 'day' : 'days'} late`;
   if (days === 0) return 'Due today';
@@ -423,6 +424,7 @@ export function metroLine(order, { size = 'full', selected = null, onSelect = nu
     : h('span', { class: 'mline-open' }, title, h('small', {}, where));
   return h('div', { class: 'mline compact', 'data-key': `line-${order?.id ?? ''}`, role: 'group', 'aria-label': `${order?.product || 'Order'} progress` },
     h('div', { class: 'mline-row' }, open, dots, h('span', { class: 'mline-stage' }, caption),
-      finished ? h('span', { class: 'mline-due' }, 'Finished')
+      finished ? h('span', { class: 'mline-due' }, order?.closed_at ? dueText(null, null, order.closed_at) : 'Finished',
+        order?.value == null ? null : h('small', { class: 'mline-value' }, format(order.value, 'money', order.currency)))
         : h('span', { class: `mline-due${order?.days_left != null && order.days_left < 0 ? ' late' : ''}` }, dueText(order?.days_left, order?.due_date))));
 }

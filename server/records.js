@@ -1,6 +1,6 @@
 'use strict';
-// Lean starting records: two plants, juice products, 15 months of closed sales, 120 customers, three open orders.
-// With `large`, 120 orders in every state.
+// Lean starting records: two plants, juice products, 15 months of closed sales, 120 customers, two open orders.
+// With `large`, 120 orders including additional closed sales.
 const crypto = require('node:crypto');
 const db = require('./db');
 const rbac = require('./rbac');
@@ -52,6 +52,10 @@ function seed({ password, large = false } = {}) {
   db.tx(() => {
     db.run("INSERT INTO settings(key,value) VALUES('base_currency','CDF') ON CONFLICT(key) DO UPDATE SET value=excluded.value");
     db.insert('settings', { key: 'company_name', value: 'Brimworks Beverages SARL' });
+    // Use the same plant budgets as the full seed for the MD purchasing chart.
+    for (const [code, amount] of [['KIN', 22000000], ['LUB', 50000000]]) {
+      db.insert('settings', { key: 'purchasing_budget:' + code, value: String(minor(amount)) });
+    }
     const plant = (code, city, state, rccm, tax_id, address) =>
       db.insert('sites', { code, name: 'Brimworks Beverages SARL - ' + city, city, state, rccm, tax_id, address, country: 'CD', currency: 'CDF' });
     const kinshasa = plant('KIN', 'Kinshasa', 'Kinshasa', 'CD/KIN/RCCM/26-B-01472', 'A2614072F', '18 avenue des Brasseurs, Limete');
@@ -216,94 +220,82 @@ function seed({ password, large = false } = {}) {
       for (const m of FRUIT) check[items[m[0]]] = domain.onHand(items[m[0]], kinshasa);
       planning.stockCheck(ctx('plant'), id, { counts: { ...check, [items.RFN500]: domain.onHand(items.RFN500, kinshasa) }, note: 'Counted before production' });
       require('./signoff').clear(id, as);
-      const wo = crud.create(ctx('plant'), 'work_orders', { product_id: items.RFN500, line_id: lines.KMJ, qty_planned: 3000, sales_order_id: id });
-      for (const step of ['release', 'start']) act('plant', 'work_orders', wo.id, step);
-      act('plant', 'work_orders', wo.id, 'complete', { qty_good: good });
-      const lot = db.val('SELECT lot_id FROM work_orders WHERE id = ?', wo.id);
-      const spec = db.get('SELECT * FROM specs WHERE product_id = ?', items.RFN500);
-      const ins = crud.create(ctx('quality'), 'inspections', { lot_id: lot, site_id: kinshasa, micro: 'pass', brix: (spec.brix_min + spec.brix_max) / 2, ph: (spec.ph_min + spec.ph_max) / 2, fill_ml: (spec.fill_min + spec.fill_max) / 2 });
-      act('quality', 'inspections', ins.id, 'release');
-      require('./signoff').clear(id, as);
-      act('md', 'sales_orders', id, 'allocate');
+      makeBatch(id, lines.KMJ, 3000, good);
       close(id, day);
       backdate(since, day);
     }
 
-    const place = (customer, site, code, qty, due, assigned = true) => {
+    function makeBatch(id, line, planned, good) {
+      const site = orderOf(id).site_id;
+      const manager = managerOf(site);
+      const wo = crud.create(ctx(manager), 'work_orders', { product_id: items.RFN500, line_id: line, qty_planned: planned, sales_order_id: id });
+      for (const step of ['release', 'start']) act(manager, 'work_orders', wo.id, step);
+      act(manager, 'work_orders', wo.id, 'complete', { qty_good: good });
+      const lot = db.val('SELECT lot_id FROM work_orders WHERE id = ?', wo.id);
+      const spec = db.get('SELECT * FROM specs WHERE product_id = ?', items.RFN500);
+      const ins = crud.create(ctx('quality'), 'inspections', { lot_id: lot, site_id: site, micro: 'pass', brix: (spec.brix_min + spec.brix_max) / 2, ph: (spec.ph_min + spec.ph_max) / 2, fill_ml: (spec.fill_min + spec.fill_max) / 2 });
+      act('quality', 'inspections', ins.id, 'release');
+      require('./signoff').clear(id, as);
+      act(manager, 'sales_orders', id, 'allocate');
+    }
+
+    const place = (customer, site, code, qty, due) => {
       const places = db.all('SELECT id FROM locations WHERE customer_id = ? ORDER BY id', customer);
       const first = places.length > 1 ? Math.floor(qty / 2) : qty;
       const { id } = crud.create(md, 'sales_orders', { customer_id: customer, site_id: site, due_date: addDays(today(), due), lines: [{ item_id: items[code], qty }],
         locations: places.map((l, i) => ({ location_id: l.id, qty: i ? qty - first : first })) });
-      if (assigned) act('md', 'sales_orders', id, 'assign', { site_id: site });
+      act('md', 'sales_orders', id, 'assign', { site_id: site });
       return id;
     };
     const clear = id => require('./signoff').clear(id, as);
 
-    /* three open orders: waiting for the stock count, in production, and waiting for the freight decision */
+    /* One stock count and one released batch awaiting freight approval. */
     function openOrders() {
-      place(customers[1], kinshasa, 'RCN500', 2400, 12);
-      const made = place(5, kinshasa, 'RCN500', 8000, 8);
-      clear(made);
-      const wo = crud.create(ctx('plant'), 'work_orders', { product_id: items.RCN500, line_id: lines.KMJ, qty_planned: 2000, sales_order_id: made });
-      for (const step of ['release', 'start']) act('plant', 'work_orders', wo.id, step);
+      const early = place(customers[1], kinshasa, 'RCN500', 2400, 12);
       const ready = place(db.val("SELECT customer_id FROM locations WHERE city = 'Likasi' GROUP BY customer_id HAVING COUNT(*) = 1 ORDER BY customer_id LIMIT 1"), lubumbashi, 'RFN500', 1200, 4);
       clear(ready);
-      act('lubumbashi', 'sales_orders', ready, 'allocate');
+      makeBatch(ready, lines.LMJ, 1220, 1200);
+      // Only the outstanding stock count and freight decision need attention.
+      db.run('UPDATE notifications SET read_at = ? WHERE read_at IS NULL AND link IS NOT ?', nowIso(), '#/order/' + early);
       freightTo(ready, 'forwarded', { location_id: db.val('SELECT location_id FROM order_locations WHERE sales_order_id = ? ORDER BY seq', ready) });
     }
 
-    /* orders in every state, each shipped one with its own stock */
     function moreOrders(count) {
-      const states = ['draft', 'assigned', 'counted', 'reserved', 'freight waiting', 'freight approved', 'part shipped', 'unpaid', 'part paid', 'paid', 'cancelled'];
       const buyers = db.all('SELECT id FROM customers WHERE id > 10 ORDER BY id').map(c => c.id);
       for (let i = 0; i < count; i++) {
-        const state = states[i % states.length];
         const site = i % 3 === 2 ? lubumbashi : kinshasa;
         const manager = managerOf(site);
         const code = i % 2 ? 'RFN500' : 'RCN500';
         const qty = 300 + (i * 70) % 900;
         const since = marks();
-        const id = place(buyers[(i * 2) % buyers.length], site, code, qty, 3 + (i * 5) % 24, state !== 'draft');
-        if (['draft', 'assigned'].includes(state)) continue;
-        if (state === 'cancelled') { act('md', 'sales_orders', id, 'cancel'); continue; }
+        const day = addDays(today(), -(2 + i % 40));
+        const id = place(buyers[(i * 2) % buyers.length], site, code, qty, 0);
         const lot = domain.createLot(md, { code: `${code}-L${String(i + 1).padStart(3, '0')}`, itemId: items[code], siteId: site, qty, status: 'available', unitCost: costs[code], reason: 'opening', madeOn: today() });
         domain.post(md, { memo: 'Opening finished goods', refType: 'lots', refId: lot, siteId: site, lines: [['1210', qty * costs[code], 0], ['3000', 0, qty * costs[code]]] });
-        if (state === 'counted') {
-          const plan = planning.calculate(orderOf(id));
-          const counts = Object.fromEntries([...plan.products, ...plan.materials].map(m => [m.item_id, domain.onHand(m.item_id, site)]));
-          planning.stockCheck(ctx(manager), id, { counts, note: 'Counted on the shelf' });
-          continue;
-        }
         clear(id);
         act(manager, 'sales_orders', id, 'allocate');
-        if (state === 'reserved') continue;
         const stops = db.all('SELECT * FROM order_locations WHERE sales_order_id = ? ORDER BY seq', id);
-        if (state.startsWith('freight')) {
-          freightTo(id, state === 'freight waiting' ? 'forwarded' : 'approved', { location_id: stops[0].location_id });
-          continue;
-        }
-        const send = (stop, share) => {
-          const estimate = freightTo(id, 'approved', { location_id: stop.location_id, qty: share });
-          let left = share;
+        for (const stop of stops) {
+          const estimate = freightTo(id, 'approved', { location_id: stop.location_id, qty: stop.qty });
+          let left = stop.qty;
           const quantities = {};
           for (const a of db.all('SELECT id, qty FROM allocations WHERE sales_order_id = ? ORDER BY id', id)) {
             quantities[a.id] = Math.min(left, a.qty);
             left -= quantities[a.id];
           }
           const { dispatch_id } = ship(id, { freight_estimate_id: estimate.id, quantities });
-          act(manager, 'dispatches', dispatch_id, 'deliver', { delivered_on: today(), received_by: 'Receiving desk' });
-        };
-        if (state === 'part shipped') { send(stops[0], stops.length > 1 ? stops[0].qty : Math.floor(qty / 2)); continue; }
-        for (const stop of stops) send(stop, stop.qty);
+          act(manager, 'dispatches', dispatch_id, 'deliver', { delivered_on: day, received_by: 'Receiving desk' });
+        }
         const invoice = db.get('SELECT * FROM invoices WHERE sales_order_id = ?', id);
-        if (state !== 'unpaid') act('finance', 'invoices', invoice.id, 'receipt', { amount: state === 'paid' ? invoice.total / 100 : Math.floor(invoice.total / 300) });
-        if (state === 'paid') act('finance', 'sales_orders', id, 'settle', { note: 'Paid in full' });
-        backdate(since, addDays(today(), -(2 + i % 40)));
+        act('finance', 'invoices', invoice.id, 'receipt', { amount: invoice.total / 100 });
+        act('finance', 'sales_orders', id, 'settle', { note: 'Paid in full' });
+        backdate(since, day);
       }
     }
 
     salesHistory();
     finishedOrder();
+    if (large) moreOrders(118 - db.val('SELECT COUNT(*) FROM sales_orders'));
     /* top the starting figures back up after the past order used materials */
     for (const [code, per] of Object.entries(target)) {
       for (const site of [kinshasa, lubumbashi]) {
@@ -312,14 +304,12 @@ function seed({ password, large = false } = {}) {
       }
     }
     stock(kinshasa, 'RFN500', 10000, true);
-    stock(lubumbashi, 'RFN500', 1850, true);
     stock(kinshasa, 'RCN500', 6000, true);
     stock(lubumbashi, 'RCN500', 2500, true);
-    domain.post(md, { memo: 'Opening stock topped up', lines: [['1200', Math.round(funding.stock), 0], ['1210', Math.round(funding.finished), 0], ['3000', 0, Math.round(funding.stock + funding.finished)]] });
-
-    db.run('UPDATE notifications SET read_at = ? WHERE read_at IS NULL', nowIso());
     openOrders();
-    if (large) moreOrders(120 - db.val('SELECT COUNT(*) FROM sales_orders'));
+    // The released batch supplies the other 1,200 bottles of Lubumbashi's starting stock.
+    stock(lubumbashi, 'RFN500', 650, true);
+    domain.post(md, { memo: 'Opening stock topped up', lines: [['1200', Math.round(funding.stock), 0], ['1210', Math.round(funding.finished), 0], ['3000', 0, Math.round(funding.stock + funding.finished)]] });
     db.run('INSERT INTO audit_log(at, action, entity) VALUES(?, ?, ?)', nowIso(), 'seed', 'database');
   });
   return pass;

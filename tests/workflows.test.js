@@ -481,8 +481,8 @@ test('finance forecasts and spend reports: shape and access', async () => {
   assert.ok(suppliers.some(r => r.supplier === 'Cartonnerie Lukaya SARL' && r.spend_12m > 0 && r.on_time_pct != null));
 });
 
-test('sample data looks real: overdue invoices, bank references, varied limits, HSN, supplier cities, spread due dates', () => {
-  assert.ok(val("SELECT COUNT(*) FROM invoices WHERE paid < total AND julianday(date('now')) - julianday(due_date) BETWEEN 10 AND 60") >= 2, 'overdue receivables');
+test('sample data looks real: paid invoices, bank references, varied limits, HSN, supplier cities, spread due dates', () => {
+  assert.ok(val("SELECT COUNT(*) FROM invoices WHERE paid = total AND julianday(date('now')) - julianday(due_date) BETWEEN 10 AND 60") >= 2, 'settled receivables');
   assert.equal(val("SELECT COUNT(*) FROM payments WHERE reference LIKE '%sample%'"), 0, 'no placeholder references');
   assert.ok(val("SELECT COUNT(*) FROM payments WHERE reference GLOB 'VIR *'") >= 50, 'seeded payments carry bank transfer references');
   assert.ok(val('SELECT COUNT(DISTINCT credit_limit) FROM customers') >= 5, 'credit limits vary');

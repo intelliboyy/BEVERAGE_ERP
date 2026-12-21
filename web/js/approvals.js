@@ -1,6 +1,6 @@
 import { approvalDialog } from './stage-report.js';
 // What waits for the signed-in person, what they raised and who holds it now, and their history.
-import { h, api, state, toast, head, card, dialog, format, nice, empty } from './ui.js';
+import { h, api, state, toast, head, card, dialog, format, nice, empty, factsGrid } from './ui.js';
 import { recordHref } from './records.js';
 import { withUnit } from './units.js';
 
@@ -67,11 +67,10 @@ export async function approvals(ctx) {
   const history = all.filter(s => !pendingOf(s));
 
   return [head('Approvals'), h('div', { class: 'stack-v' },
-    card('You can decide', decideList.length ? byOrder(decideList, orders, s => itemCard(s, buttons(pendingOf(s))), true) : empty('Nothing is waiting for your decision.')),
-    d.freight?.length ? card('Freight waiting for a decision', d.freight.map(f => h('article', { class: 'approval-doc', 'data-key': `freight-${f.id}` },
-      h('div', {}, h('a', { href: `#/order/${f.order_id}?at=dispatch` }, h('b', {}, `Freight ${f.number} for ${f.order}`)),
-        h('small', {}, [f.location, f.plate, format(f.amount, 'money'), f.requester && `Raised by ${f.requester}`].filter(Boolean).join(' · '))),
-      h('div', { class: 'acts' }, h('a', { class: 'btn sm pri', href: `#/order/${f.order_id}?at=dispatch` }, 'Review and decide'))))) : null,
+    card('You can decide', decideList.length || d.freight?.length ? [decideList.length ? byOrder(decideList, orders, s => itemCard(s, buttons(pendingOf(s))), true) : null, (d.freight || []).map(f => h('article', { class: 'approval-doc', 'data-key': `freight-${f.id}` },
+      h('div', {}, h('a', { href: `#/order/${f.order_id}?at=dispatch` }, h('b', {}, 'Freight ', f.number, ' · ', f.order)),
+        factsGrid([['Delivery location', f.location], ['Vehicle', f.plate], ['Estimate', f.amount == null ? null : format(f.amount, 'money')], ['Raised by', f.requester]], 'summary-facts')),
+      h('div', { class: 'acts' }, h('a', { class: 'btn sm pri', href: `#/order/${f.order_id}?at=dispatch` }, 'Review and decide'))))] : empty('Nothing is waiting for your decision.')),
     card('Raised by you, waiting for someone else', waiting.length ? byOrder(waiting, orders, s => itemCard(s), false) : empty('Nothing you raised is waiting.')),
     card('Decided', history.length ? history.map(s => itemCard(s)) : empty('No approval history yet.')))];
 }

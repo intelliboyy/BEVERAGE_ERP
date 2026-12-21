@@ -652,7 +652,9 @@ function header(s, so) {
   const site = s.sites.get(so.site_id);
   return {
     id: so.id, number: so.number, reference: so.external_ref, customer: s.customers.get(so.customer_id)?.name || null, customer_id: so.customer_id,
-    site: { id: so.site_id, name: site?.name || null }, due_date: so.due_date, days_left: days(so.due_date, s.date), total: s.limited ? null : so.total / 100
+    site: { id: so.site_id, name: site?.name || null }, due_date: so.due_date, total: s.limited ? null : so.total / 100, currency: site?.currency || 'INR',
+    // A settled or cancelled order is no longer due: it has a closing date, never a count of days late.
+    days_left: so.settled_at || so.status === 'cancelled' ? null : days(so.due_date, s.date), closed_at: so.settled_at || null
   };
 }
 

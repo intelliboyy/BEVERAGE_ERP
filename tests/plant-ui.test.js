@@ -53,7 +53,7 @@ test('plant live: figures, line cards and every control are drawn when the serve
   const page = flat(await plantLive(ctx()));
   const t = text(page);
   assert.doesNotMatch(t, BANNED);
-  assert.match(t, /Lines running/); assert.match(t, /1 of 3/); assert.match(t, /Cases made today/); assert.match(t, /2,400/);
+  assert.match(t, /Lines running/); assert.match(t, /1 of 3/); assert.match(t, /Units made today/); assert.match(t, /2,400/);
   assert.equal(all(page, n => classOf(n, 'pz-fig')).length, 4);
   assert.equal(all(page, n => classOf(n, 'lc') && n.attrs['data-key']?.startsWith('card-')).length, 3);
   const labels = buttons(page);

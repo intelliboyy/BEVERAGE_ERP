@@ -1,5 +1,5 @@
 // One place that writes a quantity with its unit: "1 bottle", "10,000 bottles", "25 kg".
-const SHORT = new Set(['kg', 'g', 'mg', 'l', 'ml', 'cl', 'm', 'cm', 'mm', 'mt', 'ltr', 'pcs', 'nos', 'sqm', 'cbm']);
+const SHORT = new Set(['km', 'kg', 'g', 'mg', 'l', 'ml', 'cl', 'm', 'cm', 'mm', 'mt', 'ltr', 'pcs', 'nos', 'sqm', 'cbm']);
 
 export function unitWord(uom, count) {
   const word = String(uom ?? '').trim();

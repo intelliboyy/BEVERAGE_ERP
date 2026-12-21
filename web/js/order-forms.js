@@ -1,4 +1,4 @@
-import { stageReport, budgetCoverage } from './stage-report.js';
+import { summaryFold, budgetCoverage } from './stage-report.js';
 import { t as translate } from './i18n.js';
 import { reasonField } from './reasons.js';
 // The forms behind the order page's buttons. Each one shows only what the step needs, keeps what was typed
@@ -57,7 +57,7 @@ async function stockCheck(ctx, id) {
     .map(row => ({ ...row, err: note(), input: h('input', { type: 'number', step: 'any', min: 0, inputmode: 'decimal', 'aria-label': `Counted, ${row.name}`, value: row.system })}));
   const remark = reasonField('materials');
   dialog('Count the stock', h('div', {},
-    stageReport(id, 'materials'),
+    summaryFold(id, 'materials'),
     h('p', { class: 'mute' }, 'Count what is on the shelf for each item. The system quantity is beside it. A difference is corrected in stock and kept on record. What the other plant holds is shown for information; stock is not moved between plants.'),
     h('div', { class: 'table entry' }, h('table', {}, h('thead', {}, h('tr', {}, ['Item', 'System quantity', 'Counted quantity', 'Other plant holds'].map(label => h('th', {}, label)))),
       h('tbody', {}, rows.map(row => h('tr', { 'data-key': `count-${row.id}` }, h('td', { 'data-label': 'Item' }, row.name),
@@ -101,7 +101,7 @@ export async function quoteForm(ctx, request) {
   });
   const label = detail.record._labels?.item_id || 'material';
   dialog(`Supplier quote for ${label}`, h('div', {},
-    stageReport(ctx.orderId || detail.record.sales_order_id, 'budget'),
+    summaryFold(ctx.orderId || detail.record.sales_order_id, 'budget'),
     h('p', { class: 'mute' }, `${number(detail.record.qty)} needed. ${(detail.quotes || []).length ? `${detail.quotes.length} quote${detail.quotes.length > 1 ? 's' : ''} so far.` : 'No quote yet.'}`),
     h('div', { class: 'form' },
       h('label', { class: 'fld' }, 'Supplier *', supplier, errors.supplier), h('label', { class: 'fld' }, 'Price each', ` (${shownCurrency()}) *`, price, errors.price),
@@ -128,7 +128,7 @@ async function submitBudget(ctx, id) {
   const { lines } = await budgetLines(id);
   const remark = reasonField('budget');
   dialog('Send the budget to Finance', h('div', {},
-    stageReport(id, 'budget'),
+    summaryFold(id, 'budget'),
     lines.length ? lineTable(lines) : empty('There are no purchase requests to send.'),
     h('label', { class: 'fld wide' }, 'Note for Finance', remark.node)), async () => {
     await api(`/orders/${id}/budget/submit`, { method: 'POST', body: { note: remark.read() } });
@@ -145,7 +145,7 @@ async function decideBudget(ctx, id, decision) {
   const remark = reasonField('budget', decision);
   const err = note();
   dialog(approve ? 'Approve the budget' : 'Reject the budget', h('div', {},
-    stageReport(id, 'budget'),
+    summaryFold(id, 'budget'),
     budgetCoverage(id),
     h('dl', { class: 'oj-figs' },
       h('div', {}, h('dt', {}, 'Order value'), h('dd', {}, money(order.total, order.currency))),
@@ -176,7 +176,7 @@ export async function receiveGoods(ctx, po) {
   const due = h('input', { type: 'date', name: 'due_date' });
   const errors = { no: note(), amount: note() };
   dialog(`Receive goods for ${record.number}`, h('div', {},
-    stageReport(ctx.orderId || record.sales_order_id, 'purchasing'),
+    summaryFold(ctx.orderId || record.sales_order_id, 'purchasing'),
     h('p', { class: 'mute' }, 'Goods wait in quarantine until Quality inspects them.'), receipt.node, can?.edit ? slip.node : null,
     h('h3', {}, 'Supplier bill'), h('p', { class: 'mute' }, 'Enter the bill that came with the goods. Leave it empty if it has not arrived.'),
     h('div', { class: 'form' }, h('label', { class: 'fld' }, 'Bill number', billNo, errors.no), h('label', { class: 'fld' }, 'Bill amount', ` (${shownCurrency()})`, billAmount, errors.amount),
@@ -219,7 +219,7 @@ async function signoff(ctx, id, stage) {
   const err = note();
   result.pass.addEventListener('change', () => remark.setDecision('approved'));
   result.fail.addEventListener('change', () => remark.setDecision('rejected'));
-  dialog(label, h('div', { class: 'oj-signoff' }, stageReport(id, stage),
+  dialog(label, h('div', { class: 'oj-signoff' }, summaryFold(id, stage),
     h('p', {}, h('b', {}, 'You confirm: '), confirms),
     h('h3', {}, 'What was checked'), h('ul', {}, checks.map(text => h('li', {}, text))),
     stage === 'laboratory' ? h('div', {}, h('h3', {}, 'Batches'), (supply.length ? supply : batches.map(row => row.label)).length
@@ -242,14 +242,14 @@ export async function orderStep(ctx, id, key, prefill = {}) {
   if (key === 'budget/submit') return submitBudget(ctx, id);
   if (key === 'budget/decide') return decideBudget(ctx, id, prefill.decision);
   if (key === 'requisitions') {
-    return dialog('Prepare purchase requests', stageReport(id, 'budget'), async () => {
+    return dialog('Prepare purchase requests', summaryFold(id, 'budget', { open: true }), async () => {
       const { created = [] } = await api(`/orders/${id}/requisitions`, { method: 'POST', body: {} });
       toast(created.length ? `${created.length} purchase request${created.length > 1 ? 's' : ''} prepared` : 'No additional requests were needed');
       return ctx.refresh();
     }, 'Prepare purchase requests');
   }
   if (key === 'purchase-orders') {
-    return dialog('Place purchase orders', stageReport(id, 'purchasing'), async () => {
+    return dialog('Place purchase orders', summaryFold(id, 'purchasing', { open: true }), async () => {
       const { created = [] } = await api(`/orders/${id}/purchase-orders`, { method: 'POST', body: {} });
       toast(created.length ? `${created.length} purchase order${created.length > 1 ? 's' : ''} placed` : 'No new purchase orders were needed');
       return ctx.refresh();
@@ -266,7 +266,7 @@ export async function orderStep(ctx, id, key, prefill = {}) {
 /** The Managing Director withdraws an open recipe request and the standard recipe is used. */
 export function withdrawRecipe(ctx, orderId) {
   const remark = reasonField('recipe');
-  dialog('Withdraw the recipe request', h('div', {},stageReport(orderId, 'materials'), h('p', { class: 'mute' }, 'The order will use the standard recipe and the stock count can go ahead.'), h('label', { class: 'fld wide' }, 'Note', remark.node)), async () => {
+  dialog('Withdraw the recipe request', h('div', {},summaryFold(orderId, 'materials'), h('p', { class: 'mute' }, 'The order will use the standard recipe and the stock count can go ahead.'), h('label', { class: 'fld wide' }, 'Note', remark.node)), async () => {
     await api(`/orders/${orderId}/recipe-request/withdraw`, { method: 'POST', body: { note: remark.read() } });
     toast('Request withdrawn');
     await ctx.refresh();

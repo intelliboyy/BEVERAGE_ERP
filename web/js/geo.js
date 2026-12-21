@@ -94,6 +94,24 @@ function pinIcon(L, it, selected) {
   });
 }
 
+export function streetTiles(L, map, onFallback) {
+  let loaded = 0, errors = 0, fallback = false;
+  const started = Date.now();
+  const tiles = L.tileLayer(TILES, { maxZoom: 18, referrerPolicy: 'origin', keepBuffer: 1, updateWhenZooming: false, attribution: CREDIT }).addTo(map);
+  const outline = L.polygon(OUTLINE, { className: 'gm-outline', interactive: false });
+  const judge = () => {
+    const failed = tilesFailed({ errors, loaded, waitedMs: Date.now() - started });
+    if (failed === fallback) return;
+    fallback = failed;
+    if (failed) outline.addTo(map); else outline.remove();
+    onFallback(failed);
+  };
+  tiles.on('tileerror', () => { errors++; judge(); });
+  tiles.on('tileload', () => { loaded++; judge(); });
+  const timer = setTimeout(judge, 10500);
+  map.once('unload', () => clearTimeout(timer));
+}
+
 async function createMap(ctx) {
   const st = ctx.state;
   const L = await loadLeaflet();
@@ -104,24 +122,14 @@ async function createMap(ctx) {
   const map = L.map(canvas, { zoomControl: false, attributionControl: false, minZoom: 4, maxZoom: 18 });
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   L.control.attribution({ prefix: false }).addAttribution(CREDIT).addTo(map);
-  const m = { L, map, canvas, markers: new Map(), lines: new Map(), groups: {}, offs: new Map(), errors: 0, loaded: 0, fitted: false, started: Date.now() };
+  const m = { L, map, canvas, markers: new Map(), lines: new Map(), groups: {}, offs: new Map(), fitted: false };
   m.customers = L.canvas();
   for (const [k] of KINDS) m.groups[k] = L.layerGroup().addTo(map);
-  m.tiles = L.tileLayer(TILES, { maxZoom: 18, referrerPolicy: 'origin', keepBuffer: 1, updateWhenZooming: false, attribution: CREDIT }).addTo(map);
-  m.outline = L.polygon(OUTLINE, { className: 'gm-outline', interactive: false });
-  const judge = () => {
-    const failed = tilesFailed({ errors: m.errors, loaded: m.loaded, waitedMs: Date.now() - m.started });
-    if (failed === Boolean(st.fallback)) return;
-    st.fallback = failed;
-    if (failed) m.outline.addTo(map); else m.outline.remove();
-    ctx.refresh();
-  };
-  m.tiles.on('tileerror', () => { m.errors++; judge(); });
-  m.tiles.on('tileload', () => { m.loaded++; judge(); });
-  m.timer = setTimeout(judge, 10500);
+  streetTiles(L, map, failed => { st.fallback = failed; ctx.refresh(); });
   const sizing = new ResizeObserver(() => map.invalidateSize());
   sizing.observe(canvas);
-  m.stop = () => { clearTimeout(m.timer); sizing.disconnect(); map.remove(); };
+  // A zoom still animating when the page is left would finish on a removed map and throw; stop it first.
+  m.stop = () => { sizing.disconnect(); map.off(); map.stop(); map.remove(); };
   map.on('zoomend', () => arrange(ctx));
   map.setView(DRC_CENTRE, 5);
   return m;

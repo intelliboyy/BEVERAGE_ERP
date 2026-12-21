@@ -30,13 +30,15 @@ function toolbar(r, q, set) {
     hasDate ? [date('from', 'From'), date('to', 'To')] : null);
 }
 
+/** A list opens on every record. "Open" is a choice the person makes; it never hides records behind a count that says there are some. */
+export const listDefaults = status => ({ page: 1, sort: 'id', dir: 'desc', q: '', from: '', to: '', ['f_' + (status?.name || 'status')]: '' });
+
 export async function listPage(ctx) {
   const key = ctx.args[0];
   const r = resource(key);
   if (!r) return denied();
   const status = r.fields.find(f => ['status', 'result'].includes(f.name));
-  const active = status?.options?.find(o => ['open', 'draft', 'planned', 'released', 'pending_approval', 'pending_finance', 'in_progress', 'confirmed', 'allocated', 'partial', 'quarantine', 'pending'].includes(o));
-  const q = (ctx.state.q ??= { page: 1, sort: 'id', dir: 'desc', q: '', from: '', to: '', ['f_' + (status?.name || 'status')]: active || '', ...Object.fromEntries(ctx.query) });
+  const q = (ctx.state.q ??= { ...listDefaults(status), ...Object.fromEntries(ctx.query) });
   const query = () => new URLSearchParams(Object.entries(q).filter(([, v]) => v !== '')).toString();
 
   const set = (name, value) => {

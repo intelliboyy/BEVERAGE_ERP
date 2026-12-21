@@ -31,32 +31,20 @@ test('The nectar has dedicated stock and FreshDrop has no orders', () => {
   assert.equal(db.val("SELECT COUNT(*) FROM sales_orders WHERE customer_id=(SELECT id FROM customers WHERE name='FreshDrop Distributor')"), 0);
 });
 
-test('Open orders cover procurement, production, quality, shipment and payment', async () => {
+test('Two open orders cover a material shortage and a partial shipment', async () => {
   const { db } = app;
   const exists = (label, sql) => assert.ok(db.val(sql) > 0, label);
-  assert.ok(db.val("SELECT COUNT(*) FROM sales_orders WHERE status IN('draft','confirmed','allocated','part_dispatched')") >= 12);
+  assert.equal(db.val("SELECT COUNT(*) FROM sales_orders WHERE settled_at IS NULL"), 2);
   for (const code of ['KIN', 'LUB']) {
     assert.ok(db.val("SELECT COUNT(*) FROM sales_orders o JOIN sites s ON s.id=o.site_id WHERE s.code=? AND o.status IN('draft','confirmed','allocated','part_dispatched')", code) > 0);
   }
-  exists('draft', "SELECT COUNT(*) FROM sales_orders WHERE status='draft'");
+  assert.equal(db.val("SELECT COUNT(*) FROM sales_orders WHERE status='draft'"), 0);
   const shortage = db.val("SELECT o.id FROM sales_orders o JOIN so_lines l ON l.parent_id=o.id JOIN items i ON i.id=l.item_id JOIN sites s ON s.id=o.site_id WHERE o.status='confirmed' AND i.code='RFN500' AND s.code='LUB'");
   const md = await app.signIn('md');
   const requirements = await md.get('/api/orders/' + shortage + '/requirements');
   assert.equal(requirements.status, 200);
   assert.ok(requirements.data.materials.some(m => m.short > 0));
-  for (const status of ['pending_approval', 'approved']) {
-    exists('linked purchase ' + status, "SELECT COUNT(*) FROM order_links l JOIN purchase_orders p ON p.id=l.entity_id WHERE l.entity='purchase_orders' AND p.status='" + status + "' AND p.received_value=0");
-  }
-  exists('in production', "SELECT COUNT(*) FROM order_links l JOIN work_orders w ON w.id=l.entity_id WHERE l.entity='work_orders' AND w.status='in_progress'");
-  for (const [label, condition] of [['awaiting lab', 'i.id IS NULL'], ['failed lab', "i.result='fail'"]]) {
-    exists(label, "SELECT COUNT(*) FROM order_links l JOIN work_orders w ON w.id=l.entity_id JOIN lots b ON b.id=w.lot_id LEFT JOIN inspections i ON i.lot_id=b.id WHERE l.entity='work_orders' AND b.status='quarantine' AND " + condition);
-  }
-  exists('ready to ship', "SELECT COUNT(*) FROM sales_orders WHERE status='allocated'");
   exists('part shipped and unbilled', "SELECT COUNT(*) FROM dispatches d JOIN sales_orders o ON o.id=d.sales_order_id WHERE o.status='part_dispatched' AND d.invoice_id IS NULL");
-  exists('freight waiting approval', "SELECT COUNT(*) FROM dispatches d JOIN approvals a ON a.entity_id=d.freight_expense_id WHERE a.entity='expenses' AND a.status='pending'");
-  exists('invoiced', 'SELECT COUNT(*) FROM invoices WHERE paid=0');
-  exists('part paid', 'SELECT COUNT(*) FROM invoices WHERE paid>0 AND paid<total');
-  exists('overdue', "SELECT COUNT(*) FROM invoices WHERE due_date<date('now') AND paid<total");
   exists('closed', "SELECT COUNT(*) FROM dispatches d JOIN invoices i ON i.id=d.invoice_id WHERE d.status='delivered' AND i.status='paid'");
 });
 
