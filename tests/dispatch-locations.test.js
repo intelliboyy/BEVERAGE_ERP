@@ -138,7 +138,7 @@ test('changed and removed destinations supersede active freight, requiring fresh
   assert.equal(ok(await as.md.get(base + '/costs')).freight_estimate, null);
   assert.equal(ok(await as.md.get(base + '/lifecycle')).costs.freight_estimate, null);
   const report = ok(await as.md.get(base + '/report?stage=billing')).sections.find(s => s.stage === 'dispatch');
-  for (const e of [draft, pending, approved]) assert.deepEqual(report.facts.find(f => f[0] === e.number), [e.number, 'superseded']);
+  for (const e of [draft, pending, approved]) assert.deepEqual(report.facts.find(f => f[0] === e.number), [e.number, 'superseded', 'status']);
   assert.ok(!ok(await as.md.get('/api/freight/overview')).trips.some(t => t.order_id === id));
   assert.equal((await ship(id, { freight_estimate_id: approved.id })).status, 409);
   assert.equal((await ship(id)).status, 409);
