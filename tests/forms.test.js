@@ -87,7 +87,7 @@ test('lot lookup: unique readable labels, waiting first, sold-out left out, plan
   if (gone) assert.ok(!list.some(o => o.label.startsWith(gone + ' · ')), 'sold-out batch absent');
   const plant = await app.signIn('plant');
   const mine = ok(await plant.get('/api/lookup/lots'), 'plant lookup');
-  const site = val("SELECT site_id FROM users WHERE email = 'plant@brimworks.internal'");
+  const site = val("SELECT site_id FROM users WHERE email = 'plant@visio.internal'");
   const other = val('SELECT COUNT(*) FROM lots WHERE site_id <> ?', site);
   assert.ok(other > 0 && mine.length < all.length + other);
   for (const o of mine) assert.equal(val('SELECT site_id FROM lots WHERE id = ?', o.id), site, 'only own plant');

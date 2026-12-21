@@ -5,7 +5,7 @@ const http = require('node:http');
 const zlib = require('node:zlib');
 const fs = require('node:fs');
 const path = require('node:path');
-const { start, clearOrder } = require('./helpers');
+const { start, clearOrder, approveFreight } = require('./helpers');
 
 let app;
 const as = {};
@@ -115,6 +115,7 @@ test('make: release checks material, completion consumes lots, quality gates sal
   ok(await as.quality.act('inspections', bad.data.id, 'release'), 'release');
   clearOrder(so);
   ok(await as.sales.act('sales_orders', so, 'allocate'), 'allocate');
+  await approveFreight(as.plant, as.finance, so);
   ok(await as.sales.act('sales_orders', so, 'dispatch'), 'dispatch');
 
   const inv = app.db.get('SELECT * FROM invoices WHERE sales_order_id = ?', so);
@@ -133,8 +134,12 @@ test('make: release checks material, completion consumes lots, quality gates sal
   // A recalled lot cannot be shipped even if already allocated.
   const so2 = await order();
   ok(await as.sales.act('sales_orders', so2, 'allocate'), 'allocate');
+  ok(await as.plant.act('dispatches', val('SELECT id FROM dispatches WHERE sales_order_id = ?', so), 'deliver', { delivered_on: '2026-12-20', received_by: 'Desk' }), 'deliver');
+  await approveFreight(as.plant, as.finance, so2);
   ok(await as.quality.act('lots', lot, 'block'), 'block');
-  assert.equal((await as.sales.act('sales_orders', so2, 'dispatch')).status, 409);
+  const refused = await as.sales.act('sales_orders', so2, 'dispatch');
+  assert.equal(refused.status, 409);
+  assert.doesNotMatch(refused.error.message, /freight/i);
   ok(await as.sales.act('sales_orders', so2, 'cancel'), 'cancel');
   assertIntegrity();
 });
@@ -172,7 +177,7 @@ test('manual journals must balance', async () => {
 });
 
 test('leave approval writes attendance; payroll deducts unpaid days', async () => {
-  const emp = id('employees', 'user_id = ?', id('users', "email = 'worker@brimworks.internal'"));
+  const emp = id('employees', 'user_id = ?', id('users', "email = 'worker@visio.internal'"));
   const leave = await as.worker.post('/api/r/leave', { employee_id: emp, from_date: '2027-02-01', to_date: '2027-02-02', type: 'unpaid' });
   ok(leave, 'leave');
   ok(await as.worker.act('leave', leave.data.id, 'submit'), 'submit');

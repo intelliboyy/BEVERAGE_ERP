@@ -61,7 +61,7 @@ test('Finance can reject the budget with a reason, and the plant prepares a new 
   ok(await as.plant.post(`/api/orders/${id}/budget/submit`, {}));
   ok(await as.finance.post(`/api/orders/${id}/budget/decide`, { decision: 'approved' }));
   assert.equal((await stage('md', id, 'budget')).state, 'done');
-  assert.equal(val("SELECT COUNT(*) FROM approvals WHERE entity='requests' AND status='approved' AND decided_by=(SELECT id FROM users WHERE email='finance@brimworks.internal')"), 3);
+  assert.equal(val("SELECT COUNT(*) FROM approvals WHERE entity='requests' AND status='approved' AND decided_by=(SELECT id FROM users WHERE email='finance@visio.internal')"), 3);
 });
 
 test('a request cannot be sent without a chosen quote, and the plant cannot decide its own money', async () => {

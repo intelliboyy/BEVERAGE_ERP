@@ -1,5 +1,6 @@
 // Purchase orders on their way, plant by plant, with allocation for those allowed to do it.
 import { h, api, attempt, toast, dialog, chip, format, card, empty, tone, nice } from './ui.js';
+import { vzStack } from './viz.js';
 
 const act = (order, action, input = {}) =>
   api(`/r/purchase_orders/${order.id}/actions/${action}`, { method: 'POST', body: { version: order.version, input } });
@@ -37,7 +38,7 @@ function allocate(order, sites, refresh) {
 
 const row = (o, sites, refresh) => h('div', { class: 'po', 'data-key': `po-${o.id}` },
   h('div', {}, h('a', { href: `#/r/purchase_orders/${o.id}` }, o.number), h('small', {}, o.items ? `${o.supplier} · ${o.items}` : o.supplier)),
-  h('div', {}, h('b', {}, format(o.total, 'money')), h('small', {}, o.expected_date ? `Expected ${o.expected_date}` : 'No date given')),
+  h('div', {}, h('b', {}, format(o.total, 'money')), h('small', {}, o.expected_date ? `Expected ${format(o.expected_date, 'date')}` : 'No date given')),
   h('div', { class: 'acts' }, chip(o.status),
     o.allocation ? h('span', { class: `chip ${tone(o.allocation)}` }, `Plant: ${nice(o.allocation)}`) : null),
   h('div', { class: 'acts' },
@@ -49,5 +50,8 @@ export function incomingOrders(orders, sites, siteId, refresh) {
   const mine = orders.filter(o => o.site_id === siteId);
   const site = sites.find(x => x.id === siteId);
   return card(`Incoming purchase orders${site ? ` · ${site.name}` : ''}`,
-    mine.length ? h('div', { class: 'po-list' }, mine.map(o => row(o, sites, refresh))) : empty('Nothing on the way to this plant.'));
+    mine.length ? h('div', {},
+      h('div', { class: 'po-sum' }, h('b', {}, `${mine.length} on the way`), h('span', { class: 'mute' }, `${format(mine.reduce((a, o) => a + (Number(o.total) || 0), 0), 'money')} in all`)),
+      vzStack(Object.entries(Object.groupBy(mine, o => o.status)).map(([k, v]) => ({ label: k, value: v.length }))),
+      h('div', { class: 'po-list' }, mine.map(o => row(o, sites, refresh)))) : empty('Nothing on the way to this plant.'));
 }

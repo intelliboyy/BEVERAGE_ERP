@@ -4,6 +4,7 @@
 import { h, api, state, card, chip, empty, format, short } from './ui.js';
 import { actionRunner } from './order.js';
 import { atIndex, byUrgency, dueText, lineStops, metroLine } from './metro.js';
+import { homeChartsSection, loadHomeCharts } from './home-charts.js';
 
 const NA = 'Not available';
 const settle = promise => promise.then(data => ({ data }), error => ({ error }));
@@ -188,7 +189,8 @@ const figures = items => h('dl', { class: 'rh-figs', 'data-key': 'rh-figs' }, it
 /** The home for the 'command' (plant), 'close' (finance) and 'release' (quality) dashboards. */
 export async function roleHome(d, ctx) {
   const job = JOBS[d.home.kind];
-  const [network, recipes] = await Promise.all([settle(api('/orders/network')), d.home.kind === 'release' ? settle(api('/recipes')) : Promise.resolve({ data: null })]);
+  const [network, recipes, charts] = await Promise.all([settle(api('/orders/network')), d.home.kind === 'release' ? settle(api('/recipes')) : Promise.resolve({ data: null }), loadHomeCharts()]);
+  const shown = new Set((charts?.cards || []).map(c => c.key));
   const orders = [...(network.data?.orders || [])].sort(byUrgency);
   const summary = network.data?.summary;
   const title = [h('h1', {}, greeting()), h('p', { class: 'mute rh-sub' }, job.sub)];
@@ -203,9 +205,9 @@ export async function roleHome(d, ctx) {
     rows = [...orderRows(orders, job, (order, mine) => mine.stop.key === 'budget' && covered.has(order.id)), ...money.rows];
     const budgets = orders.map(o => o.budget).filter(Boolean);
     const sum = key => budgets.reduce((total, b) => total + (Number(b[key]) || 0), 0);
-    figs = [['Budget spent against approved', budgets.length ? `${short(sum('actual'))} of ${short(sum('approved'))}` : 'None yet'],
+    figs = [['Budget spent against approved', sum('approved') ? `${short(sum('actual'))} of ${short(sum('approved'))}` : 'None yet'],
       ['Waiting for your approval', format(d.home.approvals?.count ?? (d.home.inbox || []).length, 'number'), 'warn'],
-      ['Owed to suppliers', d.home.cash ? short(d.home.cash.payable) : NA], ['Owed by customers', d.home.cash ? short(d.home.cash.receivable) : NA]];
+      ['Owed to suppliers', d.home.cash ? short(d.home.cash.payable) : NA, null, 'payable'], ['Owed by customers', d.home.cash ? short(d.home.cash.receivable) : NA, null, 'receivable']];
   } else {
     const fromRecords = qualityRows(d, recipes);
     rows = [...orderRows(orders, job), ...fromRecords];
@@ -214,7 +216,8 @@ export async function roleHome(d, ctx) {
       ['Stock on hold', format(of('Stock on hold'), 'number'), 'bad'], ['Recipes to approve', recipes.error ? null : format(of('Recipe to approve'), 'number'), 'warn']];
   }
   return [h('div', { class: 'rh', 'data-key': 'rh' },
-    h('div', { class: 'rh-top', 'data-key': 'rh-top' }, h('div', {}, title), figures(figs)),
+    h('div', { class: 'rh-top', 'data-key': 'rh-top' }, h('div', {}, title), figures(figs.filter(f => !shown.has(f[3])))),
     nextStep(job, orders, rows, ctx),
+    homeChartsSection(charts, state.me?.base_currency),
     h('div', { class: 'rh-cols', 'data-key': 'rh-cols' }, ordersCard(network, orders, job), workCard(rows, job, ctx, false)))];
 }

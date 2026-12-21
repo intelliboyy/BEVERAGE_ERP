@@ -1,12 +1,12 @@
 // "Business at a glance": six small charts for the Managing Director's home, drawn as plain inline SVG.
 // Every figure comes from an existing route; each chart's total is the same number as its report. Nothing is typed in.
-import { h, s, api, format, short } from './ui.js';
+import { h, s, api, state, format, short } from './ui.js';
 import { lineStops, atIndex } from './metro.js';
 
 const settle = promise => promise.then(data => ({ data }), error => ({ error }));
 const iso = d => d.toISOString().slice(0, 10);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const clip = (text, n = 28) => (text.length > n ? text.slice(0, n - 1) + '…' : text);
+export const clip = (text, n = 28) => (text.length > n ? text.slice(0, n - 1) + '…' : text);
 const money = (v, currency) => format(v, 'money', currency);
 const plural = (n, one, many = one + 's') => `${format(n, 'number')} ${n === 1 ? one : many}`;
 
@@ -75,23 +75,25 @@ export const plantCover = plans => plans.filter(p => p.data).map(p => {
 const COLORS = ['var(--gl-1)', 'var(--gl-2)', 'var(--gl-3)', 'var(--gl-4)', 'var(--gl-5)', 'var(--gl-6)'];
 const colorOf = (row, i) => (row.other ? 'var(--gl-other)' : COLORS[i % COLORS.length]);
 
-function barsColumns(rows, currency) {
+/** `opts` lets another screen choose the number words and thin the labels under many columns; the default is the Managing Director's money chart. */
+export function barsColumns(rows, currency, opts = {}) {
+  const tip = opts.tip || (v => money(v, currency)), tick = opts.tick || (v => short(v, currency).replace(/^[A-Z]{3} /, '')), every = opts.every || 1;
   const W = 340, H = 140, top = 18, base = 118, gap = 6;
   const max = Math.max(1, ...rows.map(r => r.value));
   const w = (W - gap * (rows.length - 1)) / rows.length;
   const peak = rows.reduce((best, r, i) => (r.value > rows[best].value ? i : best), 0);
-  const label = (r, i, x, y) => s('text', { x: x + w / 2, y: y - 5, 'text-anchor': i === 0 ? 'start' : i === rows.length - 1 ? 'end' : 'middle', class: 'gl-val' }, short(r.value).replace('CDF ', ''));
+  const label = (r, i, x, y) => s('text', { x: x + w / 2, y: y - 5, 'text-anchor': i === 0 ? 'start' : i === rows.length - 1 ? 'end' : 'middle', class: 'gl-val' }, tick(r.value));
   return s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'gl-svg', 'aria-hidden': 'true', focusable: 'false' },
     s('line', { x1: 0, x2: W, y1: base, y2: base, class: 'gl-axis' }),
     rows.map((r, i) => {
       const x = i * (w + gap), height = Math.max(r.value > 0 ? 3 : 0, (r.value / max) * (base - top - 14));
-      return [s('path', { class: 'gl-bar', d: `M${x} ${base} V${base - height + 4} Q${x} ${base - height} ${x + 4} ${base - height} H${x + w - 4} Q${x + w} ${base - height} ${x + w} ${base - height + 4} V${base} Z` }, s('title', {}, `${r.label}: ${money(r.value, currency)}`)),
+      return [s('path', { class: 'gl-bar', d: `M${x} ${base} V${base - height + 4} Q${x} ${base - height} ${x + 4} ${base - height} H${x + w - 4} Q${x + w} ${base - height} ${x + w} ${base - height + 4} V${base} Z` }, s('title', {}, `${r.label}: ${tip(r.value)}`)),
         i === peak ? label(r, i, x, base - height) : null,
-        s('text', { x: x + w / 2, y: base + 16, 'text-anchor': 'middle', class: 'gl-tick' }, r.label)];
+        (rows.length - 1 - i) % every ? null : s('text', { x: x + w / 2, y: base + 16, 'text-anchor': 'middle', class: 'gl-tick' }, r.label)];
     }));
 }
 
-function barsRows(rows, fmt) {
+export function barsRows(rows, fmt) {
   const max = Math.max(1, ...rows.map(r => r.value));
   const row = 38, W = 340;
   return s('svg', { viewBox: `0 0 ${W} ${rows.length * row}`, class: 'gl-svg', 'aria-hidden': 'true', focusable: 'false' }, rows.map((r, i) => {
@@ -106,7 +108,7 @@ function arc(cx, cy, r0, r1, a0, a1) {
   const big = a1 - a0 > Math.PI ? 1 : 0;
   return `M${p(r1, a0)} A${r1} ${r1} 0 ${big} 1 ${p(r1, a1)} L${p(r0, a1)} A${r0} ${r0} 0 ${big} 0 ${p(r0, a0)} Z`;
 }
-function donutOf(rows, centre, fmt) {
+export function donutOf(rows, centre, fmt) {
   const total = rows.reduce((t, r) => t + r.value, 0);
   let angle = 0;
   const svg = s('svg', { viewBox: '0 0 120 120', class: 'gl-donut', 'aria-hidden': 'true', focusable: 'false' },
@@ -129,15 +131,15 @@ function stacked(rows) {
 }
 
 /** A table behind the chart: the text alternative, and a way to check the numbers. */
-const tableView = (columns, rows) => h('details', { class: 'gl-table' }, h('summary', {}, 'View as a table'),
+export const tableView = (columns, rows) => h('details', { class: 'gl-table' }, h('summary', {}, 'View as a table'),
   h('table', {}, h('thead', {}, h('tr', {}, columns.map(c => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows.map(r => h('tr', {}, r.map((c, i) => h(i ? 'td' : 'th', i ? {} : { scope: 'row' }, c)))))));
 
-function figure(key, title, sub, link, body, table, alt) {
+export function figure(key, title, sub, link, body, table, alt) {
   return h('figure', { class: 'gl-card', 'data-key': key, 'aria-labelledby': `gl-${key}` },
     h('figcaption', {}, h('h3', { id: `gl-${key}` }, title), h('p', { class: 'mute' }, sub)),
     h('div', { class: 'gl-body', role: 'img', 'aria-label': alt }, body), table, link ? h('a', { class: 'gl-link', href: link[1] }, link[0]) : null);
 }
-const message = (key, title, text, link) => h('figure', { class: 'gl-card gl-none', 'data-key': key, 'aria-labelledby': `gl-${key}` },
+export const message = (key, title, text, link) => h('figure', { class: 'gl-card gl-none', 'data-key': key, 'aria-labelledby': `gl-${key}` },
   h('figcaption', {}, h('h3', { id: `gl-${key}` }, title)), h('p', { class: 'mute' }, text), link ? h('a', { class: 'gl-link', href: link[1] }, link[0]) : null);
 
 /** The section. `glance` is what loadGlance returned; the money currency is the base currency. */
@@ -161,7 +163,7 @@ export function glanceSection(glance, currency = 'CDF') {
 
   if (products.data) {
     const rows = byProduct(products.data), total = rows.reduce((t, r) => t + r.value, 0);
-    cards.push(total > 0 ? figure('product', 'Sales by product', `${cdf(total)} in the last 12 months`, ['Open the sales report', '#/reports/revenue_by_product'], donutOf(rows, [short(total).replace('CDF ', ''), 'CDF'], cdf),
+    cards.push(total > 0 ? figure('product', 'Sales by product', `${cdf(total)} in the last 12 months`, ['Open the sales report', '#/reports/revenue_by_product'], donutOf(rows, [short(total, currency).replace(/^[A-Z]{3} /, ''), state.currency || currency], cdf),
       tableView(['Product', 'Sales'], rows.map(r => [r.label, cdf(r.value)])), `Sales by product: ${rows.map(r => `${r.label} ${cdf(r.value)}`).join(', ')}.`)
       : message('product', 'Sales by product', 'No product has been sold in the last 12 months.', ['Open the sales report', '#/reports/revenue_by_product']));
   } else cards.push(message('product', 'Sales by product', 'Sales could not be loaded right now.', ['Open the sales report', '#/reports/revenue_by_product']));
@@ -174,7 +176,7 @@ export function glanceSection(glance, currency = 'CDF') {
   if (latest && costs.data) {
     const parts = costParts(costs.data), total = parts.reduce((t, r) => t + r.value, 0), shown = parts.filter(r => r.value > 0);
     const name = latest.reference || latest.number;
-    cards.push(total > 0 ? figure('cost', 'Cost of the latest order', `${name}: ${cdf(total)} so far`, ['Open the order', `#/order/${latest.id}`], donutOf(shown, [short(total).replace('CDF ', ''), 'CDF'], cdf),
+    cards.push(total > 0 ? figure('cost', 'Cost of the latest order', `${name}: ${cdf(total)} so far`, ['Open the order', `#/order/${latest.id}`], donutOf(shown, [short(total, currency).replace(/^[A-Z]{3} /, ''), state.currency || currency], cdf),
       tableView(['Type', 'Cost'], parts.map(r => [r.label, cdf(r.value)])), `Cost of order ${name}: ${parts.map(r => `${r.label} ${cdf(r.value)}`).join(', ')}.`)
       : message('cost', 'Cost of the latest order', `No cost has been recorded for ${name} yet.`, ['Open the order', `#/order/${latest.id}`]));
   } else if (latest && costs.error?.status !== 403) cards.push(message('cost', 'Cost of the latest order', 'The cost could not be loaded right now.', ['Open the order', `#/order/${latest.id}`]));

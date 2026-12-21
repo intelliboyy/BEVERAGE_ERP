@@ -24,6 +24,7 @@ export async function currencyPage(ctx) {
       return ctx.refresh();
     }
     state.me.base_currency = out.base_currency;
+    state.usdRate = Number(out.usd_rate);
     toast('Currency settings saved');
     ctx.state.form = null;
     ctx.refresh();

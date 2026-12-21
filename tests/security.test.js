@@ -10,7 +10,7 @@ test.before(async () => {
   for (const n of ['md', 'finance', 'plant', 'lubumbashi', 'supervisor', 'worker', 'worker2', 'buyer', 'quality', 'technician']) as[n] = await app.signIn(n);
   // No built-in role only administers users, so the escalation checks make one.
   await as.md.post('/api/admin/roles', { key: 'user_admin', name: 'User admin', level: 2, grants: [{ permission: 'admin.*.*', scope: 'org' }] });
-  await as.md.post('/api/admin/users', { name: 'Admin', email: 'admin@brimworks.internal', password: 'Temporary-123', roles: ['user_admin'] });
+  await as.md.post('/api/admin/users', { name: 'Admin', email: 'admin@visio.internal', password: 'Temporary-123', roles: ['user_admin'] });
   const temporary = await app.signIn('admin', 'Temporary-123');
   await temporary.post('/api/auth/password', { current: 'Temporary-123', next: 'Permanent-12345' });
   as.admin = await app.signIn('admin', 'Permanent-12345');
@@ -93,12 +93,12 @@ test('workers only reach their own records', async () => {
   assert.equal((await as.worker.patch(`/api/r/tasks/${task.id}`, { version: task.version, title: 'changed' })).status, 403, 'cannot rewrite instructions');
   assert.equal((await as.worker.act('tasks', task.id, 'done')).status, 200);
   const attendance = await as.worker.get('/api/r/attendance');
-  const own = idOf('employees', 'user_id = ?', idOf('users', "email = 'worker@brimworks.internal'"));
+  const own = idOf('employees', 'user_id = ?', idOf('users', "email = 'worker@visio.internal'"));
   assert.ok(attendance.data.rows.every(r => r.employee_id === own), 'only their own attendance');
   assert.equal((await as.worker.post('/api/r/attendance', { employee_id: 1 })).status, 403);
   assert.equal((await as.worker.post('/api/clock')).status, 200);
   assert.equal((await as.worker.get('/api/r/attendance')).data.total, attendance.data.total + 1);
-  const otherEmployee = idOf('employees', 'user_id = ?', idOf('users', "email = 'technician@brimworks.internal'"));
+  const otherEmployee = idOf('employees', 'user_id = ?', idOf('users', "email = 'technician@visio.internal'"));
   assert.equal((await as.worker.post('/api/r/leave', { employee_id: otherEmployee, from_date: '2027-01-04', to_date: '2027-01-04', type: 'sick' })).status, 400);
 });
 
@@ -115,11 +115,11 @@ test('salary and bank fields are hidden without the sensitive permission', async
 });
 
 test('users cannot escalate their own or anyone else’s access', async () => {
-  const adminId = idOf('users', "email = 'admin@brimworks.internal'");
-  const mdId = idOf('users', "email = 'md@brimworks.internal'");
+  const adminId = idOf('users', "email = 'admin@visio.internal'");
+  const mdId = idOf('users', "email = 'md@visio.internal'");
   assert.equal((await as.admin.patch(`/api/admin/users/${adminId}`, { roles: ['managing_director'] })).status, 403);
   assert.equal((await as.admin.patch(`/api/admin/users/${mdId}`, { password: 'Takeover-12345' })).status, 403);
-  assert.equal((await as.admin.post('/api/admin/users', { name: 'n', email: 'n@brimworks.internal', password: 'Temporary-123', roles: ['managing_director'] })).status, 403);
+  assert.equal((await as.admin.post('/api/admin/users', { name: 'n', email: 'n@visio.internal', password: 'Temporary-123', roles: ['managing_director'] })).status, 403);
   assert.equal((await as.admin.post('/api/admin/roles', { key: 'sneaky', name: 'Sneaky', level: 7, grants: [{ permission: 'finance.*.*', scope: 'org' }] })).status, 403);
   assert.equal((await as.buyer.post('/api/admin/users', { name: 'n' })).status, 403);
   assert.equal((await as.admin.post('/api/admin/roles', { key: 'borrowed', name: 'Borrowed', level: 7, inherits: 'finance_head', grants: [] })).status, 403);
@@ -129,7 +129,7 @@ test('custom roles and per-user overrides are enforced immediately', async () =>
   const role = await as.md.post('/api/admin/roles', { key: 'stock_auditor', name: 'Stock auditor', level: 7, grants: [{ permission: 'inventory.lots.view', scope: 'site' }] });
   assert.equal(role.status, 200, role.error?.message);
   const site = idOf('sites', "code = 'LUB'");
-  const user = await as.md.post('/api/admin/users', { name: 'Auditor', email: 'auditor@brimworks.internal', password: 'Temporary-123', site_id: site, roles: ['stock_auditor'] });
+  const user = await as.md.post('/api/admin/users', { name: 'Auditor', email: 'auditor@visio.internal', password: 'Temporary-123', site_id: site, roles: ['stock_auditor'] });
   assert.equal(user.status, 200, user.error?.message);
   let session = await app.signIn('auditor', 'Temporary-123');
   assert.equal((await session.get('/api/r/lots')).status, 403, 'temporary password must be changed first');
@@ -205,23 +205,23 @@ test('each browser tab keeps its own sign-in', async () => {
     }
     return { status: res.status, data: (await res.json()).data };
   };
-  const signIn = (tab, who) => call('/auth/login', { tab, body: { email: `${who}@brimworks.internal`, password: PASSWORD } });
+  const signIn = (tab, who) => call('/auth/login', { tab, body: { email: `${who}@visio.internal`, password: PASSWORD } });
   const who = async (tab, fresh) => (await call('/me', { tab, fresh })).data?.user.email;
 
   await signIn('aaaaaaaaaaaa', 'plant');
   await signIn('bbbbbbbbbbbb', 'md');
-  assert.equal(await who('aaaaaaaaaaaa'), 'plant@brimworks.internal', 'a later sign-in elsewhere does not take over');
-  assert.equal(await who('bbbbbbbbbbbb'), 'md@brimworks.internal');
-  assert.equal(await who('cccccccccccc', true), 'md@brimworks.internal', 'a new tab takes the latest sign-in');
+  assert.equal(await who('aaaaaaaaaaaa'), 'plant@visio.internal', 'a later sign-in elsewhere does not take over');
+  assert.equal(await who('bbbbbbbbbbbb'), 'md@visio.internal');
+  assert.equal(await who('cccccccccccc', true), 'md@visio.internal', 'a new tab takes the latest sign-in');
 
   const me = (await call('/me', { tab: 'aaaaaaaaaaaa' })).data;
   await call('/auth/logout', { tab: 'aaaaaaaaaaaa', csrf: me.csrf, body: {} });
   assert.equal((await call('/me', { tab: 'aaaaaaaaaaaa' })).status, 401, 'an ended tab does not become another user');
-  assert.equal(await who('bbbbbbbbbbbb'), 'md@brimworks.internal');
+  assert.equal(await who('bbbbbbbbbbbb'), 'md@visio.internal');
 });
 
 test('payslip amounts stay private while plant managers retain site-wide rows', async () => {
-  const ownEmployee = idOf('employees', 'user_id = ?', idOf('users', "email = 'plant@brimworks.internal'"));
+  const ownEmployee = idOf('employees', 'user_id = ?', idOf('users', "email = 'plant@visio.internal'"));
   const list = await as.plant.get('/api/r/payslips?size=100');
   assert.equal(list.status, 200);
   const own = list.data.rows.find(r => r.employee_id === ownEmployee);
@@ -257,7 +257,7 @@ test('material plan only exposes standard cost to cost viewers', async () => {
 } );
 
 test('payslip print refuses masked colleagues but prints own amounts', async () => {
-  const plantId = idOf('users', "email = 'plant@brimworks.internal'");
+  const plantId = idOf('users', "email = 'plant@visio.internal'");
   const grant = await as.md.patch(`/api/admin/users/${plantId}`, { overrides: [{ permission: 'hr.payslips.export', effect: 'allow', scope: 'site' }] });
   assert.equal(grant.status, 200);
   const plant = await app.signIn('plant');

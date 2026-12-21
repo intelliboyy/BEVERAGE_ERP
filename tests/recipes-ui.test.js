@@ -95,3 +95,12 @@ test('advice does not block and reports missing costs only when costs are visibl
   assert.ok(advice.some(t => t.includes('1 line has no cost')));
   assert.ok(!r.adviceOf({ ...d, showCost: false }, w, r.costOf(d, w)).some(t => t.includes('no cost')));
 });
+
+test('an approved custom recipe stands beside the standard one, which stays the current version', () => {
+  const d = { canEdit: true, items, recipes: { 1: [{}] }, versions: { 1: [
+    { id: 5, version_no: 3, kind: 'custom', status: 'approved', created_by: 7 }, { id: 4, version_no: 2, kind: 'standard', status: 'rejected', created_by: 7 },
+    { id: 3, version_no: 1, kind: 'standard', status: 'approved', created_by: 7 }
+  ] } };
+  const s = r.standing(d, items[0], me);
+  assert.deepEqual([s.version, s.status], [1, 'Approved']);
+});

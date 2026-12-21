@@ -100,7 +100,7 @@ test('Finance cannot mistake RBAC-masked quality data for no deviations', async 
 });
 
 test('per-user Visio override is exact and does not grant report privileges', async () => {
-  const workerId = app.db.val("SELECT id FROM users WHERE email = 'worker@brimworks.internal'");
+  const workerId = app.db.val("SELECT id FROM users WHERE email = 'worker@visio.internal'");
   app.db.run('INSERT OR REPLACE INTO user_overrides(user_id, permission, effect, scope) VALUES(?, ?, ?, ?)', workerId, 'insights.visio.ask', 'allow', 'org');
   const worker = await app.signIn('worker');
   assert.equal((await worker.get('/api/me')).data.can.visio, true);
@@ -209,7 +209,7 @@ test('Visio document uploads accept text only and reject binary extensions', asy
 });
 
 test('Visio documents remain private across users, including the MD', async () => {
-  const financeId = app.db.val("SELECT id FROM users WHERE email = 'finance@brimworks.internal'");
+  const financeId = app.db.val("SELECT id FROM users WHERE email = 'finance@visio.internal'");
   app.db.run('INSERT OR REPLACE INTO user_overrides(user_id, permission, effect, scope) VALUES(?, ?, ?, ?)', financeId, 'insights.visio.ask', 'allow', 'org');
   const finance = await app.signIn('finance');
   const uploaded = await finance.post('/api/visio/docs?name=private.txt', Buffer.from('Private finance fact: the amber line is 17 units.'), { 'content-type': 'text/plain' });
@@ -223,7 +223,7 @@ test('Visio documents remain private across users, including the MD', async () =
 test('Visio document size and per-user count caps are enforced', async () => {
   const finance = await app.signIn('finance');
   assert.equal((await finance.post('/api/visio/docs?name=large.txt', Buffer.alloc(1024 * 1024 + 1), { 'content-type': 'text/plain' })).status, 400);
-  const worker2Id = app.db.val("SELECT id FROM users WHERE email = 'worker2@brimworks.internal'");
+  const worker2Id = app.db.val("SELECT id FROM users WHERE email = 'worker2@visio.internal'");
   app.db.run('INSERT OR REPLACE INTO user_overrides(user_id, permission, effect, scope) VALUES(?, ?, ?, ?)', worker2Id, 'insights.visio.ask', 'allow', 'org');
   const worker2 = await app.signIn('worker2');
   for (let i = 0; i < 20; i++) {
@@ -254,7 +254,7 @@ test('advice questions route to advice with role-aware, RBAC-filtered facts', ()
   const rbac = require('../server/rbac');
   for (const q of ['Where should I cut spend next quarter?', 'Which customers should we chase first?', 'What are my top 3 risks this month?', 'What can I do to improve margin?']) assert.equal(visio.routeQuestion(q).kind, 'advice', q);
   assert.equal(visio.routeQuestion('What was revenue in the last 14 days?').kind, 'reports');
-  const user = name => rbac.load(app.db.get('SELECT * FROM users WHERE email = ?', `${name}@brimworks.internal`));
+  const user = name => rbac.load(app.db.get('SELECT * FROM users WHERE email = ?', `${name}@visio.internal`));
   const route = visio.routeQuestion('Which customers should we chase first?');
   const finance = visio.factsFor(user('finance'), route);
   assert.ok(finance.some(fact => /Receivables ageing/.test(fact.text)));
@@ -268,7 +268,7 @@ test('advice questions route to advice with role-aware, RBAC-filtered facts', ()
 test('advice fallback is deterministic, labelled Advice, and its citations validate', async () => {
   const visio = require('../server/visio');
   const rbac = require('../server/rbac');
-  const facts = visio.factsFor(rbac.load(app.db.get("SELECT * FROM users WHERE email = 'finance@brimworks.internal'")), visio.routeQuestion('Where should I cut spend next quarter?'));
+  const facts = visio.factsFor(rbac.load(app.db.get("SELECT * FROM users WHERE email = 'finance@visio.internal'")), visio.routeQuestion('Where should I cut spend next quarter?'));
   const fallback = visio.adviceFallback(facts);
   assert.match(fallback.answer, /^Advice:\n- /);
   assert.equal(visio.validateResponse(fallback, facts).ok, true);

@@ -25,6 +25,7 @@ const SCREENS = {
   plant: plantLive, schedule, charts: qualityCharts, equipment, recipes: recipeBuilder, geo,
   network: networkPage, order: orderPage, currency: currencyPage, all: allRecords,
   // Loaded on demand; a missing file shows the normal error state.
+  freight: async ctx => (await import('./freight.js')).freightPage(ctx),
   forecast: async ctx => (await import('./forecast.js')).forecastPage(ctx),
   r: ctx => (ctx.args[1] ? detailPage(ctx) : listPage(ctx))
 };

@@ -1,8 +1,8 @@
 'use strict';
-// The whole Mango Juice story in the order the business runs it, one actor at a time, with the books checked after every step.
+// The whole nectar story in the order the business runs it, one actor at a time, with the books checked after every step.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { start } = require('./helpers');
+const { start, approveFreight } = require('./helpers');
 
 let app, db;
 const as = {};
@@ -31,7 +31,7 @@ const at = async (who, id) => {
   return key;
 };
 
-test('Mango Juice: 50,000 ordered, 10,000 in stock, 40,000 made, one invoice, settled', async () => {
+test('Nectar: 50,000 ordered, 10,000 in stock, 40,000 made, one invoice, settled', async () => {
   const kin = val("SELECT id FROM sites WHERE code='KIN'");
   const product = code('RFN500');
   const customer = val('SELECT MIN(id) FROM customers');
@@ -68,7 +68,7 @@ test('Mango Juice: 50,000 ordered, 10,000 in stock, 40,000 made, one invoice, se
   assert.equal(await at(as.md, order), 'budget');
   balanced('after the stock check');
   assert.deepEqual(ok(await as.plant.get(`/api/orders/${order}/requirements`)).materials.filter(m => m.short > 0).map(m => [m.name, m.short]).sort(),
-    [['Fruit concentrate 65 °Brix, aseptic', 200], ['PET bottle 500 ml, PCO 1881 neck (fruit nectar)', 8000], ['BOPP wrap label, 500 ml (fruit nectar)', 2000]].sort());
+    [['Mangifera indica concentrate, 65 °Brix', 200], ['PET bottle, 500 ml (Mangifera indica)', 8000], ['BOPP label, 500 ml (Mangifera indica)', 2000]].sort());
 
   // The plant manager prepares the money, quotes it and sends it to Finance.
   const requests = ok(await as.plant.post(`/api/orders/${order}/requisitions`), 'requisitions').created;
@@ -135,7 +135,9 @@ test('Mango Juice: 50,000 ordered, 10,000 in stock, 40,000 made, one invoice, se
   // Dispatch: the full 50,000 leaves, one invoice follows.
   ok(await as.plant.act('sales_orders', order, 'allocate', {}), 'allocate');
   assert.equal(val('SELECT SUM(qty) FROM allocations WHERE sales_order_id=?', order), 50000);
-  ok(await as.plant.act('sales_orders', order, 'dispatch', { client_key: 'mango-1' }), 'dispatch');
+  assert.equal((await as.plant.act('sales_orders', order, 'dispatch', {})).status, 409, 'no freight approval yet');
+  await approveFreight(as.plant, as.finance, order);
+  ok(await as.plant.act('sales_orders', order, 'dispatch', { client_key: 'nectar-1' }), 'dispatch');
   assert.equal(val('SELECT COUNT(*) FROM invoices WHERE sales_order_id=?', order), 1);
   assert.equal(val('SELECT status FROM sales_orders WHERE id=?', order), 'dispatched');
   assert.equal(val('SELECT shipped_qty FROM so_lines WHERE parent_id=?', order), 50000);

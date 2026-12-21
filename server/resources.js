@@ -74,7 +74,7 @@ const set = (table, value, extra) => (ctx, row) => db.update(table, row.id, { st
 
 const RAISE = 'procurement.purchase_orders.raise';
 /* Answering an allocation is for the receiving plant, not for head office. */
-const receivingPlant = (ctx, row) => row.site_id === ctx.user.site_id && rbac.scopes(ctx.user, 'procurement.purchase_orders.accept').has('site');
+const receivingPlant = (ctx, row) => rbac.atSite(ctx.user, row.site_id) && rbac.scopes(ctx.user, 'procurement.purchase_orders.accept').has('site');
 const answerable = row => row.allocation === 'pending' && row.status !== 'cancelled';
 
 const bySite = { site: 't.site_id' };
@@ -86,6 +86,17 @@ function define(key, def) {
 }
 
 /* ---------- sales ---------- */
+define('vehicles', {
+  module: 'sales', perm: 'sales.sales_orders', label: 'Vehicles', title: 'name', search: ['name', 'plate'], shape: { site: 't.home_site_id' }, ops: [],
+  fields: [F('plate', 'Plate'), F('name', 'Name'), F('type', 'Type'), F('photo', 'Photo'), F('capacity_kg', 'Capacity (kg)', 'number'), F('fuel_l_per_100km', 'Fuel per 100 km', 'number'), F('condition_pct', 'Condition (%)', 'number'), F('fixed_cost', 'Fixed cost', 'money'), F('driver', 'Driver'), status, ref('home_site_id', 'Home plant', 'sites'), F('summary', 'Summary')],
+  list: ['name', 'plate', 'capacity_kg', 'home_site_id', 'status']
+});
+define('locations', {
+  module: 'sales', perm: 'sales.customers', label: 'Locations', title: 'name', search: ['name', 'city'], ops: [],
+  fields: [F('name', 'Name'), ref('customer_id', 'Customer', 'customers'), F('address', 'Address'), F('city', 'City'), F('state', 'State'), F('lat', 'Latitude', 'number'), F('lon', 'Longitude', 'number')],
+  list: ['name', 'customer_id', 'city', 'address']
+});
+
 define('customers', {
   module: 'sales', perm: 'sales.customers', label: 'Customers', title: 'name', search: ['name', 'city', 'gstin'],
   fields: [F('name', 'Name', 'text', req), F('city', 'City'), F('state', 'State', 'text', { default: 'Maharashtra' }), sel('country', 'Country', ['IN', 'AE', 'GB', 'CD'], { required: true, default: user => db.val('SELECT country FROM sites WHERE id = ?', user.site_id) || 'IN' }), F('gstin', 'Tax ID'), F('address', 'Address'), F('email', 'Email', 'email'), F('phone', 'Phone'), F('credit_limit', 'Credit limit', 'money', { min: 0 })],
@@ -126,10 +137,12 @@ define('sales_orders', {
       const key = rows => rows.map(l => `${l.item_id}:${l.recipe_version_id || 0}`).sort().join();
       if (key(lines) !== key(db.all('SELECT item_id, recipe_version_id FROM so_lines WHERE parent_id = ?', before.id))) throw conflict('The recipe cannot change once the plant is assigned');
     }
-    finishedOnly(lines);
     totals('price')(data, lines, before);
   },
-  afterCreate: domain.recipeRequest,
+  afterCreate(ctx, id, body) {
+    require('./destinations').attach(ctx, id, body);
+    domain.recipeRequest(ctx, id, body);
+  },
   list: ['number', 'external_ref', 'customer_id', 'due_date', 'total', 'status'],
   extra: row => ({ reservations: require('./lifecycle').reservations(row.id) }),
   flow: ['draft', 'confirmed', 'allocated', 'part_dispatched', 'dispatched'],
@@ -156,9 +169,10 @@ define('dispatches', {
   lines: { table: 'dispatch_lines', parent: 'dispatch_id', fields: [ref('lot_id', 'Batch', 'lots'), F('qty', 'Quantity', 'number')] },
   actions: [
     action('deliver', 'Record delivery', 'fulfil', is('dispatched'), (ctx, row, input) => {
+      if (row.vehicle_id) db.run("UPDATE vehicles SET status='available',version=version+1 WHERE id=? AND status='in_transit'",row.vehicle_id);
       db.update('dispatches', row.id, { status: 'delivered', delivered_on: input.delivered_on, received_by: input.received_by.trim(), version: row.version + 1 });
     }, { input: [F('delivered_on', 'Delivered on', 'date', req), F('received_by', 'Received by', 'text', req)] }),
-    action('freight', 'Record freight', 'finance.expenses.create', row => !row.freight_expense_id, domain.freight, { input: [F('amount', 'Amount', 'number', req), F('note', 'Supplier note')] })
+    action('freight', 'Record freight', 'finance.expenses.create', row => !row.freight_expense_id, domain.freight, { input: [F('amount', 'Amount', 'number', { ...req, money: true }), F('note', 'Supplier note')] })
   ]
 });
 
@@ -170,7 +184,7 @@ define('invoices', {
   lineView: lineFields(),
   actions: [
     action('receipt', 'Record receipt', 'finance.payments.create', is('open', 'partial'), (ctx, row, input) => domain.pay(ctx, { direction: 'in', doc: row, ...input }),
-      { input: [F('amount', 'Amount received', 'number', req), sel('method', 'Method', ['bank', 'upi', 'cheque', 'cash']), F('reference', 'Reference')] })
+      { input: [F('amount', 'Amount received', 'number', { ...req, money: true }), sel('method', 'Method', ['bank', 'upi', 'cheque', 'cash']), F('reference', 'Reference')] })
   ]
 });
 
@@ -184,7 +198,7 @@ define('suppliers', {
 define('purchase_orders', {
   module: 'procurement', perm: 'procurement.purchase_orders', label: 'Purchase orders', title: 'number', search: ['number'], shape: bySite, number: 'PO', pdf: true, editable: editableDoc,
   statusOptions: { allocation: ['pending', 'accepted', 'rejected'] },
-  fields: [F('number', 'Number', 'text', ro), ref('supplier_id', 'Supplier', 'suppliers', req), site, F('date', 'Date', 'date', { default: today }), F('expected_date', 'Expected', 'date'), status, F('allocation', 'Plant response', 'status', ro), F('allocation_note', 'Plant reason', 'text', ro), F('total', 'Total', 'money', ro), F('paid', 'Paid', 'money', ro), F('notes', 'Notes', 'textarea')],
+  fields: [F('number', 'Number', 'text', ro), ref('supplier_id', 'Supplier', 'suppliers', req), site, F('date', 'Date', 'date', { default: today }), F('expected_date', 'Expected', 'date'), status, F('allocation', 'Plant response', 'status', ro), F('allocation_note', 'Plant reason', 'text', ro), F('total', 'Total', 'money', ro), F('received_value', 'Received value', 'money', ro), F('paid', 'Paid', 'money', ro), F('notes', 'Notes', 'textarea')],
   lines: { table: 'po_lines', fields: lineFields(), extra: ['received_qty'] },
   compute(data, lines, before) {
     if (before && data.site_id !== undefined && data.site_id !== before.site_id) throw bad('Only an allocation can move a purchase order to another plant');
@@ -203,7 +217,7 @@ define('purchase_orders', {
       { guard: (ctx, row) => { if (!['approved', 'part_received'].includes(row.status) && stages.linkedOrders('purchase_orders', row).length) throw locked('Finance must approve the purchase first'); },
         input: [F('quantities', 'Receipt lines', 'po_receipt')], note: 'Enter the quantity and supplier lot for each line received. Goods wait in quarantine until Quality releases them.' }),
     action('pay', 'Pay supplier', 'finance.payments.create', row => row.received_value > row.paid, bills.paySupplier,
-      { input: [F('amount', 'Amount', 'number', req), sel('method', 'Method', ['bank', 'upi', 'cheque']), F('reference', 'Reference')] }),
+      { input: [F('amount', 'Amount', 'number', { ...req, money: true }), sel('method', 'Method', ['bank', 'upi', 'cheque']), F('reference', 'Reference')] }),
     action('cancel', 'Cancel', 'edit', is('draft', 'rejected', 'approved'), set('purchase_orders', 'cancelled'),
       // Only whoever raises purchase orders (the Managing Director) cancels one.
       { danger: true, allow: ctx => rbac.can(ctx.user, RAISE) })
@@ -515,7 +529,7 @@ define('requests', {
     const m = { ...before, ...data };
     // Which kinds a person may raise is a permission, so it can be changed under Roles.
     if (!rbac.can(ctx.user, `operations.requests.${m.type}`)) throw forbidden(`Your role does not raise ${REQUEST[m.type].toLowerCase()} requests`);
-    if (m.type !== 'lab' && ctx.user.level > 1 && m.site_id !== ctx.user.site_id) throw forbidden('Raise requests for your own plant');
+    if (m.type !== 'lab' && ctx.user.level > 1 && !rbac.atSite(ctx.user, m.site_id)) throw forbidden('Raise requests for your own plant');
     if (m.type === 'material' && (!m.item_id || !m.qty)) throw bad('Choose the item and quantity');
     if (m.type === 'lab' && !m.amount) throw bad('Give the estimated cost');
   },
@@ -526,7 +540,7 @@ define('requests', {
   actions: [
     action('submit', 'Send request', 'edit', is('draft'), (ctx, row) => domain.submitRequest(ctx, row, `${REQUEST[row.type]} ${row.number}: ${row.description}`), { guard: guardLinked('requests', 'materials') }),
     action('quote', 'Add supplier quote', 'quote', row => row.type === 'material' && ['draft', 'pending_approval', 'approved'].includes(row.status) && !row.po_id, domain.addQuote,
-      { input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price', 'number', req), F('lead_days', 'Delivery (days)', 'number'), F('note', 'Note')] }),
+      { input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price', 'number', { ...req, money: true }), F('lead_days', 'Delivery (days)', 'number'), F('note', 'Note')] }),
     action('choose_quote', 'Choose this quote', 'quote', row => row.type === 'material' && ['draft', 'approved'].includes(row.status) && !row.po_id, domain.chooseQuote,
       { input: [F('quote_id', 'Quote', 'number', req)], note: 'The chosen quote sets the supplier and the cost of the request.' }),
     action('order', 'Create purchase order', RAISE, row => row.type === 'material' && row.status === 'approved', (ctx, row, input) => {
@@ -538,7 +552,7 @@ define('requests', {
       if (row.sales_order_id) domain.linkOrder(row.sales_order_id, 'purchase_orders', id, row.qty);
       db.update('requests', row.id, { status: 'ordered', po_id: id, version: row.version + 1 });
       return { id: row.id, goto: `#/r/purchase_orders/${id}`, purchase_order_id: id };
-    }, { guard: guardLinked('requests', 'budget'), input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price (blank: standard cost)', 'number'), F('expected_date', 'Expected', 'date')] }),
+    }, { guard: guardLinked('requests', 'budget'), input: [ref('supplier_id', 'Supplier', 'suppliers', req), F('unit_price', 'Unit price (blank: standard cost)', 'number', { money: true }), F('expected_date', 'Expected', 'date')] }),
     action('fulfil', 'Mark as supplied', 'fulfil', row => row.type === 'spare' && row.status === 'approved', set('requests', 'fulfilled')),
     action('cancel', 'Cancel request', 'edit', is('draft'), set('requests', 'cancelled'), { danger: true })
   ]
@@ -547,7 +561,7 @@ define('requests', {
 /* ---------- organisation ---------- */
 define('sites', {
   module: 'admin', perm: 'admin.sites', label: 'Sites', title: 'name', search: ['code', 'name'], lookup: true,
-  fields: [F('code', 'Code', 'text', req), F('name', 'Name', 'text', req), F('city', 'City'), F('state', 'State', 'text', { default: 'Maharashtra' }), sel('country', 'Country', ['IN', 'AE', 'GB', 'CD'], { default: 'IN' }), F('tax_id', 'Tax ID'), F('address', 'Address'), F('rccm', 'RCCM'), F('currency', 'Currency', 'text', { default: 'INR' })],
+  fields: [F('code', 'Code', 'text', req), F('name', 'Name', 'text', req), F('city', 'City'), F('state', 'State', 'text', { default: 'Maharashtra' }), sel('country', 'Country', ['IN', 'AE', 'GB', 'CD'], { default: 'IN' }), F('tax_id', 'Tax ID'), F('address', 'Address'), F('rccm', 'RCCM'), F('lat', 'Latitude', 'number'), F('lon', 'Longitude', 'number'), F('currency', 'Currency', 'text', { default: 'INR' })],
   list: ['code', 'name', 'city', 'state', 'country', 'currency']
 });
 define('departments', {

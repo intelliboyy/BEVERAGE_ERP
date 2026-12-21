@@ -1,5 +1,5 @@
 // Users and roles.
-import { h, api, state, attempt, toast, table, dialog, chip, nice, short, head, card } from './ui.js';
+import { h, api, state, attempt, toast, table, dialog, chip, nice, short, head, card, moneyInput } from './ui.js';
 import { fieldSet } from './fields.js';
 
 const picker = (value, options) => h('select', { value }, options.map(o => h('option', { value: o }, o === '*' ? 'all' : nice(o))));
@@ -131,11 +131,11 @@ async function editRule(rule, choices, refresh) {
   const select = (value, none) => h('select', { value }, none ? h('option', { value: '' }, none) : null, choices.map(c => h('option', { value: c.key }, c.name)));
   const first = select(rule.first_role);
   const second = select(rule.second_role, 'No second step');
-  const skip = h('input', { type: 'number', min: 0, step: 'any', value: rule.skip_below });
+  const skip = moneyInput(rule.skip_below ?? '');
   dialog(rule.label, h('div', {}, h('div', { class: 'form' }, labelled([['First approval', first], ['Second approval', second],
-    ...(rule.amount ? [['Skip the first step under (₹, 0 = never)', skip]] : [])])),
+    ...(rule.amount ? [['Skip the first step under (0 = never)', skip]] : [])])),
     h('p', { class: 'mute' }, 'Applies to requests sent from now on. Nobody can approve their own request.')), async () => {
-    await api(`/approval-rules/${rule.key}`, { method: 'POST', body: { first_role: first.value, second_role: second.value, skip_below: skip.value } });
+    await api(`/approval-rules/${rule.key}`, { method: 'POST', body: { first_role: first.value, second_role: second.value, skip_below: skip.readBase() ?? '' } });
     toast('Rule saved');
     await refresh();
   });

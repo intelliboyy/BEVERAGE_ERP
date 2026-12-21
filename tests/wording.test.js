@@ -31,6 +31,8 @@ test('Served ERP text follows the company wording rules', async () => {
     if (ext === '.js' || ext === '.css') {
       for (const match of body.matchAll(sourceTokens)) {
         if (match[0].startsWith('//') || match[0].startsWith('/*')) continue;
+        // The name of the HTML attribute, not text anyone reads.
+        if (match[0] === "'placeholder'") continue;
         const line = body.slice(0, match.index).split('\n').length;
         wording(match[0], url + ':' + line, hits);
       }

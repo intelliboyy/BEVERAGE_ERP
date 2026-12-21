@@ -146,11 +146,11 @@ function collect(ids) {
 
 /** Everyone who holds a role, with their plant, so a stage can name its holder. */
 function people() {
-  const rows = db.all(`SELECT u.id, u.name, u.site_id, r.key role, r.name role_name FROM users u JOIN user_roles ur ON ur.user_id = u.id
+  const rows = db.all(`SELECT u.id, u.name, u.site_id, u.all_sites, r.key role, r.name role_name FROM users u JOIN user_roles ur ON ur.user_id = u.id
     JOIN roles r ON r.id = ur.role_id WHERE u.active = 1 ORDER BY u.id`);
   return (role, siteId) => {
     const named = rows.filter(r => r.role === role);
-    const site = named.filter(r => r.site_id === siteId);
+    const site = named.filter(r => r.all_sites || r.site_id === siteId);
     const pick = role === 'site_manager' || role === 'supervisor' ? site : named;
     return { role: named[0]?.role_name || role, name: pick.length === 1 ? pick[0].name : null };
   };
@@ -177,7 +177,8 @@ function derive(f, env) {
   const plan = () => planned ||= (closed || cancelled ? { products: [], materials: [] } : env.plan ? env.plan(so) : require('./planning').calculate(so));
   const toProduce = () => sum(plan().products, p => p.to_produce);
   const shortages = () => plan().materials.filter(m => m.short > 0);
-  const reqs = f.requests.filter(r => r.status !== 'cancelled');
+  // A recipe request asks for no money, so it never stands in for a budget or a purchase.
+  const reqs = f.requests.filter(r => r.status !== 'cancelled' && r.type !== 'recipe');
   const pos = f.pos.filter(p => !['cancelled'].includes(p.status));
   const works = f.works.filter(w => w.status !== 'cancelled');
   const checked = !!f.check;

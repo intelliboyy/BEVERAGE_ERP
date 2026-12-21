@@ -1,3 +1,4 @@
+import { stageReport, freightPanel, approvalDialog, decorateOrderForm } from './stage-report.js';
 // One order, read from its twelve steps: header, the order line, the step you are on, and the money, files, batches and history below.
 // Nothing here is typed in as a status; every sentence, button and record comes from the order's own records through the server.
 import { h, api, attempt, chip, dialog, empty, format, head, notice, resource, sheet, state, table, tabUrl, toast } from './ui.js';
@@ -7,6 +8,7 @@ import { callAction, chooseQuote, orderStep, quoteForm, receiveGoods, withdrawRe
 import { newOrderPage } from './order-new.js';
 import { billsByOrder, estimatedProfit, labStories } from './order-logic.js';
 import { plantName, withUnit } from './units.js';
+import { tracking } from './freight.js';
 
 const NA = 'Not available';
 const quantity = (value, uom) => value == null ? NA : withUnit(value, uom, format(value, 'number'));
@@ -49,12 +51,11 @@ export function actionRunner(ctx, record, action, defaults = {}) {
     if (action.kind === 'approval' || record.entity === 'approvals') {
       const id = action.approval_id ?? record.id;
       const approve = action.key === 'approve';
-      const note = h('textarea', { name: 'note' });
-      dialog(action.label || (approve ? 'Approve' : 'Reject'), h('label', { class: 'fld' }, 'Note', note), async () => {
-        await api(`/approvals/${id}`, { method: 'POST', body: { decision: approve ? 'approved' : 'rejected', note: note.value } });
+      approvalDialog({ stage: ctx.stage, title: action.label, sales_order_id: ctx.orderId }, approve ? 'approved' : 'rejected', async note => {
+        await api(`/approvals/${id}`, { method: 'POST', body: { decision: approve ? 'approved' : 'rejected', note } });
         toast(approve ? 'Approved' : 'Rejected');
         await done();
-      }, approve ? 'Approve' : 'Reject');
+      });
       return;
     }
     if (record.entity === 'orders') return orderStep({ ...ctx, refresh: done }, record.id, action.key, defaults);
@@ -64,7 +65,12 @@ export function actionRunner(ctx, record, action, defaults = {}) {
     const liveAction = (detail.actions || []).find(candidate => candidate.key === action.key);
     if (!liveAction) throw new Error('This action is no longer available. Refresh the order.');
     const input = liveAction.input?.map(field => ({ ...field, default: defaults[field.name] ?? field.default }));
+    if (!input && ctx.orderId) return dialog(action.label, stageReport(ctx.orderId, ctx.stage), async () => {
+      await callAction(record.entity, record.id, action.key);
+      await done();
+    }, action.label);
     await runAction(record.entity, detail.record, { ...liveAction, input }, done);
+    decorateOrderForm(ctx.orderId, ctx.stage);
   });
 }
 
@@ -72,11 +78,14 @@ export function actionRunner(ctx, record, action, defaults = {}) {
 const FIXED = ['sales_order_id', 'site_id', 'product_id'];
 
 function create(ctx, key, prefill) {
-  return guarded(ctx, () => openForm(resource(key), null, id => {
-    const to = createDestination(key, id, ctx.args[0] != null);
-    if (to) location.hash = to;
-    else ctx.refresh();
-  }, prefill, { hide: key === 'work_orders' && prefill?.sales_order_id ? FIXED : [] }));
+  return guarded(ctx, async () => {
+    await openForm(resource(key), null, id => {
+      const to = createDestination(key, id, ctx.args[0] != null);
+      if (to) location.hash = to;
+      else ctx.refresh();
+    }, prefill, { hide: key === 'work_orders' && prefill?.sales_order_id ? FIXED : [] });
+    decorateOrderForm(ctx.orderId, ctx.stage);
+  });
 }
 
 export function raiseMenu(ctx, order) {
@@ -92,13 +101,6 @@ export function raiseMenu(ctx, order) {
   add('Work order', 'work_orders', linked);
   if (state.me?.can?.recipeCreate) entries.push({ label: 'Recipe', run: () => { location.hash = '#/recipes?new=1'; } });
   add('Expense', 'expenses', site);
-  if (canCreate('expenses')) {
-    entries.push({ label: 'Freight', run: guarded(ctx, async () => {
-      const accounts = await api('/lookup/accounts?q=5600');
-      if (!accounts.length) throw new Error('The freight expense category is unavailable.');
-      await openForm(resource('expenses'), null, () => ctx.refresh(), { ...site, account_id: accounts[0].id });
-    }) });
-  }
   if (requestTypes().includes('lab')) add('Lab spend', 'requests', { ...linked, type: 'lab' });
   const menu = sheet('Raise', entries.length ? h('div', { class: 'order-raise' }, entries.map(({ label, run }) =>
     h('button', { type: 'button', class: 'btn', onclick: () => { menu.close(); run(); } }, label)))
@@ -127,11 +129,11 @@ function plantPanel(ctx, order, result, canAssign) {
   ];
   const why = best ? `${siteName(best)} is recommended, based on stock, capacity, materials and cost: ${quantity(best.free_stock, best.uom)} in stock, ready ${best.earliest_ready ? format(best.earliest_ready, 'date') : 'date not available'}, ${short(best) ? `${short(best)} materials short` : 'all materials ready'}.`
     : 'No plant can make this order yet. Open the details to see why.';
-  const assign = option => guarded(ctx, async () => {
+  const assign = option => guarded(ctx, () => dialog('Assign to ' + siteName(option), stageReport(order.id, 'assignment'), async () => {
     await callAction('sales_orders', order.id, 'assign', { site_id: siteId(option) });
     toast(`Assigned to ${siteName(option)}`);
     await ctx.refresh();
-  });
+  }, 'Assign'));
   return h('section', { class: 'oj-compare', 'data-key': 'plants' },
     h('p', { class: 'oj-why' }, why),
     h('div', { class: 'order-compare', role: 'region', 'aria-label': 'Plant comparison', tabindex: 0 }, h('table', {},
@@ -215,12 +217,13 @@ function mainButtons(ctx, station, records) {
     const action = (record.actions || []).find(candidate => candidate.key === next.action) || { key: next.action, label: next.label };
     const quiet = next.prefill?.decision === 'rejected' || index > 0;
     return h('button', { type: 'button', class: `btn${quiet ? '' : ' pri'}`, 'data-key': `next-${next.action}${next.prefill?.decision ? '-' + next.prefill.decision : ''}${['purchase_orders', 'dispatches'].includes(next.entity) ? '-' + next.id : ''}`,
-      onclick: actionRunner(ctx, record, action, next.prefill) }, next.label);
+      onclick: actionRunner(ctx, record, action, next.prefill) }, station.next.filter(other => other.label === next.label).length > 1 && record.label !== next.label ? [next.label, ' · ', record.label] : next.label);
   }).filter(Boolean);
 }
 
 function stepPanel(ctx, station, model) {
   const { order } = model;
+  ctx = { ...ctx, orderId: order.id, stage: station.key };
   const records = (station.records || []).filter(record => record.entity !== 'sales_orders');
   const files = (model.documents || []).filter(file => (station.records || []).some(row => row.entity === file.entity && row.id === file.entity_id) || (station.key === 'order' && file.entity === 'sales_orders'));
   const who = station.holder ? [roleText(station.holder.role), station.holder.name && `(${station.holder.name})`].filter(Boolean).join(' ') : '';
@@ -237,6 +240,7 @@ function stepPanel(ctx, station, model) {
   if (files.length) body.push(h('section', { class: 'order-subsection' }, h('h3', {}, 'Files'), documents(files)));
   return h('section', { id: 'order-station', class: `card oj-step is-${station.look || 'na'}`, 'data-key': 'station', 'aria-labelledby': 'order-station-title' },
     h('div', { class: 'oj-step-head' }, h('h2', { id: 'order-station-title', tabindex: -1 }, station.label, station.look && LOOKS[station.look]?.word ? h('span', { class: 'oj-word' }, ` · ${LOOKS[station.look].word}`) : null),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => sheet('Order report', stageReport(order.id, station.key)) }, 'Report'),
       h('button', { type: 'button', class: 'btn sm', onclick: () => selectStation(ctx, null) }, 'Close')),
     station.visible === false ? empty('Ask an administrator for access to this step.') : [
       h('p', { class: 'oj-say' }, station.sentence || station.summary || NA),
@@ -249,6 +253,7 @@ function stepPanel(ctx, station, model) {
           state.me?.can?.recipesWrite && order.lines?.[0]?.item_id ? h('a', { class: 'btn sm pri', 'data-key': 'write-recipe', href: `#/recipes?for_order=${order.id}&product=${order.lines[0].item_id}` }, 'Write the recipe') : null,
           state.me?.user?.level === 1 ? h('button', { type: 'button', class: 'btn sm', onclick: () => withdrawRecipe(ctx, order.id) }, 'Withdraw the request') : null)) : null,
       who && !locked ? h('p', { class: 'mute' }, `With ${who}${station.since ? ', since ' + format(station.since, 'datetime') : ''}`) : null,
+      station.key === 'dispatch' ? [model.trips?.length ? tracking(model.trips) : null, freightPanel(ctx, order.id, model.freight)] : null,
       buttons.length ? h('div', { class: 'acts oj-main' }, buttons) : null,
       body]);
 }
@@ -288,7 +293,7 @@ function moneyTab(model) {
   if (!costs) return empty('Cost figures are not available to you.');
   const c = costs.currency || order.currency;
   const rows = [['Materials', 'material'], ['Production', 'conversion'], ['Freight', 'freight'], ['Total', 'total']].map(([label, key]) => ({ id: key, label, estimated: costs.estimated?.[key], incurred: costs.incurred?.[key] }));
-  return [table([{ key: 'label', label: 'Cost' }, { key: 'estimated', label: 'Estimated', render: row => row.estimated == null ? 'No estimate yet' : money(row.estimated, c) }, { key: 'incurred', label: 'Actual so far', render: row => row.incurred == null ? 'None yet' : money(row.incurred, c) }], rows),
+  return [table([{ key: 'label', label: 'Cost' }, { key: 'estimated', label: 'Estimated', render: row => row.estimated == null ? (row.id === 'freight' && costs.freight_estimate && costs.incurred?.freight === 0 ? h('span', {}, money(costs.freight_estimate.amount, c), h('small', { class: 'mute' }, costs.freight_estimate.status === 'approved' ? ' · estimate, approved' : ' · estimate, waiting for approval')) : 'No estimate yet') : money(row.estimated, c) }, { key: 'incurred', label: 'Actual so far', render: row => row.incurred == null ? 'None yet' : money(row.incurred, c) }], rows),
     h('dl', { class: 'oj-figs' }, [['Invoiced', costs.revenue?.invoiced], ['Received', costs.revenue?.received], ['Outstanding', costs.revenue?.outstanding], [costs.provisional ? 'Profit so far' : 'Profit', costs.contribution],
       ['On order with suppliers', costs.memo?.po_committed], ['Supplier bills', costs.memo?.billed], ['Paid to suppliers', costs.memo?.paid_suppliers]]
       .map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, money(value, c)))))];
@@ -377,12 +382,15 @@ export async function orderPage(ctx) {
   const station = stations.find(candidate => candidate.key === ctx.state.selected);
   // Reads that only one step needs, made again whenever the order itself is read again.
   if (!reuse) {
-    const [plant, requirements, requests] = await Promise.all([
+    const [freight, trips, plant, requirements, requests] = await Promise.all([
+      station?.key === 'dispatch' && station.visible !== false ? read(`${base}/freight`) : null,
+      // The vehicles on the road for this order, shown moving where they were sent from.
+      station?.key === 'dispatch' && station.visible !== false ? api('/freight/overview').then(d => d.trips.filter(trip => trip.order_id === order.id && trip.status === 'dispatched'), () => []) : [],
       station?.key === 'assignment' && station.look !== 'done' ? read(`${base}/plant-options`) : null,
       station?.key === 'materials' ? read(`${base}/requirements`) : null,
       station?.key === 'budget' ? Promise.all((station.records || []).filter(row => row.entity === 'requests').map(async row => [row.id, await api(`/r/requests/${row.id}`)])).catch(() => []) : []
     ]);
-    Object.assign(model, { plant, requirements, requests: new Map(requests) });
+    Object.assign(model, { freight, trips, plant, requirements, requests: new Map(requests) });
     if (stations.find(candidate => candidate.key === 'review')?.look === 'done') model.detail = await finishedDetail(stations);
     ctx.state.orderModel = model;
   }

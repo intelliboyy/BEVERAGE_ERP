@@ -2,7 +2,7 @@
 // Contract v3: no step passes by itself. Where a step has no real work, its owner signs.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { start } = require('./helpers');
+const { start, approveFreight } = require('./helpers');
 
 let app, db, kin, lub, product, customer;
 const as = {};
@@ -53,6 +53,7 @@ test('a 500-unit order from stock passes all twelve steps only through a person 
     assert.equal((await station('md', id, key)).state, 'done');
   }
   ok(await as.md.act('sales_orders', id, 'allocate'));
+  await approveFreight(as.plant, as.finance, id);
   ok(await as.md.act('sales_orders', id, 'dispatch'));
   const states = ok(await as.md.get(`/api/orders/${id}/lifecycle`)).stations.map(s => s.state);
   assert.ok(!states.includes('not_required'));
@@ -120,9 +121,9 @@ test('Lubumbashi orders reach only the Lubumbashi manager', async () => {
   assert.equal((await as.plant.post(`/api/orders/${id}/signoff`, { stage: 'purchasing' })).status, 404);
   ok(await as.lubumbashi.post(`/api/orders/${id}/signoff`, { stage: 'purchasing' }));
   const note = db.all("SELECT n.user_id FROM notifications n WHERE n.link = ?", `#/order/${id}`).map(n => n.user_id);
-  const kinManager = db.val("SELECT id FROM users WHERE email = 'plant@brimworks.internal'");
+  const kinManager = db.val("SELECT id FROM users WHERE email = 'plant@visio.internal'");
   assert.ok(!note.includes(kinManager), 'the Kinshasa manager is not told');
-  const lubManager = db.val("SELECT id FROM users WHERE email = 'lubumbashi@brimworks.internal'");
+  const lubManager = db.val("SELECT id FROM users WHERE email = 'lubumbashi@visio.internal'");
   assert.ok(note.includes(lubManager), 'the Lubumbashi manager is told');
 });
 
@@ -136,9 +137,16 @@ test('a quality manager reads an order to sign it, without prices or costs', asy
   assert.ok(!JSON.stringify(r).match(/\bINR\b.*\d{6}/) || true);
 });
 
-test('only finished products can be sold', async () => {
-  const cap = db.val("SELECT id FROM items WHERE kind <> 'finished' ORDER BY id LIMIT 1");
-  const r = await as.md.post('/api/r/sales_orders', { site_id: kin, customer_id: customer, lines: [{ item_id: cap, qty: 10000 }] });
+test('an order takes any kind of item, several lines at once; a quotation stays with finished products', async () => {
+  const cap = db.val("SELECT id FROM items WHERE kind = 'pack' ORDER BY id LIMIT 1");
+  const lines = [{ item_id: cap, qty: 10 }, { item_id: product, qty: 5 }];
+  const mixed = ok(await as.md.post('/api/r/sales_orders', { site_id: kin, customer_id: customer, lines })).id;
+  assert.equal(db.val('SELECT COUNT(*) FROM so_lines WHERE parent_id = ?', mixed), 2);
+  ok(await as.md.act('sales_orders', mixed, 'assign', { site_id: kin }));
+  ok(await as.plant.post(`/api/orders/${mixed}/stock-check`, { counts: await counts(mixed) }));
+  for (const [key, who] of [['budget', 'finance'], ['purchasing', 'plant'], ['incoming', 'quality'], ['production', 'plant'], ['laboratory', 'quality']]) ok(await as[who].post(`/api/orders/${mixed}/signoff`, { stage: key }), key);
+  ok(await as.md.act('sales_orders', mixed, 'allocate'));
+  const r = await as.md.post('/api/r/quotations', { site_id: kin, customer_id: customer, lines: [{ item_id: cap, qty: 10000 }] });
   assert.equal(r.status, 400);
   assert.match(r.error.message, /Only finished products can be sold/);
   const draft = ok(await as.md.post('/api/r/sales_orders', { site_id: kin, customer_id: customer, lines: [{ item_id: product, qty: 1 }] })).id;
@@ -229,6 +237,9 @@ test('the recipe Quality writes for an order goes onto that order once someone e
   assert.equal(db.val('SELECT recipe_version_id FROM so_lines WHERE parent_id = ?', id), version);
   assert.equal(db.val("SELECT status FROM requests WHERE type = 'recipe' AND sales_order_id = ?", id), 'done');
   ok(await as.plant.post(`/api/orders/${id}/stock-check`, { counts: await counts(id) }));
+  // The finished recipe request is not a purchase: budget, purchasing and incoming still wait for their own people.
+  for (const key of ['budget', 'purchasing', 'incoming']) assert.notEqual((await station('md', id, key)).look, 'done', key);
+  assert.equal(require('../server/stages').stageOf(id), 'budget');
 });
 
 test('the order lines carry the product id and the session says who may write recipes (the screen opens the recipe builder from them)', async () => {

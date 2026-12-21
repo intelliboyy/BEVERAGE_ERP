@@ -8,7 +8,8 @@ const reports = require('../server/reports');
 const { today } = require('../server/core');
 
 const date = today();
-const ctx = { user: { id: 1, site_id: 1, grants: [{ permission: '*.*.*', scope: 'org' },
+// These cover the cost of recorded history. Freight approval for new orders is in freight.test.js.
+const ctx = { historyImport: true, user: { id: 1, site_id: 1, grants: [{ permission: '*.*.*', scope: 'org' },
   { permission: 'inventory.cost.view', scope: 'org' }], overrides: [] } };
 const add = db.insert;
 let site, product, customer, lot, supplier;
@@ -200,4 +201,19 @@ test('reports scope dispatch value and age, margin and bill status; commitments 
   assert.throws(() => reports.runReport(restricted, 'order_profitability', {}), { status: 403 });
   domain.dispatchOrder(ctx, a.row());
   assert.deepEqual(rows('unbilled_dispatches'), []);
+});
+
+test('the latest approved or pending freight estimate is shown beside the costs and never added to a total', () => {
+  const o = sale('F', 5);
+  const base = costs.order(ctx, o.id);
+  assert.equal(base.freight_estimate, null);
+  const loc = add('locations', { name: 'Depot', customer_id: customer });
+  const e = n => add('freight_estimates', { number: n, sales_order_id: o.id, site_id: site, location_id: loc, qty: 5, distance_km: 10, amount: 123450, breakdown: '[]', route: '[]', status: 'pending_approval' });
+  e('FE-1');
+  const out = costs.order(ctx, o.id);
+  assert.deepEqual(out.freight_estimate, { number: 'FE-1', amount: 1234.5, status: 'pending_approval' });
+  assert.equal(out.estimated.total, base.estimated.total, 'estimate is not in the estimated total');
+  assert.equal(out.incurred.total, base.incurred.total, 'nor in the incurred total');
+  db.run("UPDATE freight_estimates SET status='rejected'");
+  assert.equal(costs.order(ctx, o.id).freight_estimate, null);
 });

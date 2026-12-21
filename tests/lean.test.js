@@ -14,7 +14,7 @@ const { today, addDays } = require('../server/core');
 
 const banned = /\b(?:demo|sample|dummy|mock|fake|fixture|test\s+data|placeholder|simulated)\b/i;
 let app, started;
-const as = email => ({ user: rbac.load(db.get('SELECT * FROM users WHERE email = ?', `${email}@brimworks.internal`)), ip: 'test' });
+const as = email => ({ user: rbac.load(db.get('SELECT * FROM users WHERE email = ?', `${email}@visio.internal`)), ip: 'test' });
 const site = code => db.val('SELECT id FROM sites WHERE code = ?', code);
 const item = code => db.val('SELECT id FROM items WHERE code = ?', code);
 
@@ -35,7 +35,9 @@ test('seed is quick and has the agreed counts', () => {
   assert.equal(n('SELECT COUNT(*) FROM production_lines'), 3);
   assert.equal(n("SELECT COUNT(*) FROM production_lines WHERE site_id=" + site('KIN')), 2);
   assert.ok(n('SELECT COUNT(*) FROM assets') >= 3);
-  assert.equal(n('SELECT COUNT(*) FROM customers'), 3);
+  assert.equal(n('SELECT COUNT(*) FROM customers'), 120);
+  assert.equal(n('SELECT COUNT(DISTINCT customer_id) FROM locations WHERE lat IS NOT NULL'), 120);
+  assert.equal(n('SELECT COUNT(*) FROM vehicles'), 8);
   assert.equal(n('SELECT COUNT(*) FROM suppliers'), 5);
   assert.ok(n("SELECT COUNT(*) FROM suppliers WHERE city IN ('Mbuji-Mayi','Matadi','Kinshasa','Goma','Likasi')") === 5);
   assert.equal(n("SELECT COUNT(*) FROM items WHERE kind='finished'"), 2);
@@ -46,13 +48,16 @@ test('seed is quick and has the agreed counts', () => {
   for (const t of ['payroll_runs', 'leave_requests', 'attendance', 'tickets', 'deviations']) assert.equal(n(`SELECT COUNT(*) FROM ${t}`), 0, t);
 });
 
-test('nothing is open at the start', () => {
+test('three orders are open at different stages and the rest of the books are closed', () => {
   const n = sql => db.val(sql);
-  assert.equal(n("SELECT COUNT(*) FROM sales_orders WHERE status NOT IN ('dispatched','cancelled')"), 0);
+  const { stageOf } = require('../server/stages');
+  const open = db.all("SELECT id, site_id FROM sales_orders WHERE status NOT IN ('dispatched','cancelled') ORDER BY id");
+  assert.deepEqual(open.map(o => stageOf(o.id)), ['materials', 'production', 'dispatch']);
+  assert.deepEqual(db.all('SELECT sales_order_id, status FROM freight_estimates WHERE dispatch_id IS NULL').map(Object.values), [[open[2].id, 'pending_approval']]);
   assert.equal(n("SELECT COUNT(*) FROM approvals WHERE status='pending'"), 0);
   assert.equal(n("SELECT COUNT(*) FROM tasks WHERE status NOT IN ('done','closed','cancelled')"), 0);
-  assert.equal(n('SELECT COUNT(*) FROM notifications WHERE read_at IS NULL'), 0);
-  assert.equal(n("SELECT COUNT(*) FROM work_orders WHERE status NOT IN ('completed','cancelled')"), 0);
+  assert.equal(n("SELECT COUNT(*) FROM notifications WHERE read_at IS NULL AND link NOT IN (SELECT '#/order/' || id FROM sales_orders WHERE status<>'dispatched') AND link NOT LIKE '#/r/work_orders/%'"), 0);
+  assert.equal(n("SELECT COUNT(*) FROM work_orders WHERE status NOT IN ('completed','cancelled')"), 1);
   assert.equal(n("SELECT COUNT(*) FROM purchase_orders WHERE status NOT IN ('received','closed','cancelled')"), 0);
   assert.equal(n("SELECT COUNT(*) FROM invoices WHERE status != 'paid'"), 0);
   assert.equal(n("SELECT COUNT(*) FROM requests WHERE status NOT IN ('fulfilled','rejected','ordered','cancelled')"), 0);
@@ -61,7 +66,7 @@ test('nothing is open at the start', () => {
 test('ledger is balanced and the past order is complete', () => {
   assert.equal(db.val('SELECT COALESCE(SUM(debit)-SUM(credit),0) FROM journal_lines'), 0);
   assert.equal(db.val('SELECT COUNT(*) FROM journals j WHERE (SELECT SUM(debit)-SUM(credit) FROM journal_lines WHERE journal_id=j.id) != 0'), 0);
-  const so = db.get("SELECT * FROM sales_orders WHERE id IN (SELECT sales_order_id FROM order_links WHERE entity='work_orders')");
+  const so = db.get("SELECT * FROM sales_orders WHERE status='dispatched' AND id IN (SELECT sales_order_id FROM order_links WHERE entity='work_orders')");
   assert.equal(so.status, 'dispatched');
   assert.equal(db.val('SELECT COUNT(*) FROM invoices WHERE sales_order_id=?', so.id), 1);
   const inv = db.get('SELECT * FROM invoices WHERE sales_order_id=?', so.id);
@@ -113,13 +118,13 @@ const lifecycle = require('../server/lifecycle');
 const costs = require('../server/costs');
 const crud = require('../server/crud');
 
-test('no open orders for md, plant and finance; the past order has all twelve stages finished', () => {
-  for (const who of ['md', 'plant', 'finance', 'lubumbashi']) {
+test('each person sees the open orders of their plant; the past order has all twelve stages finished', () => {
+  for (const [who, open] of [['md', 3], ['plant', 2], ['finance', 3], ['lubumbashi', 1]]) {
     const net = lifecycle.network(as(who), {});
-    assert.equal(net.orders.length, 0, who);
-    assert.equal(net.summary.open, 0, who);
+    assert.equal(net.orders.length, open, who);
+    assert.equal(net.summary.open, open, who);
   }
-  const past = db.get("SELECT id FROM sales_orders WHERE id IN (SELECT sales_order_id FROM order_links WHERE entity='work_orders')");
+  const past = db.get("SELECT id FROM sales_orders WHERE status='dispatched' AND id IN (SELECT sales_order_id FROM order_links WHERE entity='work_orders')");
   const model = lifecycle.order(as('md'), past.id);
   assert.equal(model.stations.length, 12);
   assert.deepEqual(model.stations.filter(s => !['done', 'not_required'].includes(s.state)).map(s => s.key), []);
@@ -152,4 +157,14 @@ test('an unlinked order is costed with the line that would make it, and both pat
     db.run('UPDATE production_lines SET conversion_cost=? WHERE id=?', cheapRate, first);
     db.run('DELETE FROM production_lines WHERE id=?', fast);
   }
+});
+
+test('stored names are scientific, with no flavour words', () => {
+  const flavour = /\b(mango|orange|papaya|cola|lemon|lime|apple|pineapple|ginger|tamarind|jaljeera)s?\b/i;
+  const hits = [];
+  for (const { name } of db.all("SELECT name FROM sqlite_master WHERE type='table'")) {
+    for (const row of db.all(`SELECT * FROM ${name}`)) for (const [k, v] of Object.entries(row)) if (typeof v === 'string' && k !== 'password_hash' && flavour.test(v)) hits.push(`${name}.${k}: ${v}`);
+  }
+  assert.deepEqual(hits, []);
+  assert.equal(db.val("SELECT name FROM items WHERE code='RFN500'"), 'Mangifera indica nectar, 500 ml');
 });

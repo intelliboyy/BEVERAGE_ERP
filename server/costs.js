@@ -36,6 +36,11 @@ function stockEntries(id) {
   return entries;
 }
 
+function freightEstimate(orderId) {
+  const e = db.get("SELECT number, amount, status FROM freight_estimates WHERE sales_order_id=? AND status IN ('approved','pending_approval') ORDER BY id DESC LIMIT 1", orderId);
+  return e ? { number: e.number, amount: e.amount / 100, status: e.status } : null;
+}
+
 function estimate(so, lines, invoice) {
   let material = 0, conversion = 0;
   for (const l of lines) {
@@ -113,6 +118,8 @@ function order(ctx, id) {
   return { currency: fx.base(), provisional: !invoice || missingDispatch || lines.some(l => l.shipped_qty < l.qty)
       || entries.some(e => e.component === 'freight' && e.state === 'reserved'),
     entries: entries.map(e => ({ ...e, amount: e.amount / 100 })), incurred: major(incurred), estimated: major(estimated),
+    // Shown beside the figures as an estimate only: it is not part of estimated.total, and once dispatched the real cost is in incurred.freight.
+    freight_estimate: freightEstimate(so.id),
     variance: (incurred.total - estimated.total) / 100, per_unit: shipped ? Math.round(incurred.total / shipped) / 100 : null,
     memo: purchaseMemo(so.id), revenue: major(revenue), contribution: contribution / 100,
     contribution_pct: net ? Math.round(contribution / net * 10000) / 100 : null,

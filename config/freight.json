@@ -1,0 +1,9 @@
+{
+  "road_factor": 1.32,
+  "kg_per_unit": { "bottle": 0.53, "case": 9, "pcs": 0.02, "default": 1 },
+  "fuel_cdf_per_l": 3200,
+  "driver_cdf_per_km": 180,
+  "toll_cdf_per_km": 55,
+  "wear_cdf_per_km": 110,
+  "risk_fraction": 0.045
+}

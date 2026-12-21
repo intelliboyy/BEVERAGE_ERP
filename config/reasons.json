@@ -1,0 +1,92 @@
+{
+  "approve": {
+    "general": [
+      "Supporting records have been checked."
+    ],
+    "materials": [
+      "Shelf count agrees with the stock record.",
+      "Supporting records have been checked."
+    ],
+    "budget": [
+      "Monthly purchasing cover has been reviewed.",
+      "Supporting records have been checked."
+    ],
+    "quote": [
+      "Supplier confirmed price and lead time.",
+      "Supporting records have been checked."
+    ],
+    "purchasing": [
+      "Quantity and delivery terms confirmed.",
+      "Supporting records have been checked."
+    ],
+    "incoming": [
+      "Received lot meets inspection specifications.",
+      "Supporting records have been checked."
+    ],
+    "production": [
+      "Batch quantities have been reconciled.",
+      "Supporting records have been checked."
+    ],
+    "laboratory": [
+      "Batch results meet release specifications.",
+      "Supporting records have been checked."
+    ],
+    "dispatch": [
+      "Vehicle condition and route costs checked.",
+      "Supporting records have been checked."
+    ],
+    "recipe": [
+      "The approved recipe covers this order.",
+      "Supporting records have been checked."
+    ],
+    "billing": [
+      "Payment agrees with the invoice.",
+      "Supporting records have been checked."
+    ]
+  },
+  "reject": {
+    "general": [
+      "Supporting records are incomplete."
+    ],
+    "materials": [
+      "Count differs from the recorded quantity.",
+      "Supporting records are incomplete."
+    ],
+    "budget": [
+      "Obtain a revised supplier quote.",
+      "Supporting records are incomplete."
+    ],
+    "quote": [
+      "Supplier could not confirm delivery.",
+      "Supporting records are incomplete."
+    ],
+    "purchasing": [
+      "Delivery quantity differs from the order.",
+      "Supporting records are incomplete."
+    ],
+    "incoming": [
+      "Packaging was damaged on arrival.",
+      "Supporting records are incomplete."
+    ],
+    "production": [
+      "Yield falls outside the approved range.",
+      "Supporting records are incomplete."
+    ],
+    "laboratory": [
+      "A test result is outside specification.",
+      "Supporting records are incomplete."
+    ],
+    "dispatch": [
+      "Vehicle capacity does not cover the load.",
+      "Supporting records are incomplete."
+    ],
+    "recipe": [
+      "Recipe revision requires further review.",
+      "Supporting records are incomplete."
+    ],
+    "billing": [
+      "Invoice and receipt totals differ.",
+      "Supporting records are incomplete."
+    ]
+  }
+}

@@ -1,0 +1,102 @@
+/* Plant pages: strips, figure cards, line cards, boards. Colours come from --viz-1..6, --viz-other and the existing tokens. */
+
+/* ---------- strips (record lists, schedule, equipment, control charts) ---------- */
+.pz-strip { display: grid; gap: 16px; }
+.pz-figures { gap: 8px 28px; }
+.pz-cells { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 0; }
+.pz-strip .pz-cells { padding-top: 16px; border-top: 1px solid var(--rule); }
+.pz-cells > .vz-cell { padding: 0 20px; border-left: 1px solid var(--rule); }
+.pz-cells > .vz-cell:first-child { padding-left: 0; border-left: 0; }
+.pz-cells > .vz-cell:last-child { padding-right: 0; }
+.pz-top { margin-bottom: 14px; padding: 16px 20px; border-radius: var(--r-l, 14px); background: var(--card); box-shadow: var(--shadow-1, 0 1px 2px rgb(0 0 0 / .06)); }
+.pz-top > .vz-cell:first-child { padding-left: 0; }
+.vz-cell { min-width: 0; display: grid; gap: 8px; align-content: start; }
+.vz-cell h3 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--mute); letter-spacing: 0; }
+.vz-note { margin: 0; color: var(--mute); font-size: 11.5px; }
+.vz-cell .empty-state { margin: 0; padding: 14px 0; font-size: 12.5px; }
+
+.vz-donut { display: flex; align-items: center; gap: 16px; }
+.vz-donut svg { flex: none; width: 108px; height: 108px; }
+.vz-donut .vz-big { font-size: 8.5px; font-weight: 700; fill: var(--ink); }
+.vz-donut .vz-small { font-size: 3.6px; fill: var(--mute); }
+.vz-legend { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; min-width: 0; flex: 1; font-size: 12px; }
+.vz-legend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.vz-legend i { width: 8px; height: 8px; border-radius: 2px; }
+.vz-legend span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-legend b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.vz-cols { display: grid; gap: 4px; }
+.vz-plot { display: flex; align-items: flex-end; gap: 3px; height: 88px; border-bottom: 1px solid var(--rule); }
+.vz-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
+.vz-col i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--c); opacity: .55; }
+.vz-col.mark i { opacity: 1; }
+.vz-x { display: flex; gap: 3px; color: var(--mute); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.vz-x span { flex: 1 1 0; min-width: 0; overflow: visible; white-space: nowrap; text-align: center; }
+.vz-x span:first-child { text-align: left; }
+.vz-x span:last-child { text-align: right; }
+
+.vz-bars, .vz-pairs { display: grid; gap: 7px; }
+.vz-bar { display: grid; grid-template-columns: minmax(70px, 0.9fr) minmax(0, 1.4fr) auto; gap: 10px; align-items: center; font-size: 12px; }
+.vz-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-bar > b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.vz-track { height: 8px; border-radius: 4px; background: var(--fill-2, var(--rule)); overflow: hidden; }
+.vz-track i { display: block; height: 100%; border-radius: 4px; }
+.vz-track.two { position: relative; }
+.vz-track.two i { position: absolute; left: 0; top: 0; }
+.vz-track.two i.a, .vz-keys i.a { background: var(--viz-other); opacity: .55; }
+.vz-track.two i.b, .vz-keys i.b { background: var(--viz-3); }
+.vz-keys { display: flex; gap: 14px; margin: 2px 0 0; padding: 0; list-style: none; color: var(--mute); font-size: 11.5px; }
+.vz-keys i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; }
+
+.vz-seg { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
+.vz-seg i { display: block; min-width: 4px; }
+.vz-stack { display: grid; gap: 12px; }
+
+.vz-spark { display: block; width: 100%; height: 30px; }
+.vz-ring { flex: none; width: 56px; height: 56px; }
+.vz-ring text { font-size: 9px; font-weight: 600; fill: var(--ink); }
+
+/* ---------- plant live ---------- */
+.pz-figs { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.pz-fig { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pz-fig > div { display: grid; gap: 3px; min-width: 0; }
+.pz-fig > .vz-spark { flex: 0 0 38%; width: 38%; }
+.pz-fig small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pz-fig.bad b { color: var(--red); }
+
+.lc { border-top: 3px solid var(--rule); }
+.lc.st-running { border-top-color: var(--green); }
+.lc.st-down { border-top-color: var(--red); }
+.lc.st-ready, .lc.st-planned { border-top-color: var(--blue); }
+.lc-sku { display: block; min-height: 38px; font-size: 12.5px; }
+.lc-sku.bad { color: var(--red); font-weight: 600; }
+.lc-foot dd { white-space: nowrap; }
+
+.linepanel .lp-job { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 22px; align-items: center; }
+.linepanel .lp-job > div { display: grid; gap: 2px; }
+.linepanel .lp-job b { font-size: 15px; }
+.lp-stats { display: grid; grid-template-columns: auto auto; gap: 4px 12px; margin: 0; font-size: 12.5px; }
+.lp-stats dt { color: var(--mute); }
+.lp-stats dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
+.po-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.po-sum + .vz-stack { margin-bottom: 14px; }
+
+/* ---------- schedule board: today stands out ---------- */
+.pz-board .gh.now { color: var(--ink); font-weight: 700; }
+.pz-board .gh small { display: block; color: var(--accent, var(--blue)); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.pz-board .gc.now, .pz-board .gh.now { background: color-mix(in srgb, var(--blue-f, var(--blue)) 8%, transparent); }
+
+@media (max-width: 1024px) {
+  .pz-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; }
+  .pz-cells > .vz-cell:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .pz-cells > .vz-cell:nth-child(even) { padding-right: 0; }
+}
+@media (max-width: 768px) {
+  .pz-cells { grid-template-columns: minmax(0, 1fr); }
+  .pz-cells > .vz-cell { padding: 0; border-left: 0; }
+  .vz-donut { flex-wrap: wrap; }
+  .linepanel .lp-job { grid-template-columns: minmax(0, 1fr) auto; }
+  .linepanel .lp-job > div { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .vz-col i, .vz-track i { transition: none; } }

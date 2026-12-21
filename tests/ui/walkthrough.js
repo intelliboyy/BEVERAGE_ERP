@@ -28,7 +28,7 @@ async function login(role) {
   const res = await fetch(BASE + '/api/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-erp-tab': tab },
-    body: JSON.stringify({ email: `${ROLE_LOGIN[role]}@brimworks.internal`, password: PASSWORD })
+    body: JSON.stringify({ email: `${ROLE_LOGIN[role]}@visio.internal`, password: PASSWORD })
   });
   const json = await res.json();
   if (!res.ok) throw new Error(`login ${role} failed: ${res.status} ${json.error?.message || ''}`);

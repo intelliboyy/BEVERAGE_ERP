@@ -37,3 +37,30 @@ export async function customerIdFor(who, post) {
   if (!who?.name) return null;
   return Number(who.id ?? (await post('/find-or-create/customer', { name: who.name })).id);
 }
+
+/** Shares a load over the reserved batches in order, taking from each no more than it holds. */
+export function spread(total, held) {
+  let left = Number(total) || 0;
+  return held.map(qty => {
+    const take = Math.min(left, qty);
+    left = Math.round((left - take) * 1000) / 1000;
+    return take;
+  });
+}
+
+export function orderPayload({ customer, site, due, request, lines, locations }) {
+  if (!customer || !site || !due) throw new Error('Choose a customer, plant and deadline.');
+  if (!lines.length) throw new Error('Add an item to the order.');
+  return {
+    customer_id: Number(customer), site_id: Number(site), due_date: due, date: new Date().toLocaleDateString('en-CA'),
+    ...(request ? { recipe_request: { note: request } } : {}),
+    lines: lines.map(({ item, qty, price, recipe }) => {
+      if (!Number(item) || !(Number(qty) > 0) || price == null || price === '' || !(Number(price) >= 0)) throw new Error('Each line needs an item, a positive quantity and a selling price.');
+      return { item_id: Number(item), qty: Number(qty), unit_price: Number(price), ...(recipe ? { recipe_version_id: Number(recipe) } : {}) };
+    }),
+    locations: locations.map(({ id, qty }) => {
+      if (!id || (qty !== '' && qty != null && !(Number(qty) > 0))) throw new Error('Choose a location and enter a positive quantity or leave it blank.');
+      return { location_id: Number(id), ...(qty === '' || qty == null ? {} : { qty: Number(qty) }) };
+    })
+  };
+}

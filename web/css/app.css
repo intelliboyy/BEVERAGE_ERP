@@ -1,4 +1,4 @@
-/* Brimworks ERP design system: a quiet, macOS-like desktop app.
+/* VISIO-IT design system: a quiet, macOS-like desktop app.
    Order: 1 fonts  2 tokens  3 base  4 controls  5 shell  6 surfaces  7 data  8 charts
           9 plant  10 overlays  11 motion  12 tablet and phone  13 accessibility  14 print */
 
@@ -38,14 +38,27 @@
   --fill: light-dark(rgb(0 0 0 / .055), rgb(255 255 255 / .08));
   --fill-2: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .13));
 
+  --sheet: light-dark(rgb(255 255 255 / .94), rgb(23 30 43 / .95));
+  --sheet-edge: light-dark(rgb(255 255 255 / .85), rgb(169 198 231 / .17));
+  --glow-1: light-dark(#00abcd, #4adced);
+  --glow-2: light-dark(#226cda, #568dff);
+  --viz-1: light-dark(#257de0, #338ced);
+  --viz-2: light-dark(#f47230, #e76624);
+  --viz-3: light-dark(#00b894, #00a888);
+  --viz-4: light-dark(#f2a600, #d28e05);
+  --viz-5: light-dark(#ee7fac, #e24d8b);
+  --viz-6: light-dark(#6a4ce2, #9887ef);
+  --viz-other: light-dark(#a8a8ae, #6a6a72);
+
   /* materials */
-  --glass-side: light-dark(rgb(246 246 248 / .68), rgb(32 32 36 / .68));
-  --glass-bar: light-dark(rgb(250 250 252 / .74), rgb(30 30 33 / .72));
+  --glass-side: light-dark(rgb(250 252 255 / .8), rgb(24 30 42 / .66));
+  --glass-bar: light-dark(rgb(247 251 255 / .93), rgb(20 27 40 / .94));
   --glass-sheet: light-dark(rgb(252 252 253 / .9), rgb(42 42 46 / .9));
+  --chrome-blur: saturate(145%) blur(3px);
   --blur: saturate(180%) blur(24px);
 
   /* colour as text (AA on surfaces), and brighter versions for chart fills */
-  --accent: light-dark(#0066d6, #0a6fe0);
+  --accent: light-dark(#075fc6, #1266c6);
   --blue: light-dark(#0064d2, #5cadff);
   --red: light-dark(#c4251c, #ff7a72);
   --amber: light-dark(#8a5600, #ffc14d);
@@ -172,17 +185,14 @@ a.tab[aria-current="page"] { background: var(--raised); box-shadow: var(--ctl); 
 .side {
   position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 10px; padding: 14px 10px 24px;
-  background: var(--glass-side); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  background: var(--glass-side);
   border-right: 1px solid var(--hair);
   scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent;
 }
 .brand { display: flex; gap: 10px; align-items: center; padding: 2px 8px 6px; }
 .brand b { display: block; font-size: 14px; letter-spacing: -.01em; line-height: 1.2; }
 .brand small { display: block; color: var(--mute); }
-.dot {
-  flex: none; width: 30px; height: 30px; border-radius: var(--r-m);
-  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'><rect width='34' height='34' rx='9' fill='%23d9261f'/><path d='M7 19c3.500-3 6.500-3 10 0s6.500 3 10 0' stroke='white' stroke-width='3' fill='none' stroke-linecap='round'/></svg>") center / contain no-repeat;
-}
+.dot { flex: none; width: 40px; height: 40px; object-fit: contain; }
 
 .side nav { display: flex; flex-direction: column; gap: 1px; }
 .side nav h3 { padding: 14px 9px 4px; font-size: 11px; font-weight: 600; color: var(--mute); }
@@ -223,7 +233,7 @@ a.tab[aria-current="page"] { background: var(--raised); box-shadow: var(--ctl); 
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
   min-height: 52px; padding: 10px 24px;
-  background: var(--glass-bar); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  background: var(--glass-bar);
   border-bottom: 1px solid var(--hair);
 }
 .menu-btn { display: none; }
@@ -232,7 +242,7 @@ a.tab[aria-current="page"] { background: var(--raised); box-shadow: var(--ctl); 
 span.live { display: inline-flex; align-items: center; gap: 6px; color: var(--mute); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 i.live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green-f); animation: pulse 2.4s ease-in-out infinite; }
 
-main { width: 100%; max-width: 1320px; margin: 0 auto; padding: 22px 24px 64px; }
+main { background: var(--sheet); border: 1px solid var(--sheet-edge); border-radius: 20px; box-shadow: var(--shadow-2); width: calc(100% - 32px); max-width: 1320px; margin: 16px auto; padding: 22px 24px 64px; }
 .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 16px; }
 .head p { margin: 4px 0 0; }
 .head h1 { overflow-wrap: anywhere; }
@@ -557,23 +567,16 @@ dialog form h2 ~ div h2 { margin: 4px 0 10px; font-size: 13px; }
 .auth {
   display: grid; align-content: center; justify-items: center; gap: 18px; min-height: 100vh; min-height: 100dvh;
   padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
-  background:
-    radial-gradient(60% 55% at 12% 14%, light-dark(rgb(255 122 110 / .42), rgb(196 37 28 / .34)), transparent 70%),
-    radial-gradient(55% 60% at 88% 20%, light-dark(rgb(96 165 255 / .42), rgb(10 111 224 / .34)), transparent 70%),
-    radial-gradient(70% 60% at 55% 100%, light-dark(rgb(255 196 92 / .38), rgb(138 86 0 / .3)), transparent 70%);
 }
 .auth form {
   display: grid; gap: 14px; width: min(372px, 100%); padding: 34px 30px 30px; border-radius: 20px;
-  background: light-dark(rgb(255 255 255 / .66), rgb(36 36 40 / .62));
+  background: light-dark(rgb(255 255 255 / .74), rgb(36 36 40 / .62));
   -webkit-backdrop-filter: saturate(180%) blur(40px); backdrop-filter: saturate(180%) blur(40px);
   box-shadow: 0 0 0 1px var(--hair), inset 0 1px 0 light-dark(rgb(255 255 255 / .8), rgb(255 255 255 / .09)), 0 30px 70px light-dark(rgb(30 40 70 / .18), rgb(0 0 0 / .5));
   animation: sheet .4s var(--ease);
 }
 .auth form.shake { animation: shake .36s; }
-.appicon {
-  justify-self: center; width: 68px; height: 68px; filter: drop-shadow(0 8px 16px rgb(196 37 28 / .3));
-  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%23ff5a4f'/><stop offset='1' stop-color='%23c11f17'/></linearGradient></defs><rect width='34' height='34' rx='8' fill='url(%23g)'/><path d='M7 19c3.500-3 6.500-3 10 0s6.500 3 10 0' stroke='white' stroke-width='3' fill='none' stroke-linecap='round'/></svg>") center / contain no-repeat;
-}
+.appicon { justify-self: center; width: 88px; height: 88px; object-fit: contain; }
 .auth h1 { font-size: 21px; text-align: center; }
 .auth h1 + p { margin: 4px 0 6px; text-align: center; }
 .auth input { min-height: 40px; border-radius: 10px; background: light-dark(rgb(255 255 255 / .8), rgb(0 0 0 / .28)); }
@@ -584,7 +587,7 @@ dialog form h2 ~ div h2 { margin: 4px 0 10px; font-size: 13px; }
 .auth .btn { min-height: 40px; margin-top: 6px; border-radius: 10px; font-size: 14px; }
 .btn.busy::after { content: ""; width: 13px; height: 13px; border: 2px solid rgb(255 255 255 / .45); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
 .auth .error { margin: 0; text-align: center; }
-.auth .foot { margin: 0; color: var(--mute); font-size: 12px; text-align: center; }
+.auth .foot { margin: 0; color: #fff; text-shadow: 0 1px 3px rgb(10 30 90 / .55); font-size: 12px; text-align: center; }
 
 #toast {
   position: fixed; left: 50%; bottom: 20px; z-index: 50; transform: translate(-50%, 8px);
@@ -659,7 +662,7 @@ main.enter .donut circle, main.enter .ring circle + circle { animation: draw .7s
 
   .dock {
     display: flex; position: fixed; z-index: 25; left: 10px; right: 10px; bottom: max(8px, env(safe-area-inset-bottom));
-    padding: 6px; border-radius: 22px; background: var(--glass-bar); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+    padding: 6px; border-radius: 22px; background: var(--glass-bar);
     box-shadow: var(--shadow-2);
   }
   .dock > * {
@@ -671,6 +674,7 @@ main.enter .donut circle, main.enter .ring circle + circle { animation: draw .7s
   #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 700px) {
+  main { width: 100%; margin: 0; border-radius: 0; border: 0; box-shadow: none; }
   body { font-size: 14px; }
   .btn { min-height: 44px; }
   .btn.sm { min-height: 36px; }
@@ -690,7 +694,8 @@ main.enter .donut circle, main.enter .ring circle + circle { animation: draw .7s
   .table td[data-label=""]:empty { display: none; }
 
   /* dialogs rise from the bottom like sheets */
-  dialog { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; padding: 18px 16px 0; border-radius: 22px 22px 0 0; }
+  dialog, dialog.sheet { border-radius: 22px 22px 0 0; }
+  dialog { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; padding: 18px 16px 0; }
   dialog[open] { animation: up .3s var(--ease); }
   dialog form > .acts { margin: 18px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
   dialog form > .acts .btn { flex: 1; }
@@ -732,11 +737,13 @@ main.enter .donut circle, main.enter .ring circle + circle { animation: draw .7s
 
 /* ================= 13. Accessibility and fallbacks ================= */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root { --glass-side: light-dark(#f4f4f6, #202024); --glass-bar: light-dark(#fafafc, #1e1e21); --glass-sheet: light-dark(#fbfbfd, #2a2a2e); }
+  .aurora { display: none; }
+  :root { --sheet: var(--card); --glass-side: light-dark(#f4f4f6, #202024); --glass-bar: light-dark(#fafafc, #1e1e21); --glass-sheet: light-dark(#fbfbfd, #2a2a2e); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root { --glass-side: light-dark(#f4f4f6, #202024); --glass-bar: light-dark(#fafafc, #1e1e21); --glass-sheet: light-dark(#fbfbfd, #2a2a2e); --wash: none; }
-  .side, .top, dialog { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .aurora { display: none; }
+  :root { --sheet: var(--card); --glass-side: light-dark(#f4f4f6, #202024); --glass-bar: light-dark(#fafafc, #1e1e21); --glass-sheet: light-dark(#fbfbfd, #2a2a2e); --wash: none; }
+  .side, .top, dialog, .auth form, .popover, .dock { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (prefers-contrast: more) {
   :root { --mute: light-dark(#38383d, #d0d0d6); --hair: var(--edge); }
@@ -751,7 +758,8 @@ main.enter .donut circle, main.enter .ring circle + circle { animation: draw .7s
   .side, .top, .dock, .scrim, .tools, .acts, .pager, nav.tabs, #toast, .lc-acts, .linepanel { display: none !important; }
   .app { display: block; }
   body { background: #fff; color: #000; font-size: 11pt; }
-  main { max-width: none; padding: 0; }
+  main { width: 100%; max-width: none; margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; }
+  .aurora { display: none; }
   main.enter * { animation: none !important; }
   .card { padding: 0; box-shadow: none; break-inside: avoid; }
   .table { overflow: visible; }
@@ -922,19 +930,21 @@ html[data-theme="dark"] { color-scheme: dark; }
 }
 
 /* ================= 16. Round-two polish ================= */
-:root {
-  --wash: linear-gradient(145deg, light-dark(#dfe7f2, #151a24) 0%, light-dark(#f4f1ec, #211f24) 48%, light-dark(#e5edf1, #172026) 100%);
-  --glass-side: light-dark(rgb(246 248 252 / .52), rgb(26 29 35 / .58));
-  --glass-bar: light-dark(rgb(250 251 253 / .66), rgb(25 27 31 / .68));
-}
-body { position: relative; background: var(--bg) var(--wash) fixed; }
-body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(circle at 92% 8%, light-dark(rgb(255 255 255 / .42), rgb(80 105 135 / .16)), transparent 32%), radial-gradient(circle at 9% 86%, light-dark(rgb(255 255 255 / .3), rgb(66 85 105 / .12)), transparent 28%); }
+body { isolation: isolate; }
+.aurora { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; contain: strict; background: linear-gradient(170deg, #e9f6ff, #bfe2fd 60%, #8fc4fa); }
+.aurora::after { content: ""; position: absolute; inset: 0; background: light-dark(transparent, rgb(8 14 30 / .62)); }
+/* Silk ribbons: four still folds that only slide. The graphics card moves them and nothing is redrawn. */
+.silk { position: absolute; left: -12vw; top: -4vh; width: 124vw; height: 110vh; will-change: transform; filter: drop-shadow(0 -14px 26px rgb(20 60 150 / .22)); animation: silk 11s ease-in-out infinite alternate; }
+.silk:nth-child(2) { animation-duration: 14s; animation-direction: alternate-reverse; }
+.silk:nth-child(3) { animation-duration: 12.5s; }
+.silk:nth-child(4) { animation-duration: 16s; animation-direction: alternate-reverse; }
+@keyframes silk { from { transform: translate3d(-6vw, -2vh, 0); } to { transform: translate3d(6vw, 3vh, 0); } }
 .app { position: relative; z-index: 1; min-height: 100vh; }
 .card { border-radius: 12px; border: .5px solid var(--hair); box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 8px 22px rgb(0 0 0 / .045); }
 .home-grid { align-items: start; }
 .home-grid > .card { min-height: 0; }
-.side { background: var(--glass-side); -webkit-backdrop-filter: saturate(180%) blur(28px); backdrop-filter: saturate(180%) blur(28px); }
-.top { background: var(--glass-bar); -webkit-backdrop-filter: saturate(180%) blur(28px); backdrop-filter: saturate(180%) blur(28px); }
+.side, .top { box-shadow: inset 0 1px var(--sheet-edge); }
+
 .toolbar-title { gap: 14px; }
 .toolbar-title > b { font-size: 15px; letter-spacing: -.015em; }
 .toolbar-icon { display: inline-grid; place-items: center; position: relative; }
@@ -1062,3 +1072,12 @@ body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-event
 #toolbar-segments { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 @media (max-width: 1180px) { .account-trigger .who-role { display: none; } }
 @media (max-width: 760px) { .account-trigger .who-name { display: none; } }
+
+.shell-choice { width: auto; max-width: 8em; min-height: 30px; padding: 2px 4px; }
+.profile { position: relative; }
+.profile-card { display: none; position: absolute; z-index: 30; right: 0; top: 100%; min-width: 16rem; padding: 1rem; border-radius: .75rem; background: var(--card); box-shadow: 0 8px 30px #0003; }
+.profile:hover .profile-card, .profile:focus-within .profile-card { display: block; }
+.profile-card img { display: block; width: 4rem; height: 4rem; object-fit: cover; border-radius: 50%; margin-bottom: .5rem; }
+.profile-card dl { display: grid; grid-template-columns: auto 1fr; gap: .35rem .75rem; }
+.profile-card dd { margin: 0; }
+@media (max-width: 760px) { .top { flex-wrap: wrap; } }

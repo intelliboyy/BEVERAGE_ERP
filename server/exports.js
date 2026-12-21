@@ -180,11 +180,12 @@ function pdf(t) {
     put(M, y, `Note: ${note}`, 8);
     y -= 13;
   }
-  const stamp = `Generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${t.by ? ' by ' + t.by : ''}`;
+  const fr = t.lang === 'fr';
+  const stamp = `${fr ? 'Généré le' : 'Generated'} ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${t.by ? (fr ? ' par ' : ' by ') + t.by : ''}`;
   pages.forEach((p, i) => {
     out = p;
     put(M, 22, stamp, 7);
-    put(W - M - 60, 22, `Page ${i + 1} of ${pages.length}`, 7);
+    put(W - M - 60, 22, `Page ${i + 1} ${fr ? 'sur' : 'of'} ${pages.length}`, 7);
   });
 
   const objs = ['<< /Type /Catalog /Pages 2 0 R >>', null,
@@ -211,10 +212,35 @@ function pdf(t) {
   return Buffer.from(body, 'latin1');
 }
 
+// Route callers pass lang and cur on the table. Invoice amounts retain their statutory currency.
+function presentation(table) {
+  if (!table.cur && table.lang !== 'fr') return table;
+  const tr = table.lang === 'fr' ? require('../web/js/i18n.js').translateFr : value => value;
+  const source = table.currency || fx.base();
+  const currency = ['USD', 'CDF', 'INR'].includes(table.cur) && !/^Tax Invoice /.test(table.title) ? table.cur : source;
+  const rates = new Map([[currency, 1]]);
+  function scale(from) {
+    if (!rates.has(from)) rates.set(from, fx.rate(from) / fx.rate(currency));
+    return rates.get(from);
+  }
+  const columns = table.columns.map(c => ({ ...c, label: tr(c.label) + (c.type === 'money' && currency !== source ? ' (' + currency + ')' : '') }));
+  const row = r => {
+    const out = { ...r };
+    for (const c of columns) {
+      if (c.type === 'money' && isNum(r[c.key])) out[c.key] = Math.round(r[c.key] * scale(r.currency || source) * 100) / 100;
+      if (c.type === 'status' || (table.lang === 'fr' && typeof r[c.key] === 'string' && c.type !== 'money')) out[c.key] = tr(r[c.key]);
+    }
+    return out;
+  };
+  return { ...table, columns, currency, title: tr(table.title), notes: table.notes?.map(tr), subtitle: table.subtitle?.replace('Amounts in ' + source, (table.lang === 'fr' ? 'Montants en ' : 'Amounts in ') + currency),
+    rows: table.rows.map(row), totals: table.totals && row(table.totals), meta: table.meta?.map(([k,v]) => [tr(k), v]),
+    summary: table.summary?.map(([k,v]) => [tr(k), isNum(v) ? v * scale(source) : v]) };
+}
+
 const FORMATS = {
-  csv: { make: csv, mime: 'text/csv; charset=utf-8' },
-  xlsx: { make: xlsx, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-  pdf: { make: pdf, mime: 'application/pdf' }
+  csv: { make: t => csv(presentation(t)), mime: 'text/csv; charset=utf-8' },
+  xlsx: { make: t => xlsx(presentation(t)), mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  pdf: { make: t => pdf(presentation(t)), mime: 'application/pdf' }
 };
 
 module.exports = { csv, xlsx, pdf, FORMATS, COMPANY };

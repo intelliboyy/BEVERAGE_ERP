@@ -38,7 +38,7 @@ function authScreen({ title, subtitle, fields, label, submit, foot }) {
       button.disabled = false;
       button.classList.remove('busy');
     }
-  }, h('span', { class: 'appicon', 'aria-hidden': 'true' }), h('div', {}, h('h1', {}, title), h('p', { class: 'mute' }, subtitle)), fields, error, button);
+  }, h('img', { class: 'appicon', src: '/img/logo.png', alt: '' }), h('div', {}, h('h1', {}, title), h('p', { class: 'mute' }, subtitle)), fields, error, button);
   document.getElementById('root').replaceChildren(h('div', { class: 'auth' }, form, foot ? h('p', { class: 'foot' }, foot) : null));
 }
 
@@ -46,7 +46,7 @@ export function signIn(done) {
   const email = field('Email', { type: 'email', autocomplete: 'username', inputmode: 'email', autocapitalize: 'none', placeholder: 'name@company.com' });
   const password = secret('Password', { autocomplete: 'current-password' });
   authScreen({
-    title: 'Sign in to Brimworks', subtitle: 'Brimworks Beverages SARL · Kinshasa and Lubumbashi', fields: [email, password], label: 'Sign in',
+    title: 'Sign in to VISIO-IT', subtitle: 'Brimworks Beverages SARL · Kinshasa and Lubumbashi', fields: [email, password], label: 'Sign in',
     foot: 'Forgotten your password? Ask your administrator.',
     submit: async () => {
       newTabSession();

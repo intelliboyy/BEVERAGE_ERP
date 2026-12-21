@@ -1,7 +1,10 @@
 // Recipes: a product list, a product page with the approved recipe and its versions, and a three-step builder.
 // Everything unsaved lives in ctx.state, so a live refresh never wipes what is being typed.
-import { h, api, head, card, empty, format, nice, toast, state, dialog, attempt } from './ui.js';
-import { sameName } from './fields.js';
+import { h, api, head, card, empty, format, nice, toast, state, dialog, attempt, moneyInput, shownCurrency, typedToBase } from './ui.js';
+import { pickBox } from './pick.js';
+import { customerIdFor } from './order-logic.js';
+
+const choices = items => items.map(i => ({ id: i.id, label: i.name, sub: i.uom }));
 
 const GROUPS = [['ingredient', 'Ingredients'], ['packaging', 'Packaging']];
 const SHARES = [['ingredient', 'Ingredients'], ['packaging', 'Packaging'], ['utility', 'Utilities']];
@@ -30,8 +33,10 @@ export const canDecide = user => Boolean(user?.roles?.some(r => ['managing_direc
 /** Where a product's recipe stands, in words, and who has to act next. */
 export function standing(d, product, user) {
   const versions = d.versions?.[product.id] || [];
-  const approved = versions.find(v => v.status === 'approved');
-  const open = versions.find(v => ['pending', 'draft', 'rejected'].includes(v.status) && (!approved || v.version_no > approved.version_no));
+  const latest = versions.find(v => v.status === 'approved');
+  // The standard recipe is the current one; a custom recipe stands beside it.
+  const approved = versions.find(v => v.status === 'approved' && v.kind !== 'custom') || latest;
+  const open = versions.find(v => ['pending', 'draft', 'rejected'].includes(v.status) && (!latest || v.version_no > latest.version_no));
   const lines = d.recipes?.[product.id]?.length || 0;
   const mine = open && open.created_by === user?.id;
   let status = 'No recipe yet', tone = '', action = d.canEdit ? 'You: add a recipe' : '—';
@@ -100,7 +105,7 @@ const linesToRows = (d, lines) => lines.map(l => row({ group: groupOf(kindOf(d, 
 
 const blankWiz = () => ({
   step: 0, mode: 'existing', productId: '', product: { name: '', code: '', uom: 'case', price: '', shelf_life_days: '' },
-  basis: 'unit', batch: 1000, rows: [], kind: 'standard', yield_pct: '100', effective_from: '', note: '', versionId: null, version: null, resumed: null
+  basis: 'unit', batch: 1000, rows: [], kind: 'standard', customer: null, yield_pct: '100', effective_from: '', note: '', versionId: null, version: null, resumed: null
 });
 
 /** Starts from the author's own draft for the product, or from the approved recipe. */
@@ -109,7 +114,7 @@ export function loadWiz(d, productId, user) {
   const lines = own ? own.components : d.recipes?.[productId] || [];
   return {
     ...blankWiz(), productId: String(productId), rows: linesToRows(d, lines),
-    ...(own ? { versionId: own.id, version: own.version, resumed: own.version_no, kind: own.kind, yield_pct: String(own.yield_pct), effective_from: own.effective_from || '', note: own.note || '' } : {})
+    ...(own ? { versionId: own.id, version: own.version, resumed: own.version_no, kind: own.kind, customer: own.customer_id ? { id: own.customer_id, name: own.customer } : null, yield_pct: String(own.yield_pct), effective_from: own.effective_from || '', note: own.note || '' } : {})
   };
 }
 
@@ -121,6 +126,8 @@ const unitName = (d, w) => (w.mode === 'existing' ? d.items.find(i => String(i.i
 const badge = (text, tone) => h('span', { class: `chip ${tone || ''}` }, text);
 const field = (label, control, hint) => h('label', { class: 'rb-f' }, h('span', {}, label), control, hint ? h('small', {}, hint) : null);
 const money = v => format(v, 'money');
+/** An amount typed in the currency on screen and kept in the books' currency. */
+const amountBox = (obj, key, refresh, props) => h('input', { type: 'number', min: 0, step: 'any', value: moneyInput(obj[key]).value, ...props, oninput: e => { obj[key] = typedToBase(e.target.value); refresh(); } });
 
 function recipeTable(d, lines, showCost) {
   if (!lines.length) return empty('No approved recipe yet.');
@@ -261,12 +268,13 @@ function productPage(ctx, d, s, go, reload) {
     const stamp = [`Created ${day(v.created_at)}`, v.submitted_at ? `sent ${day(v.submitted_at)}` : null, v.decided_at ? `decided ${day(v.decided_at)}` : null, v.effective_from ? `effective ${day(v.effective_from)}` : null].filter(Boolean).join(' · ');
     return h('li', { class: 'rb-version', 'data-key': `rbv-${v.id}` },
       h('div', { class: 'rb-vmain' }, h('b', {}, `Version ${v.version_no}`), ' ', badge(v.status === 'pending' ? 'Waiting for approval' : nice(v.status), v.status === 'approved' ? 'good' : v.status === 'pending' ? 'warn' : v.status === 'rejected' ? 'bad' : ''),
+        v.customer ? h('small', {}, 'For customer: ', v.customer) : null,
         h('small', {}, `${nice(v.kind)} · yield ${v.yield_pct}% · ${v.components.length} items`), h('small', {}, stamp),
         v.note ? h('small', {}, `Note: ${v.note}`) : null, v.decision_note ? h('small', {}, `Decision: ${v.decision_note}`) : null,
         h('small', {}, used.length ? ['Used by work orders: ', ...used.flatMap((w, i) => [i ? ', ' : null, h('a', { href: `#/r/work_orders/${w.id}` }, w.number || `#${w.id}`)])] : 'Not used by any work order')),
       h('div', { class: 'rb-vacts' },
         h('label', { class: 'rb-chk' }, h('input', { type: 'checkbox', checked: picked.includes(v.id), onchange: () => toggle(v.id), 'aria-label': `Compare version ${v.version_no}` }), 'Compare'),
-        d.canEdit ? h('button', { type: 'button', class: 'btn sm', onclick: () => go('wizard', { wiz: { ...loadWiz(d, p.id, user), step: 1, rows: linesToRows(d, v.components), kind: v.kind, yield_pct: String(v.yield_pct), note: '' } }) }, 'Start from this one') : null));
+        d.canEdit ? h('button', { type: 'button', class: 'btn sm', onclick: () => go('wizard', { wiz: { ...loadWiz(d, p.id, user), step: 1, rows: linesToRows(d, v.components), kind: v.kind, customer: v.customer_id ? { id: v.customer_id, name: v.customer } : null, yield_pct: String(v.yield_pct), note: '' } }) }, 'Start from this one') : null));
   }) : null;
 
   return [
@@ -285,6 +293,20 @@ function productPage(ctx, d, s, go, reload) {
 
 /* ---------- the builder ---------- */
 
+/** The customer a custom recipe is for. Only names are read here; leaving it blank is fine. */
+function customerField(d, w) {
+  const hint = h('small', { role: 'status' });
+  const take = choice => {
+    w.customer = choice.name ? { id: choice.id, name: choice.name } : null;
+    hint.textContent = !choice.name ? (w.forOrder ? "Optional. Left blank, it is the order's customer." : 'Optional. Leave it blank if the recipe is not for one customer.')
+      : choice.id ? '' : d.canCreateCustomers ? 'A new customer will be added when you save.' : 'Choose a customer from the list, or leave it blank.';
+  };
+  const pick = pickBox({ label: 'Customer', allowNew: d.canCreateCustomers, value: w.customer?.id ? { id: w.customer.id, label: w.customer.name } : w.customer?.name || '',
+    search: (q, page) => api('/recipes/customers?' + new URLSearchParams({ q, page })), onPick: take, onEdit: take });
+  take(w.customer || { name: '' });
+  return h('label', { class: 'rb-f' }, h('span', {}, 'Customer (optional)'), pick.node, hint);
+}
+
 function wizard(ctx, d, go) {
   const st = ctx.state;
   const user = state.me.user;
@@ -301,16 +323,20 @@ function wizard(ctx, d, go) {
 
   const save = async submit => {
     if (bad.length) return toast(bad[0], true);
+    const custom = w.forOrder || w.kind === 'custom';
+    const who = custom && w.customer?.name ? w.customer : null;
+    if (who && !who.id && !d.canCreateCustomers) return toast('That customer is not in the list. Choose one from the list or leave it blank.', true);
     const body = {
       product: w.mode === 'existing' ? { id: Number(w.productId) } : { ...w.product },
       ...(w.versionId ? { version_id: w.versionId, version: w.version } : {}),
-      kind: w.forOrder ? 'custom' : w.kind, ...(w.forOrder ? { for_order: w.forOrder } : {}), yield_pct: num(w.yield_pct) || 100, effective_from: w.effective_from || undefined, note: w.note,
+      kind: w.forOrder ? 'custom' : w.kind, ...(w.forOrder ? { for_order: w.forOrder } : {}), customer_id: who?.id ?? null, yield_pct: num(w.yield_pct) || 100, effective_from: w.effective_from || undefined, note: w.note,
       components: w.rows.map(r => ({
         component_id: r.isNew ? null : Number(r.component_id), new: r.isNew ? { ...r.newItem } : undefined,
         qty: r.unit, waste_pct: num(r.waste_pct), stage: r.stage || stageFor(r.isNew ? r.newItem.kind : kindOf(d, r.component_id)), note: r.note
       }))
     };
     try {
+      if (who && !who.id) body.customer_id = who.id = await customerIdFor(who, (path, input) => api(path, { method: 'POST', body: input }));
       const res = await api('/recipes', { method: 'POST', body });
       const data = await fresh();
       if (submit) {
@@ -339,18 +365,17 @@ function wizard(ctx, d, go) {
         h('button', { type: 'button', 'data-key': `rbm-${v}`, 'aria-pressed': String(w.mode === v), disabled: v === 'new' && !d.canCreateItems, onclick: () => set(() => { w.mode = v; }) }, label))),
       d.canCreateItems ? null : h('small', { class: 'mute' }, 'A new product or new item has to be added by a Procurement Manager or the Managing Director.'),
       w.mode === 'existing'
-        ? field('Product', h('select', { value: w.productId, onchange: e => { st.wiz = e.target.value ? loadWiz(d, e.target.value, user) : blankWiz(); ctx.refresh(); } },
-          h('option', { value: '' }, 'Choose a product…'), finished.map(i => h('option', { value: String(i.id) }, `${i.name}${d.recipes?.[i.id]?.length ? '' : ' (no recipe yet)'}`))),
+        ? field('Product', pickBox({ label: 'Product', options: choices(finished), value: choices(finished).find(r => String(r.id) === w.productId) || '',
+          onPick: r => { st.wiz = loadWiz(d, r.id, user); ctx.refresh(); } }).node,
           w.resumed ? `Carrying on with your draft, version ${w.resumed}.` : w.productId && w.rows.length ? 'Starts from the current approved recipe.' : null)
         : h('div', { class: 'rb-grid' },
-          txt('name', 'Product name', { placeholder: 'For example RTD Fruit Nectar 12 °Brix, 500 ml PET', required: true }),
+          txt('name', 'Product name', { placeholder: 'For example Mangifera indica nectar, 500 ml', required: true }),
           field('Sold per', h('select', { value: p.uom, onchange: e => set(() => { p.uom = e.target.value; }) }, ['case', 'pack', 'bottle', 'can', 'L'].map(u => h('option', { value: u }, u)))),
-          txt('price', 'List price', { type: 'number', min: 0, step: 'any' }),
+          field(['List price', ` (${shownCurrency()})`], amountBox(p, 'price', ctx.refresh)),
           txt('shelf_life_days', 'Shelf life (days)', { type: 'number', min: 0, step: 1 }),
           txt('code', 'Code (optional)', { placeholder: 'Made for you if left empty' })),
-      copyFrom.length ? field('Start from an existing recipe', h('select', {
-        value: '', onchange: e => { if (e.target.value) set(() => { w.rows = linesToRows(d, d.recipes[e.target.value]); }); }
-      }, h('option', { value: '' }, w.rows.length ? 'Replace the lines with another recipe…' : 'Copy the lines of…'), copyFrom.map(i => h('option', { value: String(i.id) }, i.name))), 'Optional. You can change every line in the next step.') : null
+      copyFrom.length ? field('Start from an existing recipe', pickBox({ label: 'Start from an existing recipe', options: choices(copyFrom),
+        onPick: r => set(() => { w.rows = linesToRows(d, d.recipes[r.id]); }) }).node, 'Optional. You can change every line in the next step.') : null
     ];
   } else if (w.step === 1) {
     const n = size(w.batch);
@@ -361,29 +386,25 @@ function wizard(ctx, d, go) {
       const options = d.items.filter(it => (r.group === 'packaging' ? it.kind === 'pack' : it.kind !== 'pack') && String(it.id) !== w.productId);
       const move = dir => set(() => { const j = i + dir; [w.rows[i], w.rows[j]] = [w.rows[j], w.rows[i]]; });
       const nm = r.newItem;
+      const record = choice => {
+        r.typed = choice.name;
+        r.component_id = choice.id ? String(choice.id) : '';
+        r.isNew = choice.isNew;
+        if (r.isNew) nm.name = choice.name;
+      };
+      const component = pickBox({ label: 'Item, line ' + (i + 1), value: r.typed ?? item?.name ?? '', options: choices(options), allowNew: d.canCreateItems,
+        onEdit: record, onPick: choice => { record(choice); ctx.refresh(); } });
+      component.input.addEventListener('change', () => ctx.refresh());
       return h('li', { class: 'rb-line', 'data-key': `rbl-${r.key}` },
         h('div', { class: 'rb-main' },
           h('div', { class: 'pot' },
-            h('input', {
-              type: 'text', list: `rb-items-${r.key}`, autocomplete: 'off', 'aria-label': `Item, line ${i + 1}`, placeholder: 'Pick an item or type a new name', maxlength: 120,
-              value: r.typed ?? item?.name ?? '',
-              oninput: e => {
-                const text = e.target.value;
-                const found = options.find(it => sameName(it.name, text));
-                r.typed = text;
-                r.component_id = found ? String(found.id) : '';
-                r.isNew = Boolean(text.trim()) && !found && d.canCreateItems;
-                if (r.isNew) nm.name = text.trim();
-                ctx.refresh();
-              }
-            }),
-            h('datalist', { id: `rb-items-${r.key}` }, options.map(it => h('option', { value: it.name }, `${it.uom}`))),
+            component.node,
             r.isNew ? h('small', { class: 'mute pot-hint', role: 'status' }, `New: ${nm.name}`)
               : r.typed && !r.component_id ? h('small', { class: 'mute pot-hint', role: 'status' }, 'This item is not in the list. Ask a Procurement Manager or the Managing Director to add it.') : null,
             r.isNew ? h('div', { class: 'rb-new' },
               h('select', { 'aria-label': 'Unit of the new item', value: nm.uom, onchange: e => set(() => { nm.uom = e.target.value; }) }, UNITS.map(u => h('option', { value: u }, u))),
               r.group === 'ingredient' ? h('select', { 'aria-label': 'Kind of the new item', value: nm.kind, onchange: e => set(() => { nm.kind = e.target.value; }) }, [['raw', 'Ingredient'], ['utility', 'Utility']].map(([v, t]) => h('option', { value: v }, t))) : null,
-              h('input', { type: 'number', min: 0, step: 'any', 'aria-label': 'Cost of one unit of the new item', placeholder: 'Cost per unit', value: nm.std_cost, oninput: typed(nm, 'std_cost') })) : null),
+              amountBox(nm, 'std_cost', ctx.refresh, { 'aria-label': 'Cost of one unit of the new item', placeholder: 'Cost per unit' })) : null),
           h('span', { class: 'rb-qty' },
             h('input', { type: 'number', min: 0, step: 'any', 'aria-label': `Quantity for ${basisLabel}, line ${i + 1}`, placeholder: '0', value: showQty(r.unit, w.basis, n), oninput: e => { r.unit = readQty(e.target.value, w.basis, n); ctx.refresh(); } }),
             h('small', {}, r.isNew ? nm.uom : item?.uom || '')),
@@ -434,6 +455,7 @@ function wizard(ctx, d, go) {
         h('div', { class: 'rb-form' },
           field('Effective from', h('input', { type: 'date', value: w.effective_from, oninput: typed(w, 'effective_from') }), 'Leave empty to use it as soon as it is approved.'),
           field('What changed and why', h('textarea', { rows: 3, maxlength: 500, value: w.note, oninput: typed(w, 'note') })),
+          w.forOrder || w.kind === 'custom' ? customerField(d, w) : null,
           h('details', { class: 'rb-details' }, h('summary', {}, 'More details'),
             field('Recipe type', h('select', { value: w.kind, onchange: e => set(() => { w.kind = e.target.value; }) }, [['standard', 'Standard'], ['custom', 'Custom, for one customer or order']].map(([v, l]) => h('option', { value: v }, l)))),
             field('Yield %', h('input', { type: 'number', min: 1, max: 100, step: 'any', value: w.yield_pct, oninput: typed(w, 'yield_pct') })))))

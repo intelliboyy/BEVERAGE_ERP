@@ -1,6 +1,9 @@
+import { stageReport, budgetCoverage } from './stage-report.js';
+import { t as translate } from './i18n.js';
+import { reasonField } from './reasons.js';
 // The forms behind the order page's buttons. Each one shows only what the step needs, keeps what was typed
 // when the server refuses, and cannot be sent twice (the shared dialog holds its button while it is sending).
-import { h, api, dialog, empty, format, toast } from './ui.js';
+import { h, api, dialog, empty, format, moneyInput, shownCurrency, toast } from './ui.js';
 import { withUnit } from './units.js';
 import { filePicker, note, receiptControl, say } from './fields.js';
 
@@ -52,15 +55,16 @@ async function stockCheck(ctx, id) {
   const rows = [...(need.products || []).map(p => ({ id: p.item_id, name: p.name, uom: p.uom, system: p.free_stock, other: p.other_plant_qty })),
     ...(need.materials || []).map(m => ({ id: m.item_id, name: m.name, uom: m.uom, system: m.usable, other: m.other_plant_qty }))]
     .map(row => ({ ...row, err: note(), input: h('input', { type: 'number', step: 'any', min: 0, inputmode: 'decimal', 'aria-label': `Counted, ${row.name}`, value: row.system })}));
-  const remark = h('textarea', { name: 'note', maxlength: 300 });
+  const remark = reasonField('materials');
   dialog('Count the stock', h('div', {},
+    stageReport(id, 'materials'),
     h('p', { class: 'mute' }, 'Count what is on the shelf for each item. The system quantity is beside it. A difference is corrected in stock and kept on record. What the other plant holds is shown for information; stock is not moved between plants.'),
     h('div', { class: 'table entry' }, h('table', {}, h('thead', {}, h('tr', {}, ['Item', 'System quantity', 'Counted quantity', 'Other plant holds'].map(label => h('th', {}, label)))),
       h('tbody', {}, rows.map(row => h('tr', { 'data-key': `count-${row.id}` }, h('td', { 'data-label': 'Item' }, row.name),
         h('td', { class: 'num', 'data-label': 'System quantity' }, number(row.system, row.uom)),
         h('td', { 'data-label': 'Counted quantity' }, row.input, row.err),
         h('td', { class: 'num', 'data-label': 'Other plant holds' }, row.other == null ? 'Not available' : number(row.other, row.uom))))))),
-    h('label', { class: 'fld wide' }, 'Note', remark)), async () => {
+    h('label', { class: 'fld wide' }, 'Note', remark.node)), async () => {
     let ok = true;
     for (const row of rows) {
       const bad = row.input.value === '' || !Number.isFinite(Number(row.input.value)) || Number(row.input.value) < 0;
@@ -68,7 +72,7 @@ async function stockCheck(ctx, id) {
       if (bad) ok = false;
     }
     if (!ok) throw new Error('Some counts need attention. They are marked below.');
-    const out = await api(`/orders/${id}/stock-check`, { method: 'POST', body: { counts: Object.fromEntries(rows.map(row => [row.id, Number(row.input.value)])), note: remark.value } });
+    const out = await api(`/orders/${id}/stock-check`, { method: 'POST', body: { counts: Object.fromEntries(rows.map(row => [row.id, Number(row.input.value)])), note: remark.read() } });
     toast(out.differences?.length ? `Stock counted. ${out.differences.length} difference corrected.` : 'Stock counted. No differences.');
     await ctx.refresh();
   }, 'Save the count');
@@ -80,32 +84,34 @@ export async function quoteForm(ctx, request) {
   const detail = await api(`/r/requests/${request.id}`);
   const suppliers = await api('/lookup/suppliers');
   const supplier = h('select', { name: 'supplier_id' }, h('option', { value: '' }, 'Choose…'), suppliers.map(s => h('option', { value: s.id }, s.label)));
-  const price = h('input', { type: 'number', step: 'any', min: 0, name: 'unit_price', inputmode: 'decimal' });
+  const price = moneyInput('');
+  price.name = 'unit_price';
   const days = h('input', { type: 'number', min: 0, name: 'lead_days', inputmode: 'numeric' });
-  const remark = h('input', { type: 'text', name: 'note', maxlength: 250 });
+  const remark = reasonField('quote');
   const errors = { supplier: note(), price: note() };
   const file = filePicker('Supplier quotation');
   const history = h('p', { class: 'mute', role: 'status' }, 'Choose a supplier to see what we bought from them before.');
   supplier.addEventListener('change', async () => {
     history.textContent = '';
-    if (!supplier.value) return void (history.textContent = 'Choose a supplier to see what we bought from them before.');
+    if (!supplier.value) return void (history.textContent = translate('Choose a supplier to see what we bought from them before.'));
     try {
       const { rows = [] } = await api(`/r/purchase_orders?f_supplier_id=${supplier.value}&size=3`);
-      history.textContent = rows.length ? `Recent orders: ${rows.map(row => `${row.number} on ${format(row.date, 'date')}, ${amount(row.total)}, ${String(row.status).replaceAll('_', ' ')}`).join('; ')}.` : 'We have not ordered from this supplier before.';
-    } catch { history.textContent = 'Purchase history is not available.'; }
+      history.textContent = translate(rows.length ? `Recent orders: ${rows.map(row => `${row.number} on ${format(row.date, 'date')}, ${amount(row.total)}, ${String(row.status).replaceAll('_', ' ')}`).join('; ')}.` : 'We have not ordered from this supplier before.');
+    } catch { history.textContent = translate('Purchase history is not available.'); }
   });
   const label = detail.record._labels?.item_id || 'material';
   dialog(`Supplier quote for ${label}`, h('div', {},
+    stageReport(ctx.orderId || detail.record.sales_order_id, 'budget'),
     h('p', { class: 'mute' }, `${number(detail.record.qty)} needed. ${(detail.quotes || []).length ? `${detail.quotes.length} quote${detail.quotes.length > 1 ? 's' : ''} so far.` : 'No quote yet.'}`),
     h('div', { class: 'form' },
-      h('label', { class: 'fld' }, 'Supplier *', supplier, errors.supplier), h('label', { class: 'fld' }, 'Price each *', price, errors.price),
-      h('label', { class: 'fld' }, 'Delivery (days)', days), h('label', { class: 'fld' }, 'Note', remark), file.node),
+      h('label', { class: 'fld' }, 'Supplier *', supplier, errors.supplier), h('label', { class: 'fld' }, 'Price each', ` (${shownCurrency()}) *`, price, errors.price),
+      h('label', { class: 'fld' }, 'Delivery (days)', days), h('label', { class: 'fld' }, 'Note', remark.node), file.node),
     history), async () => {
     say(errors.supplier, supplier.value ? '' : 'Supplier is required.');
-    say(errors.price, Number(price.value) > 0 ? '' : 'Price each must be above zero.');
-    if (!supplier.value || !(Number(price.value) > 0)) throw new Error('Some fields need attention. They are marked below.');
+    say(errors.price, price.readBase() > 0 ? '' : 'Price each must be above zero.');
+    if (!supplier.value || !(price.readBase() > 0)) throw new Error('Some fields need attention. They are marked below.');
     if (file.check() === false) throw new Error('Choose a smaller file.');
-    await callAction('requests', request.id, 'quote', { supplier_id: Number(supplier.value), unit_price: Number(price.value), lead_days: days.value === '' ? undefined : Number(days.value), note: remark.value });
+    await callAction('requests', request.id, 'quote', { supplier_id: Number(supplier.value), unit_price: Number(price.readBase()), lead_days: days.value === '' ? undefined : Number(days.value), note: remark.read() });
     await file.send('requests', request.id);
     toast('Quote saved');
     await ctx.refresh();
@@ -120,11 +126,12 @@ export const chooseQuote = async (ctx, request, quoteId) => {
 
 async function submitBudget(ctx, id) {
   const { lines } = await budgetLines(id);
-  const remark = h('textarea', { name: 'note', maxlength: 300 });
+  const remark = reasonField('budget');
   dialog('Send the budget to Finance', h('div', {},
+    stageReport(id, 'budget'),
     lines.length ? lineTable(lines) : empty('There are no purchase requests to send.'),
-    h('label', { class: 'fld wide' }, 'Note for Finance', remark)), async () => {
-    await api(`/orders/${id}/budget/submit`, { method: 'POST', body: { note: remark.value } });
+    h('label', { class: 'fld wide' }, 'Note for Finance', remark.node)), async () => {
+    await api(`/orders/${id}/budget/submit`, { method: 'POST', body: { note: remark.read() } });
     toast('Sent to Finance');
     await ctx.refresh();
   }, 'Send to Finance');
@@ -135,19 +142,21 @@ async function decideBudget(ctx, id, decision) {
   const [{ lines, life }, costs] = await Promise.all([budgetLines(id), api(`/orders/${id}/costs`).catch(() => null)]);
   const order = life.order;
   const approve = decision !== 'rejected';
-  const remark = h('textarea', { name: 'note', maxlength: 500 });
+  const remark = reasonField('budget', decision);
   const err = note();
   dialog(approve ? 'Approve the budget' : 'Reject the budget', h('div', {},
+    stageReport(id, 'budget'),
+    budgetCoverage(id),
     h('dl', { class: 'oj-figs' },
       h('div', {}, h('dt', {}, 'Order value'), h('dd', {}, money(order.total, order.currency))),
       h('div', {}, h('dt', {}, 'Estimated cost'), h('dd', {}, costs?.estimated?.total == null ? 'Not available' : money(costs.estimated.total, costs.currency))),
       h('div', {}, h('dt', {}, 'Materials to buy'), h('dd', {}, money(lines.reduce((sum, line) => sum + (Number(lineAmount(line)) || 0), 0), order.currency)))),
     lines.length ? lineTable(lines, { quotes: true }) : empty('No purchase requests are waiting.'),
     h('p', { class: 'mute' }, approve ? 'One decision covers every request of this order.' : 'The whole order is sent back. Say why.'),
-    h('label', { class: 'fld wide' }, approve ? 'Note' : 'Reason *', remark, err)), async () => {
-    say(err, !approve && !remark.value.trim() ? 'Say why the budget is rejected.' : '');
-    if (!approve && !remark.value.trim()) throw new Error('Some fields need attention. They are marked below.');
-    await api(`/orders/${id}/budget/decide`, { method: 'POST', body: { decision: approve ? 'approved' : 'rejected', note: remark.value } });
+    h('label', { class: 'fld wide' }, approve ? 'Note' : 'Reason *', remark.node, err)), async () => {
+    say(err, !approve && !remark.read() ? 'Say why the budget is rejected.' : '');
+    if (!approve && !remark.read()) throw new Error('Some fields need attention. They are marked below.');
+    await api(`/orders/${id}/budget/decide`, { method: 'POST', body: { decision: approve ? 'approved' : 'rejected', note: remark.read() } });
     toast(approve ? 'Budget approved' : 'Budget rejected');
     await ctx.refresh();
   }, approve ? 'Approve' : 'Reject');
@@ -161,24 +170,27 @@ export async function receiveGoods(ctx, po) {
   const slip = filePicker('Delivery note');
   const bill = filePicker('Supplier bill');
   const billNo = h('input', { type: 'text', name: 'bill_no', maxlength: 60 });
-  const billAmount = h('input', { type: 'number', step: 'any', min: 0, name: 'amount', inputmode: 'decimal', value: record.total ?? '' });
+  const billAmount = moneyInput(record.total ?? '');
+  billAmount.name = 'amount';
+  const billed = () => Number(billAmount.readBase());
   const due = h('input', { type: 'date', name: 'due_date' });
   const errors = { no: note(), amount: note() };
   dialog(`Receive goods for ${record.number}`, h('div', {},
+    stageReport(ctx.orderId || record.sales_order_id, 'purchasing'),
     h('p', { class: 'mute' }, 'Goods wait in quarantine until Quality inspects them.'), receipt.node, can?.edit ? slip.node : null,
     h('h3', {}, 'Supplier bill'), h('p', { class: 'mute' }, 'Enter the bill that came with the goods. Leave it empty if it has not arrived.'),
-    h('div', { class: 'form' }, h('label', { class: 'fld' }, 'Bill number', billNo, errors.no), h('label', { class: 'fld' }, 'Bill amount', billAmount, errors.amount),
+    h('div', { class: 'form' }, h('label', { class: 'fld' }, 'Bill number', billNo, errors.no), h('label', { class: 'fld' }, 'Bill amount', ` (${shownCurrency()})`, billAmount, errors.amount),
       h('label', { class: 'fld' }, 'Due date', due), bill.node)), async () => {
     const wantsBill = billNo.value.trim() !== '';
-    say(errors.amount, wantsBill && !(Number(billAmount.value) > 0) ? 'Bill amount must be above zero.' : '');
-    if (!receipt.validate() || (wantsBill && !(Number(billAmount.value) > 0)) || slip.check() === false || bill.check() === false) throw new Error('Some fields need attention. They are marked below.');
+    say(errors.amount, wantsBill && !(billed() > 0) ? 'Bill amount must be above zero.' : '');
+    if (!receipt.validate() || (wantsBill && !(billed() > 0)) || slip.check() === false || bill.check() === false) throw new Error('Some fields need attention. They are marked below.');
     const { quantities, lots } = receipt.read();
     await callAction('purchase_orders', po.id, 'receive', { quantities, lots });
     await slip.send('purchase_orders', po.id);
     toast('Goods received');
     if (wantsBill) {
       try {
-        const saved = await api('/r/supplier_bills', { method: 'POST', body: { bill_no: billNo.value.trim(), purchase_order_id: po.id, date: new Date().toLocaleDateString('en-CA'), amount: Number(billAmount.value), ...(due.value ? { due_date: due.value } : {}) } });
+        const saved = await api('/r/supplier_bills', { method: 'POST', body: { bill_no: billNo.value.trim(), purchase_order_id: po.id, date: new Date().toLocaleDateString('en-CA'), amount: billed(), ...(due.value ? { due_date: due.value } : {}) } });
         await bill.send('supplier_bills', saved.id);
       } catch (e) { say(errors.no, e.message); throw new Error(`The goods are received, but the bill was not saved: ${e.message}`); }
     }
@@ -203,20 +215,22 @@ async function signoff(ctx, id, stage) {
   const batches = (life?.stations.find(station => station.key === 'laboratory')?.records || []).filter(row => row.entity === 'lots' || row.entity === 'inspections');
   const supply = (life?.supply || []).map(batch => `${batch.lot} · ${number(batch.qty ?? batch.batch_qty, batch.uom)}`);
   const result = { pass: h('input', { type: 'radio', name: 'result', value: 'pass', checked: true }), fail: h('input', { type: 'radio', name: 'result', value: 'fail' }) };
-  const remark = h('textarea', { name: 'note', maxlength: 500 });
+  const remark = reasonField(stage);
   const err = note();
-  dialog(label, h('div', { class: 'oj-signoff' },
+  result.pass.addEventListener('change', () => remark.setDecision('approved'));
+  result.fail.addEventListener('change', () => remark.setDecision('rejected'));
+  dialog(label, h('div', { class: 'oj-signoff' }, stageReport(id, stage),
     h('p', {}, h('b', {}, 'You confirm: '), confirms),
     h('h3', {}, 'What was checked'), h('ul', {}, checks.map(text => h('li', {}, text))),
     stage === 'laboratory' ? h('div', {}, h('h3', {}, 'Batches'), (supply.length ? supply : batches.map(row => row.label)).length
       ? h('ul', {}, (supply.length ? supply : batches.map(row => row.label)).map(text => h('li', {}, text))) : h('p', { class: 'mute' }, 'No batch is listed yet.')) : null,
     h('fieldset', { class: 'oj-result' }, h('legend', {}, 'Result'),
       h('label', {}, result.pass, ' Pass'), h('label', {}, result.fail, ' Fail')),
-    h('label', { class: 'fld wide' }, 'Note', remark, err)), async () => {
+    h('label', { class: 'fld wide' }, 'Note', remark.node, err)), async () => {
     const fail = result.fail.checked;
-    say(err, fail && !remark.value.trim() ? 'Say why it fails.' : '');
-    if (fail && !remark.value.trim()) throw new Error('Some fields need attention. They are marked below.');
-    await api(`/orders/${id}/signoff`, { method: 'POST', body: { stage, result: fail ? 'fail' : 'pass', note: remark.value.trim() } });
+    say(err, fail && !remark.read() ? 'Say why it fails.' : '');
+    if (fail && !remark.read()) throw new Error('Some fields need attention. They are marked below.');
+    await api(`/orders/${id}/signoff`, { method: 'POST', body: { stage, result: fail ? 'fail' : 'pass', note: remark.read() } });
     toast(fail ? 'Recorded as failed' : 'Signed');
     await ctx.refresh();
   }, 'Sign');
@@ -228,14 +242,18 @@ export async function orderStep(ctx, id, key, prefill = {}) {
   if (key === 'budget/submit') return submitBudget(ctx, id);
   if (key === 'budget/decide') return decideBudget(ctx, id, prefill.decision);
   if (key === 'requisitions') {
-    const { created = [] } = await api(`/orders/${id}/requisitions`, { method: 'POST', body: {} });
-    toast(created.length ? `${created.length} purchase request${created.length > 1 ? 's' : ''} prepared` : 'No additional requests were needed');
-    return ctx.refresh();
+    return dialog('Prepare purchase requests', stageReport(id, 'budget'), async () => {
+      const { created = [] } = await api(`/orders/${id}/requisitions`, { method: 'POST', body: {} });
+      toast(created.length ? `${created.length} purchase request${created.length > 1 ? 's' : ''} prepared` : 'No additional requests were needed');
+      return ctx.refresh();
+    }, 'Prepare purchase requests');
   }
   if (key === 'purchase-orders') {
-    const { created = [] } = await api(`/orders/${id}/purchase-orders`, { method: 'POST', body: {} });
-    toast(created.length ? `${created.length} purchase order${created.length > 1 ? 's' : ''} placed` : 'No new purchase orders were needed');
-    return ctx.refresh();
+    return dialog('Place purchase orders', stageReport(id, 'purchasing'), async () => {
+      const { created = [] } = await api(`/orders/${id}/purchase-orders`, { method: 'POST', body: {} });
+      toast(created.length ? `${created.length} purchase order${created.length > 1 ? 's' : ''} placed` : 'No new purchase orders were needed');
+      return ctx.refresh();
+    }, 'Place purchase orders');
   }
   if (key === 'signoff') return signoff(ctx, id, prefill.stage);
   // Any other order-level step the server offers is sent to its own route as it is described.
@@ -247,9 +265,9 @@ export async function orderStep(ctx, id, key, prefill = {}) {
 
 /** The Managing Director withdraws an open recipe request and the standard recipe is used. */
 export function withdrawRecipe(ctx, orderId) {
-  const remark = h('textarea', { name: 'note', maxlength: 300 });
-  dialog('Withdraw the recipe request', h('div', {}, h('p', { class: 'mute' }, 'The order will use the standard recipe and the stock count can go ahead.'), h('label', { class: 'fld wide' }, 'Note', remark)), async () => {
-    await api(`/orders/${orderId}/recipe-request/withdraw`, { method: 'POST', body: { note: remark.value } });
+  const remark = reasonField('recipe');
+  dialog('Withdraw the recipe request', h('div', {},stageReport(orderId, 'materials'), h('p', { class: 'mute' }, 'The order will use the standard recipe and the stock count can go ahead.'), h('label', { class: 'fld wide' }, 'Note', remark.node)), async () => {
+    await api(`/orders/${orderId}/recipe-request/withdraw`, { method: 'POST', body: { note: remark.read() } });
     toast('Request withdrawn');
     await ctx.refresh();
   }, 'Withdraw');

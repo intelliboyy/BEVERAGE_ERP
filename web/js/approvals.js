@@ -1,6 +1,8 @@
+import { approvalDialog } from './stage-report.js';
 // What waits for the signed-in person, what they raised and who holds it now, and their history.
 import { h, api, state, toast, head, card, dialog, format, nice, empty } from './ui.js';
 import { recordHref } from './records.js';
+import { withUnit } from './units.js';
 
 const who = role => (role ? nice(role).replace(/^./, c => c.toUpperCase()) : null);
 const linkOf = a => (a.sales_order_id ? `#/order/${a.sales_order_id}` : recordHref(a.entity, a.entity_id));
@@ -30,11 +32,11 @@ function byOrder(groups, orders, render, decideHere) {
   const entries = Object.entries(Object.groupBy(groups, stages => pendingOf(stages)?.sales_order_id ?? stages.at(-1).sales_order_id ?? 'none'));
   return entries.map(([id, items]) => {
     const order = orders.get(Number(id));
-    const budget = decideHere ? items.filter(stages => stages.at(-1).entity === 'requests') : [];
+    const budget = decideHere && id !== 'none' ? items.filter(stages => stages.at(-1).entity === 'requests') : [];
     const rest = items.filter(stages => !budget.includes(stages));
     const total = budget.reduce((sum, stages) => sum + (pendingOf(stages)?.amount || 0), 0);
     return h('section', { class: 'approval-order', 'data-key': `order-${id}` },
-      id === 'none' ? h('h3', {}, 'Not linked to an order') : h('h3', {}, h('a', { href: `#/order/${id}` }, order ? `${order.product} · ${format(order.qty, 'number')} ${order.uom || ''} · ${order.reference || order.number}` : `Order ${id}`),
+      id === 'none' ? h('h3', {}, 'Not linked to an order') : h('h3', {}, h('a', { href: `#/order/${id}` }, order ? `${order.product} · ${withUnit(order.qty, order.uom, format(order.qty, 'number'))} · ${order.reference || order.number}` : `Order ${id}`),
         order ? h('small', { class: 'mute' }, ` ${typeof order.customer === 'object' ? order.customer?.name : order.customer || ''}`) : null),
       budget.length ? h('article', { class: 'approval-doc', 'data-key': `budget-${id}` },
         h('div', {}, h('b', {}, `Budget for materials: ${budget.length} purchase request${budget.length > 1 ? 's' : ''}`), h('small', {}, `${format(total, 'money')} in total. Quotes are shown on the order before you decide.`)),
@@ -48,14 +50,11 @@ export async function approvals(ctx) {
   const orders = await api('/orders/network').then(net => new Map((net.orders || []).map(order => [order.id, order])), () => new Map());
   const me = state.me.user.id;
   const decide = (a, decision) => {
-    const text = h('textarea', { placeholder: decision === 'approved' ? 'Optional note for the record' : 'Say why, so the person who raised it can act' });
-    dialog(`${decision === 'approved' ? 'Approve' : 'Reject'}: ${a.title}`, h('div', {},
-      h('p', { class: 'mute' }, `${kindOf(a)} · ${format(a.amount, 'money')} · raised by ${a.requester}`),
-      h('label', { class: 'fld' }, 'Note', text)), async () => {
-      await api(`/approvals/${a.id}`, { method: 'POST', body: { decision, note: text.value } });
+    approvalDialog(a, decision, async note => {
+      await api(`/approvals/${a.id}`, { method: 'POST', body: { decision, note } });
       toast(`${a.title}: ${decision}`);
       await ctx.refresh();
-    }, decision === 'approved' ? 'Approve' : 'Reject');
+    });
   };
   const buttons = a => h('div', { class: 'acts' },
     h('button', { class: 'btn sm pri', onclick: () => decide(a, 'approved') }, 'Approve'),
@@ -69,6 +68,10 @@ export async function approvals(ctx) {
 
   return [head('Approvals'), h('div', { class: 'stack-v' },
     card('You can decide', decideList.length ? byOrder(decideList, orders, s => itemCard(s, buttons(pendingOf(s))), true) : empty('Nothing is waiting for your decision.')),
+    d.freight?.length ? card('Freight waiting for a decision', d.freight.map(f => h('article', { class: 'approval-doc', 'data-key': `freight-${f.id}` },
+      h('div', {}, h('a', { href: `#/order/${f.order_id}?at=dispatch` }, h('b', {}, `Freight ${f.number} for ${f.order}`)),
+        h('small', {}, [f.location, f.plate, format(f.amount, 'money'), f.requester && `Raised by ${f.requester}`].filter(Boolean).join(' · '))),
+      h('div', { class: 'acts' }, h('a', { class: 'btn sm pri', href: `#/order/${f.order_id}?at=dispatch` }, 'Review and decide'))))) : null,
     card('Raised by you, waiting for someone else', waiting.length ? byOrder(waiting, orders, s => itemCard(s), false) : empty('Nothing you raised is waiting.')),
     card('Decided', history.length ? history.map(s => itemCard(s)) : empty('No approval history yet.')))];
 }

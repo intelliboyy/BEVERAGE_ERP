@@ -278,7 +278,7 @@ function approvalActions(ctx, s, entity, row, detail) {
     if (a.role === 'manager') {
       const manager = s.users.get(row.created_by)?.manager_id;
       if (manager ? manager !== user.id && user.level !== 1 : !domain.covers(user, 'hr.leave.approve', row)) return false;
-    } else if (!user.roles.some(r => r.key === a.role) || (!role?.org && row.site_id !== user.site_id)) return false;
+    } else if (!user.roles.some(r => r.key === a.role) || (!role?.org && !rbac.atSite(user, row.site_id))) return false;
     if (steps.some(a => a.status === 'approved' && a.decided_by === user.id)) return false;
     return !rules.DEFAULTS[a.kind]?.money || !!a.next_role || a.role === 'manager' || !(a.amount > role?.approval_limit);
   };
@@ -421,6 +421,8 @@ function orderModel(ctx, s, so, detail, d) {
       ...(canDecide ? [order('Approve the budget', 'budget/decide', { decision: 'approved' }), order('Reject the budget', 'budget/decide', { decision: 'rejected' })] : [])
     ],
     purchasing: material.some(r => r.status === 'approved' && !r.po_id) && may('procurement.purchase_orders.order') ? [order('Place the purchase orders', 'purchase-orders')] : [],
+    dispatch: live && unlocked('dispatch') ? require('./freight').nextStep(ctx, so, rowsFor(s.freight ??= Map.groupBy(
+      db.all("SELECT * FROM freight_estimates WHERE status IN ('draft','pending_approval')"), e => e.sales_order_id), so.id)) : [],
     production: live && unlocked('production') && p.canCreate('work_orders') ? products.filter(q => q.toPlan > 0).map(q => create('work_orders', 'Create work order',
       { sales_order_id: so.id, site_id: so.site_id, product_id: q.id, qty_planned: q.toPlan })) : []
   };

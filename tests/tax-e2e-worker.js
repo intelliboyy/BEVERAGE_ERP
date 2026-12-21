@@ -101,7 +101,7 @@ function checkCongoPrint(db, user, site, customer, item, invoice) {
     const site = app.db.get('SELECT * FROM sites WHERE id = ?', siteId);
     const item = app.db.get("SELECT * FROM items WHERE code = 'RFN500'");
     const rbac = require('../server/rbac');
-    const mdRow = app.db.get("SELECT * FROM users WHERE email = 'md@brimworks.internal'");
+    const mdRow = app.db.get("SELECT * FROM users WHERE email = 'md@visio.internal'");
     const user = rbac.load(mdRow);
     const domain = require('../server/domain');
     const crud = require('../server/crud');
@@ -114,6 +114,12 @@ function checkCongoPrint(db, user, site, customer, item, invoice) {
     assert.ok(order.status < 300, order.error?.message);
     for (const action of ['confirm', 'allocate', 'dispatch']) {
       if (action === 'allocate') require('./helpers').clearOrder(order.data.id);
+      if (action === 'dispatch') {
+        app.db.update('sites', site.id, { lat: 25.2, lon: 55.27 });
+        app.db.insert('locations', { customer_id: customer.id, name: 'Jebel Ali store', lat: 24.99, lon: 55.06 });
+        app.db.insert('vehicles', { plate: 'DXB 1', name: 'Van', type: 'van', capacity_kg: 1000, fuel_l_per_100km: 10, condition_pct: 90, home_site_id: site.id });
+        await require('./helpers').approveFreight(md, finance, order.data.id);
+      }
       const response = await md.act('sales_orders', order.data.id, action);
       assert.ok(response.status < 300, `${action}: ${response.error?.message}`);
     }

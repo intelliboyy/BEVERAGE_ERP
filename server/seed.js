@@ -13,6 +13,7 @@ const recipes = require('./recipes');
 const planning = require('./planning');
 const { excise, vat_classes: vat } = require('../config/tax-cd.json');
 const { today, addDays, nowIso } = require('./core');
+const common = require('./seed-common');
 
 function plantCatalog() {
   const BW = { clock: { ymd: () => '000000', ws: new Date(0) } };
@@ -94,7 +95,7 @@ function openRequests({ ctx, items, supplier, kinshasa, lubumbashi }) {
     crud.act(ctx(actor), 'requests', id, 'submit', { version: 1 });
     return id;
   };
-  raise('supervisor', { type: 'material', site_id: kinshasa, item_id: items.SUG, qty: 4000, description: 'Sugar for the next cola run', needed_by: addDays(today(), 4), amount: 172000 });
+  raise('supervisor', { type: 'material', site_id: kinshasa, item_id: items.SUG, qty: 4000, description: 'Sucrose for the next blending run', needed_by: addDays(today(), 4), amount: 172000 });
   const stock = raise('plant', { type: 'material', site_id: kinshasa, item_id: items.CAP, qty: 300000, description: 'Closures running low', needed_by: addDays(today(), 6), amount: 240000 });
   crud.act(ctx('buyer'), 'requests', stock, 'quote', { version: 2, input: { supplier_id: supplier('Crownseal'), unit_price: 0.55, lead_days: 6 } });
   raise('technician2', { type: 'spare', site_id: lubumbashi, description: 'Seaming roll set for the can seamer', needed_by: addDays(today(), 3) });
@@ -120,7 +121,7 @@ function workflowHistory({ ctx, items, supplier, kinshasa, lubumbashi }) {
     return id;
   };
   material('supervisor2', 'lubumbashi', lubumbashi, 'CO2', 1500, 27000, 'CO₂ refill before the weekend run');
-  const ordered = material('supervisor', 'plant', kinshasa, 'LBC', 120000, 48000, 'Cola labels for next week');
+  const ordered = material('supervisor', 'plant', kinshasa, 'LBC', 120000, 48000, 'Labels for next week, 300 ml line');
   act('md', 'requests', ordered, 'order', { supplier_id: supplier('Printline Labels') });
 
   const spare = raise('technician', { type: 'spare', site_id: kinshasa, description: 'Gripper pads for the capper', needed_by: addDays(today(), 2) });
@@ -148,7 +149,7 @@ function workflowHistory({ ctx, items, supplier, kinshasa, lubumbashi }) {
   for (const [actor, from, days, type, reason, approver] of [
     ['supervisor', 14, 1, 'casual', 'Personal work', null], ['worker2', 9, 0, 'sick', 'Medical check-up', null],
     ['technician', 20, 2, 'earned', 'Travel home', 'plant'], ['quality', 24, 1, 'casual', 'Family function', 'md']]) {
-    const employee = db.val('SELECT e.id FROM employees e JOIN users u ON u.id = e.user_id WHERE u.email = ?', `${actor}@brimworks.internal`);
+    const employee = db.val('SELECT e.id FROM employees e JOIN users u ON u.id = e.user_id WHERE u.email = ?', `${actor}@visio.internal`);
     const { id } = crud.create(ctx(actor), 'leave', { employee_id: employee, from_date: addDays(today(), from), to_date: addDays(today(), from + days), type, reason });
     act(actor, 'leave', id, 'submit');
     if (approver) decide(approver, 'leave_requests', id);
@@ -206,7 +207,7 @@ function financeHistory({ ctx, act, items, supplier, kinshasa, lubumbashi }) {
       act(actor, 'purchase_orders', id, 'receive');
       // Everything delivered waits in quarantine until Quality checks the delivery and releases it.
       for (const lot of db.all("SELECT DISTINCT lot_id FROM stock_moves WHERE ref_type='purchase_orders' AND ref_id=? AND reason='receipt'", id)) {
-        const ins = crud.create(ctx('quality'), 'inspections', { lot_id: lot.lot_id, site_id, appearance: 'pass', quantity_ok: 'pass', certificate_ok: 'pass' });
+        const ins = crud.create(ctx('quality'), 'inspections', { lot_id: lot.lot_id, site_id, date: received, appearance: 'pass', quantity_ok: 'pass', certificate_ok: 'pass' });
         act('quality', 'inspections', ins.id, 'release');
       }
       db.run("UPDATE lots SET made_on=? WHERE id IN (SELECT lot_id FROM stock_moves WHERE ref_type='purchase_orders' AND ref_id=?)", received, id);
@@ -268,7 +269,7 @@ function seed({ password } = {}) {
     const users = {};
     let n = 0;
     const person = (key, name, role, site, department, manager, designation, salary) => {
-      const id = db.insert('users', { email: `${key}@brimworks.internal`, name, password_hash: hash, site_id: site, department_id: dept[department], manager_id: manager ? users[manager] : null });
+      const id = db.insert('users', { email: `${key}@visio.internal`, name, photo: common.photoOf(key), password_hash: hash, site_id: site, department_id: dept[department], manager_id: manager ? users[manager] : null });
       db.run('INSERT INTO user_roles SELECT ?, id FROM roles WHERE key = ?', id, role);
       db.insert('employees', { code: `E${String(++n).padStart(3, '0')}`, name, user_id: id, site_id: site, department_id: dept[department], designation, join_date: '2025-04-01', monthly_salary: minor(salary * 18) });
       users[key] = id;
@@ -288,7 +289,7 @@ function seed({ password } = {}) {
     person('worker', 'David Mwamba', 'worker', kinshasa, 'PRD', 'supervisor', 'Line Operator', 24000);
     person('worker2', 'Céline Mutombo', 'worker', lubumbashi, 'PRD', 'supervisor2', 'Line Operator', 23000);
 
-    const ctx = key => ({ user: rbac.load(db.get('SELECT * FROM users WHERE id = ?', users[key])), ip: 'seed' });
+    const ctx = key => ({ user: rbac.load(db.get('SELECT * FROM users WHERE id = ?', users[key])), ip: 'seed', historyImport: true });
     const md = ctx('md');
 
     const suppliers = {};
@@ -326,7 +327,7 @@ function seed({ password } = {}) {
       const [name, cls, , uom, reorder, , , , sup, cost, lead, moq] = v;
       costs[code] = minor(cost * 41.73);
       items[code] = db.insert('items', {
-        code, name: ({ MPP: 'Mango pulp', JJS: 'Ginger and tamarind blend', LBJ: 'Label, Ginger tamarind 250 ml' })[code] || name, kind: cls.toLowerCase(), uom, reorder_point: cls === 'Utility' ? 0 : reorder, moq, lead_days: lead,
+        code, name: common.NAMES[code] || name, kind: cls.toLowerCase(), uom, reorder_point: cls === 'Utility' ? 0 : reorder, moq, lead_days: lead,
         hsn: HSN[code], std_cost: costs[code], gst_rate: vat.standard.rate, supplier_id: cls === 'Utility' ? null : supplier(sup)
       });
     }
@@ -339,7 +340,7 @@ function seed({ password } = {}) {
     const conversion = amount => minor(amount * 41.73);
     for (const [code, s] of Object.entries(D.SKUS)) {
       const category = code === 'SW500P' ? 'mineral_water' : code === 'MG200T' ? 'juice' : 'sweetened_drinks';
-      items[code] = db.insert('items', { code, name: code === 'JJ250G' ? 'Ginger tamarind 250 ml glass' : s.n, kind: 'finished', uom: 'case',
+      items[code] = db.insert('items', { code, name: common.NAMES[code] || s.n, kind: 'finished', uom: 'case',
         price: minor(prices[code]), gst_rate: vat.standard.rate, excise_rate: excise[category].rate, hsn: s.hsn, shelf_life_days: s.life });
       const r = D.RECIPES[s.rec];
       const litres = (s.pack * s.ml) / 1000;
@@ -357,22 +358,22 @@ function seed({ password } = {}) {
         ph_min: r2(r.ph - 0.1), ph_max: r2(r.ph + 0.1), fill_min: s.ml, fill_max: r2(s.ml * 1.02)
       });
     }
-    const mangoMaterials = [
-      ['FNC', 'Fruit concentrate 65 °Brix, aseptic', 'raw', 'kg', 0.02, 8290, 'Pulpco Foods', 5, 600, 175],
-      ['FNS', 'Refined sucrose, ICUMSA 45 (fruit nectar)', 'raw', 'kg', 0.01, 1735, 'Sweetfield Sugars', 3, 500, 290],
-      ['FNB', 'PET bottle 500 ml, PCO 1881 neck (fruit nectar)', 'pack', 'pcs', 1, 188, 'Polypack Preforms', 4, 32000, 6500],
-      ['FNK', 'HDPE closure 28 mm, PCO 1881 (fruit nectar)', 'pack', 'pcs', 1, 47, 'Crownseal', 3, 45000, 12000],
-      ['FNL', 'BOPP wrap label, 500 ml (fruit nectar)', 'pack', 'pcs', 1, 32, 'Printline Labels', 6, 38000, 4900]
+    const nectarMaterials = [
+      ['FNC', common.NAMES.FNC, 'raw', 'kg', 0.02, 8290, 'Pulpco Foods', 5, 600, 175],
+      ['FNS', common.NAMES.FNS, 'raw', 'kg', 0.01, 1735, 'Sweetfield Sugars', 3, 500, 290],
+      ['FNB', common.NAMES.FNB, 'pack', 'pcs', 1, 188, 'Polypack Preforms', 4, 32000, 6500],
+      ['FNK', common.NAMES.FNK, 'pack', 'pcs', 1, 47, 'Crownseal', 3, 45000, 12000],
+      ['FNL', common.NAMES.FNL, 'pack', 'pcs', 1, 32, 'Printline Labels', 6, 38000, 4900]
     ];
-    for (const [code, name, kind, uom, , cost, vendor, lead_days] of mangoMaterials) {
+    for (const [code, name, kind, uom, , cost, vendor, lead_days] of nectarMaterials) {
       costs[code] = minor(cost);
       items[code] = db.insert('items', { code, name, kind, uom, std_cost: costs[code], gst_rate: vat.standard.rate,
         supplier_id: supplier(vendor), lead_days, reorder_point: 0 });
     }
     costs.RFN500 = minor(578.15);
-    items.RFN500 = db.insert('items', { code: 'RFN500', name: 'RTD Fruit Nectar 12 °Brix, 500 ml PET', kind: 'finished', uom: 'bottle',
+    items.RFN500 = db.insert('items', { code: 'RFN500', name: common.NAMES.RFN500, kind: 'finished', uom: 'bottle',
       price: minor(1645), std_cost: costs.RFN500, gst_rate: vat.standard.rate, excise_rate: excise.juice.rate, shelf_life_days: 180, reorder_point: 0 });
-    version(items.RFN500, mangoMaterials.map(([code, , , , qty]) => [code, qty]));
+    version(items.RFN500, nectarMaterials.map(([code, , , , qty]) => [code, qty]));
     db.insert('specs', { product_id: items.RFN500, brix_min: 11.8, brix_max: 12.2, ph_min: 3.3, ph_max: 3.6, fill_min: 500, fill_max: 510 });
     const lines = {};
     for (const l of D.LINES) {
@@ -401,12 +402,15 @@ function seed({ password } = {}) {
     customer('FreshDrop Distributor', 'Kinshasa', 'Kinshasa', 500000000, 7);
     customer('Copperleaf Beverage Distribution Ltd', 'Ndola', 'Copperbelt', 238000000, 8, 'ZM');
 
+    common.fleet([kinshasa, lubumbashi]);
+    common.locations();
+
     /* opening stock, funded by owner equity */
     let opening = 0;
     for (const [code, v] of Object.entries(D.INV)) {
       const [, cls, stock, , , , lot] = v;
-      // Kinshasa runs thin on sugar and orange concentrate, so the buying plan has real shortages to cover.
-      for (const [site, share] of [[kinshasa, { SUG: 0.3, ORC: 0.5 }[code] || 1], [lubumbashi, 0.9]]) {
+      // Kinshasa runs thin on sucrose and citrus concentrate, so the buying plan has real shortages to cover.
+      for (const [site, share] of [[kinshasa, { SUG: 0.38, ORC: 0.5 }[code] || 1], [lubumbashi, 0.9]]) {
         const qty = Math.round(stock * share);
         if (cls !== 'Utility') opening += qty * costs[code];
         domain.createLot(md, { code: lot, itemId: items[code], siteId: site, qty, status: 'available', unitCost: cls === 'Utility' ? 0 : costs[code], reason: 'opening', madeOn: today() });
@@ -419,7 +423,7 @@ function seed({ password } = {}) {
       if (finished) openingFinished += qty * costs[code];
       else opening += qty * costs[code];
     };
-    for (const [code, , , , , , , , kin, lub] of mangoMaterials) {
+    for (const [code, , , , , , , , kin, lub] of nectarMaterials) {
       stock(kinshasa, code, kin);
       stock(lubumbashi, code, lub);
     }
@@ -460,19 +464,28 @@ function seed({ password } = {}) {
       return crud.act(ctx(actor), key, id, name, { version: row.version, input });
     };
     const as = (stage, so) => ctx(['budget'].includes(stage) ? 'finance' : ['incoming', 'laboratory'].includes(stage) ? 'quality' : so.site_id === kinshasa ? 'plant' : 'lubumbashi');
-    for (const [i, { code, site, day, qty }] of history.entries()) {
+    const loads = Object.values(Object.groupBy(history, row => row.day + '/' + row.site));
+    for (const [i, load] of loads.entries()) {
+      const { site, day } = load[0];
       const since = marks();
-      const value = qty * costs[code];
-      const lotId = domain.createLot(md, { code: code + '-' + day.slice(0, 7), itemId: items[code], siteId: site, qty,
-        status: 'available', unitCost: costs[code], reason: 'opening' });
-      domain.post(md, { memo: 'Opening finished goods', refType: 'lots', refId: lotId, siteId: site,
-        lines: [['1210', value, 0], ['3000', 0, value]] });
-      // Large months ship as several orders so each stays within the customer's credit limit.
-      const parts = code === 'RFN500' ? 1 : 4;
+      let gross = 0;
+      for (const { code, qty } of load) {
+        const value = qty * costs[code];
+        const lotId = domain.createLot(md, { code: code + '-' + day.slice(0, 7), itemId: items[code], siteId: site, qty,
+          status: 'available', unitCost: costs[code], reason: 'opening' });
+        domain.post(md, { memo: 'Opening finished goods', refType: 'lots', refId: lotId, siteId: site,
+          lines: [['1210', value, 0], ['3000', 0, value]] });
+        const product = db.get('SELECT price,excise_rate,gst_rate FROM items WHERE id=?', items[code]);
+        gross += qty * product.price * (1 + product.excise_rate / 100) * (1 + product.gst_rate / 100);
+      }
+      // A distributor receives mixed loads from one plant within its credit limit.
+      const customer = customers[i % customers.length];
+      const credit = db.val('SELECT credit_limit FROM customers WHERE id=?', customer);
+      const parts = Math.ceil(gross / credit);
       for (let part = 0; part < parts; part++) {
-        const share = part === parts - 1 ? qty - Math.floor(qty / parts) * part : Math.floor(qty / parts);
-        const { id } = crud.create(md, 'sales_orders', { customer_id: customers[(i + part) % customers.length], site_id: site, date: day,
-          lines: [{ item_id: items[code], qty: share }] });
+        const lines = load.map(({ code, qty }) => ({ item_id: items[code],
+          qty: Math.floor(qty * (part + 1) / parts) - Math.floor(qty * part / parts) }));
+        const { id } = crud.create(md, 'sales_orders', { customer_id: customer, site_id: site, date: day, lines });
         act('md', 'sales_orders', id, 'confirm');
         require('./signoff').clear(id, as);
         for (const step of ['allocate', 'dispatch']) act('md', 'sales_orders', id, step);
@@ -540,7 +553,7 @@ function seed({ password } = {}) {
       const spec = db.get('SELECT s.* FROM specs s JOIN lots l ON l.item_id = s.product_id WHERE l.id = ?', lot);
       const mid = (a, b) => (a == null ? undefined : Math.round(((a + b) / 2) * 100) / 100);
       const ins = crud.create(ctx('quality'), 'inspections', {
-        lot_id: lot, site_id: kinshasa, micro: lab, brix: mid(spec.brix_min, spec.brix_max), co2: mid(spec.co2_min, spec.co2_max), ph: mid(spec.ph_min, spec.ph_max), fill_ml: mid(spec.fill_min, spec.fill_max)
+        lot_id: lot, site_id: kinshasa, micro: lab, brix: lab === 'fail' ? spec.brix_max + 0.1 : mid(spec.brix_min, spec.brix_max), co2: mid(spec.co2_min, spec.co2_max), ph: mid(spec.ph_min, spec.ph_max), fill_ml: mid(spec.fill_min, spec.fill_max)
       });
       if (finishedAgo) db.run('UPDATE inspections SET date = ? WHERE id = ?', addDays(today(), -finishedAgo), ins.id);
       if (lab === 'pass') act('quality', 'inspections', ins.id, 'release');
@@ -637,6 +650,59 @@ function seed({ password } = {}) {
     const leave = crud.create(ctx('worker'), 'leave', { employee_id: db.val('SELECT id FROM employees WHERE user_id = ?', users.worker), from_date: addDays(today(), 10), to_date: addDays(today(), 11), type: 'casual', reason: 'Family function' });
     crud.act(ctx('worker'), 'leave', leave.id, 'submit', { version: 1 });
     plantActivity({ ctx, act: (actor, key, id, name, input) => crud.act(ctx(actor), key, id, name, { version: db.val(`SELECT version FROM ${key} WHERE id = ?`, id), input }), items, lines, assets, customers, supplier, users, dept, kinshasa, lubumbashi, minor });
+    // Runs on both shifts build the batch, stock movements and journal together.
+    const runs = [['L1','SW500P'], ['L2','LM330C'], ['L3','MG200T'], ['L4','JJ250G'],
+      ['KMJ','JJ250G'], ['N1','CL300P'], ['N2','LM330C'], ['LMJ','JJ250G']];
+    for (let ago = 13; ago >= 0; ago--) {
+      const day = addDays(today(), -ago);
+      const since = marks();
+      for (const [i, [line, sku]] of runs.entries()) {
+        if ((ago + i) % 4 === 0) continue;
+        const site_id = i < 5 ? kinshasa : lubumbashi;
+        const actor = i < 5 ? 'plant' : 'lubumbashi';
+        const qty = 150 + (ago * 17 + i * 13) % 90;
+        const good = qty - 3 - (ago + i) % 9;
+        const { id } = crud.create(ctx(actor), 'work_orders', { line_id: lines[line], product_id: items[sku], qty_planned: qty, planned_date: day });
+        act(actor, 'work_orders', id, 'release');
+        act(actor, 'work_orders', id, 'start');
+        act(actor, 'work_orders', id, 'complete', { qty_good: good, qty_rejected: (ago + i) % 3, downtime_min: (ago * 5 + i) % 18 });
+        const lot_id = db.val('SELECT lot_id FROM work_orders WHERE id=?', id);
+        const spec = db.get('SELECT * FROM specs WHERE product_id=?', items[sku]);
+        const fail = (ago * runs.length + i) % 11 === 0;
+        const position = (2 + (ago + i * 3) % 7) / 10;
+        const values = {};
+        for (const [field, prefix] of [['brix','brix'], ['ph','ph'], ['co2','co2'], ['fill_ml','fill']]) {
+          const lo = spec[prefix + '_min'], hi = spec[prefix + '_max'];
+          if (lo != null && hi != null) values[field] = Math.round((lo + position * (hi - lo)) * 100) / 100;
+        }
+        if (fail) values.fill_ml = spec.fill_max + 1;
+        const inspection = crud.create(ctx('quality'), 'inspections', { lot_id, site_id, date: day, micro: 'pass', ...values });
+        act('quality', 'inspections', inspection.id, fail ? 'reject' : 'release');
+        // A blocked batch from an earlier day has already been scrapped; the deviation stays on record.
+        if (fail && ago > 0) domain.adjustLot(ctx('quality'), db.get('SELECT * FROM lots WHERE id = ?', lot_id), 0, 'Scrapped after failed test');
+      }
+      backdate(since, day, day);
+    }
+
+    // Earlier breakdowns are already repaired and closed on the days they happened.
+    for (const [ago, actor, site_id, asset, issue] of [[9, 'plant', kinshasa, 'A-203', 'Seamer chuck worn, cans leaking'], [5, 'lubumbashi', lubumbashi, 'N-102', 'Capper torque drifting'], [2, 'plant', kinshasa, 'A-101', 'Conveyor drive belt slipping']]) {
+      const { id } = crud.create(ctx(actor), 'tickets', { asset_id: assets[asset], site_id, type: 'breakdown', issue });
+      act(actor, 'tickets', id, 'start');
+      act(actor, 'tickets', id, 'close', { resolution: 'Part replaced, tested and returned to service' });
+      db.run('UPDATE tickets SET opened_at = ?, closed_at = ? WHERE id = ?', addDays(today(), -ago) + 'T07:30:00.000Z', addDays(today(), -ago) + 'T10:15:00.000Z', id);
+    }
+
+    for (const [actor, site_id, code, budget, sugar, caps] of [
+      ['plant', kinshasa, 'KIN', 22000000, 750, 50000], ['lubumbashi', lubumbashi, 'LUB', 50000000, 1300, 120000]
+    ]) {
+      db.insert('settings', { key: 'purchasing_budget:' + code, value: String(minor(budget)) });
+      for (const [item_id, qty, description] of [[items.SUG, sugar, 'Sucrose for the next blending shift'], [items.CAP, caps, 'Closures for the bottling schedule']]) {
+        const material = db.get('SELECT std_cost, supplier_id FROM items WHERE id=?', item_id);
+        const { id } = crud.create(ctx(actor), 'requests', { type: 'material', site_id, item_id, qty, description, needed_by: addDays(today(), 5) });
+        act(actor, 'requests', id, 'quote', { supplier_id: material.supplier_id, unit_price: material.std_cost / 100, lead_days: 5 });
+        act(actor, 'requests', id, 'submit');
+      }
+    }
     openRequests({ ctx, items, supplier, kinshasa, lubumbashi });
     workflowHistory({ ctx, items, supplier, kinshasa, lubumbashi });
     financeHistory({ ctx, act, items, supplier, kinshasa, lubumbashi });

@@ -7,7 +7,7 @@ Manufacturing ERP for a beverage bottler. Node 24 or later; no packages to insta
 npm run seed     # prints the accounts and a one-time password
 npm start        # http://127.0.0.1:3000
 ```
-Sign in as `md@brimworks.internal`, `plant@brimworks.internal`, `worker@brimworks.internal` or `lubumbashi@brimworks.internal`. The company records cover both plants and 18 months of sales in CDF.
+Sign in as `md@visio.internal`, `plant@visio.internal`, `worker@visio.internal` or `lubumbashi@visio.internal`. The company records cover both plants and 18 months of sales in CDF.
 
 ## Start an empty system
 Set `ERP_ADMIN_EMAIL`, then `npm run setup` and `npm start`. Add sites, departments, items and users from the screens. To start over, stop the server and delete `var/`.

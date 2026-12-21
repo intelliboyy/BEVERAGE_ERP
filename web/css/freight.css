@@ -1,0 +1,8 @@
+.freight-map { height: clamp(240px, 36vh, 420px); background: #e6eff1; border-radius: 10px; }
+.freight-fleet, .freight-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 1rem; }
+.freight-fleet article { display: grid; align-content: start; justify-items: start; gap: .35rem; }
+.freight-fleet img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
+.freight-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .25rem .5rem; padding: .6rem 0; }
+.freight-row b { grid-column: 1 / -1; }
+.freight-row meter { width: 100%; }
+.trip-status { padding: .75rem 0; }

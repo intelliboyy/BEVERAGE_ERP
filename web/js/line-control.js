@@ -1,6 +1,7 @@
 // The control panel for one line: start, stop, work-order steps and breakdown reports.
 import { h, api, attempt, toast, dialog, format, chip, resource } from './ui.js';
 import { runAction } from './fields.js';
+import { vzRing } from './viz.js';
 import { STATUS } from './map.js';
 
 export const badge = status => h('span', { class: `chip ${STATUS[status][1]}` }, STATUS[status][0]);
@@ -61,8 +62,11 @@ export function linePanel(line, detail, assets, refresh) {
 
   return h('section', { class: 'card linepanel', 'data-key': `panel-${line.id}`, 'aria-label': `${line.name} controls` },
     h('h2', {}, line.name, badge(line.status)),
-    h('p', {}, h('b', {}, line.wo?.product || 'No work scheduled'),
-      line.wo ? h('span', { class: 'mute' }, ` · ${line.wo.number} · ${format(line.wo.qty, 'number')} cases`) : null),
+    h('div', { class: 'lp-job' },
+      h('div', {}, h('b', {}, line.wo?.product || 'No work scheduled'),
+        line.wo ? h('span', { class: 'mute' }, `${line.wo.number} · ${format(line.wo.qty, 'number')} cases planned`) : h('span', { class: 'mute' }, 'Nothing is planned on this line yet.')),
+      line.wo ? h('dl', { class: 'lp-stats' }, h('dt', {}, 'Made so far'), h('dd', {}, format(line.wo.good || 0, 'number')), h('dt', {}, 'Machines'), h('dd', {}, format(machines.length, 'number'))) : null,
+      line.wo ? vzRing(line.wo.qty ? ((line.wo.good || 0) / line.wo.qty) * 100 : 0, 'var(--viz-1)', 'Current order done') : null),
     line.issue ? h('p', {}, h('span', { class: 'chip bad', style: 'white-space:normal' }, line.issue)) : null,
     h('div', { class: 'lc-acts' },
       startStop(line, refresh),

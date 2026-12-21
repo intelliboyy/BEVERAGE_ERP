@@ -1,5 +1,6 @@
 // Polls the server's change counter so that one person's action shows up for everyone else.
 import { h, api, toast } from './ui.js';
+import { t } from './i18n.js';
 
 const EVERY_MS = 3000;
 const label = document.createTextNode('Live');
@@ -34,7 +35,7 @@ async function check() {
 }
 
 function show(text, state) {
-  label.data = text;
+  label.data = t(text);
   state ? indicator.setAttribute('data-state', state) : indicator.removeAttribute('data-state');
 }
 
