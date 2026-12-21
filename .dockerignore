@@ -1,0 +1,5 @@
+var/
+var-backup*/
+node_modules/
+.env
+akaunting_reference_only_erp/
