@@ -34,11 +34,8 @@ const freight = require('./freight');
 const WEB = path.join(db.ROOT, 'web');
 const SECURE_COOKIE = process.env.ERP_SECURE_COOKIE === '1';
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png', jpg: 'image/jpeg' };
-// The original plant demo, served unchanged to signed-in users. Only these paths are exposed.
-const DEMO = /^\/demo\/(index\.html|app\.js|client-stories\.js|(core|data|modules|simulation)\/[\w-]+\.js|styles\/([\w-]+\/)?[\w-]+\.css)?$/;
 
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'";
-const DEMO_CSP = CSP.replace(' https://tile.openstreetmap.org', '').replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com");
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, {
@@ -356,22 +353,11 @@ route('POST', '/api/hooks/:id', (ctx, p, body, req) => integrations.receive(p.id
 /* ---------- request handling ---------- */
 
 function serveStatic(req, res, url, session) {
-  let file;
-  let csp = CSP;
-  if ((url.pathname === '/demo' || url.pathname.startsWith('/demo/')) && process.env.ERP_LEGACY_VIEW !== '1') throw notFound();
-  if (url.pathname === '/demo') return send(res, 302, '', { location: '/demo/' });
-  if (url.pathname.startsWith('/demo/')) {
-    if (!session) return send(res, 302, '', { location: '/' });
-    if (!DEMO.test(url.pathname)) throw notFound();
-    file = path.join(db.ROOT, url.pathname.slice(6) || 'index.html');
-    csp = DEMO_CSP;
-  } else {
-    const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-    if (!/^(index\.html|(js|css)\/[\w-]+\.(js|css)|img\/(people\/|vehicles\/)?[\w-]+\.(png|svg|jpg)|fonts\/[\w-]+\.woff2|vendor\/leaflet\/(leaflet\.(js|css)|images\/[\w-]+\.png))$/.test(rel)) throw notFound();
-    file = path.join(WEB, rel);
-  }
+  const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  if (!/^(index\.html|(js|css)\/[\w-]+\.(js|css)|img\/(people\/|vehicles\/)?[\w-]+\.(png|svg|jpg)|fonts\/[\w-]+\.woff2|vendor\/leaflet\/(leaflet\.(js|css)|images\/[\w-]+\.png))$/.test(rel)) throw notFound();
+  const file = path.join(WEB, rel);
   if (!fs.existsSync(file)) throw notFound();
-  send(res, 200, fs.readFileSync(file), { 'content-type': MIME[path.extname(file).slice(1)], 'content-security-policy': csp, 'cache-control': 'no-cache' });
+  send(res, 200, fs.readFileSync(file), { 'content-type': MIME[path.extname(file).slice(1)], 'content-security-policy': CSP, 'cache-control': 'no-cache' });
 }
 
 async function handle(req, res) {
