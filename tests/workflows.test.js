@@ -235,7 +235,7 @@ test('order profitability rows include a link to the order', async () => {
 
 test('every report and list exports in CSV, XLSX and PDF', async () => {
   const catalog = (await as.md.get('/api/me')).data;
-  assert.equal(catalog.reports.length, 22);
+  assert.equal(catalog.reports.length, 28);
   for (const r of catalog.reports) {
     ok(await as.md.get(`/api/reports/${r.key}`), r.key);
     for (const format of ['csv', 'xlsx', 'pdf']) {
@@ -424,7 +424,7 @@ test('only the MD raises a purchase order; the plant accepts and receives it', a
   assertIntegrity();
 });
 
-test('a plant expense needs the MD and then Finance', async () => {
+test('a plant expense goes straight to Finance', async () => {
   const pune = id('sites', "code = 'KIN'");
   const wo = await as.plant.post('/api/r/work_orders', { product_id: id('items', "code = 'CL300P'"), line_id: id('production_lines', "code = 'L1'"), qty_planned: 50 });
   ok(wo, 'plan');
@@ -441,16 +441,13 @@ test('a plant expense needs the MD and then Finance', async () => {
   const pending = () => id('approvals', "entity = 'expenses' AND entity_id = ? AND status = 'pending'", expense.data.id);
   const decide = (who, approval) => as[who].post(`/api/approvals/${approval}`, { decision: 'approved' });
 
-  const first = pending();
-  assert.equal((await decide('finance', first)).status, 403, 'the MD goes first');
-  assert.equal((await decide('plant', first)).status, 403, 'own request');
-  ok(await decide('md', first), 'MD approves');
+  // Replaced rule: the Managing Director used to go first; the client wants Finance alone to review expenses.
+  const waiting = pending();
+  assert.equal(val('SELECT role FROM approvals WHERE id = ?', waiting), 'finance_head');
+  assert.equal((await decide('plant', waiting)).status, 403, 'own request');
   assert.equal(status(), 'pending_finance');
   assert.equal((await as.finance.act('expenses', expense.data.id, 'pay')).status, 409, 'not payable yet');
-
-  const second = pending();
-  assert.equal(val('SELECT role FROM approvals WHERE id = ?', second), 'finance_head', 'remaining step goes to Finance');
-  ok(await decide('finance', second), 'Finance approves');
+  ok(await decide('finance', waiting), 'Finance approves');
   assert.equal(status(), 'approved');
   ok(await as.finance.act('expenses', expense.data.id, 'pay'), 'pay');
   assertIntegrity();
@@ -460,9 +457,11 @@ test('finance forecasts and spend reports: shape and access', async () => {
   const shapes = {
     cash_forecast: ['week', 'inflow', 'outflow', 'net', 'closing_balance', 'basis'],
     spend_forecast: ['month', 'category', 'forecast', 'basis'],
+    // Shows the budgets Finance entered, so one is entered first.
     budget_vs_actual: ['category', 'budget', 'actual', 'variance', 'variance_pct'],
     supplier_spend: ['supplier', 'spend_12m', 'open_po_value', 'on_time_pct']
   };
+  ok(await as.md.post('/api/r/budgets', { period: new Date().toISOString().slice(0, 7), account_id: id('accounts', "code = '5200'"), amount: 500000 }), 'budget');
   for (const [key, cols] of Object.entries(shapes)) {
     for (const who of ['md', 'finance']) {
       const r = await as[who].get(`/api/reports/${key}`);

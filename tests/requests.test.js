@@ -69,7 +69,6 @@ test('spare parts and lab spend follow their own routes', async () => {
   ok(await decide('plant', pending('requests', lab)), 'approve lab');
   assert.equal(status(lab), 'converted');
   const expense = val('SELECT expense_id FROM requests WHERE id = ?', lab);
-  ok(await decide('md', pending('expenses', expense)), 'MD');
   ok(await decide('finance', pending('expenses', expense)), 'Finance');
   assert.equal(val('SELECT status FROM expenses WHERE id = ?', expense), 'approved');
 });

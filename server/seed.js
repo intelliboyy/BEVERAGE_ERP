@@ -82,8 +82,6 @@ function plantActivity({ ctx, act, items, lines, assets, customers, supplier, us
   for (const [actor, site, amount, description] of [['plant', kinshasa, 18500, 'Boiler water treatment chemicals'], ['lubumbashi', lubumbashi, 72000, 'Forklift repair'], ['lubumbashi', lubumbashi, 9400, 'Safety shoes and hairnets']]) {
     const { id } = crud.create(ctx(actor), 'expenses', { account_id: db.val("SELECT id FROM accounts WHERE code = '5200'"), amount, description, site_id: site });
     act(actor, 'expenses', id, 'submit');
-    // One is already through the Managing Director and waiting for Finance.
-    if (amount === 72000) domain.decide(ctx('md'), db.val("SELECT id FROM approvals WHERE entity = 'expenses' AND entity_id = ?", id), 'approved');
   }
 }
 
@@ -131,7 +129,6 @@ function workflowHistory({ ctx, items, supplier, kinshasa, lubumbashi }) {
 
   const lab = raise('quality', { type: 'lab', site_id: lubumbashi, description: 'Microbiology media, one month', amount: 22800 });
   decide('lubumbashi', 'requests', lab);
-  decide('md', 'expenses', db.val('SELECT expense_id FROM requests WHERE id = ?', lab));
 
   /* last month's payroll: Kinshasa paid, Lubumbashi waiting for the Managing Director */
   const last = new Date(Date.parse(today().slice(0, 7) + '-01T00:00:00Z') - 864e5).toISOString().slice(0, 7);
@@ -189,9 +186,7 @@ function financeHistory({ ctx, act, items, supplier, kinshasa, lubumbashi }) {
       const { id } = crud.create(ctx(actor), 'expenses', { account_id: db.val('SELECT id FROM accounts WHERE code=?', code),
         amount: Math.round(base * (0.87 + ((ago + i * 5) % 9) / 30)), description, date, site_id: i % 2 ? lubumbashi : kinshasa });
       act(actor, 'expenses', id, 'submit');
-      for (const approver of ['md', 'finance']) {
-        domain.decide(ctx(approver), db.val("SELECT id FROM approvals WHERE entity='expenses' AND entity_id=? AND status='pending'", id), 'approved');
-      }
+      domain.decide(ctx('finance'), db.val("SELECT id FROM approvals WHERE entity='expenses' AND entity_id=? AND status='pending'", id), 'approved');
     });
     vendors.forEach(([vendor, code, site_id, actor, base], i) => {
       const date = addDays(month, i * 3);

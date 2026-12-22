@@ -1,0 +1,78 @@
+/* Shared look of the finance and accounting pages. Tokens come from app.css. */
+.fk-blue { --c: var(--viz-1); } .fk-green { --c: var(--viz-3); } .fk-amber { --c: var(--viz-4); } .fk-red { --c: light-dark(#d6453d, #f0726a); } .fk-violet { --c: var(--viz-6); } .fk-pink { --c: var(--viz-5); } .fk-teal { --c: light-dark(#0f8ea3, #3cc3d8); } .fk-grey { --c: var(--viz-other); }
+.fk-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin-bottom: 16px; }
+.fk-head h1 { margin: 4px 0 0; font-size: 24px; letter-spacing: -.02em; }
+.fk-head p { margin: 2px 0 0; }
+.fk-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--mute); font-size: 12px; }
+.fk-crumbs a { display: inline-flex; color: inherit; text-decoration: none; } .fk-crumbs a:hover { color: var(--ink); }
+.fk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fk-actions .btn, .fk-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
+.fk-period { display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px; border: 1px solid var(--hair); border-radius: 10px; background: var(--card); }
+.fk-period > * { flex: none; }
+.fk-tools select, .fk-pager select { width: auto; }
+.fk-period select { width: auto; min-height: 26px; border: 0; background: transparent; }
+.fk-range { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fk-status, .fk-tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; line-height: 1.5; white-space: nowrap; color: var(--ink); background: color-mix(in srgb, var(--c) 17%, transparent); }
+.fk-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+.fk-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.fk-tag { padding: 1px 7px; border-radius: 6px; font-size: 11px; }
+.fk-contact { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.fk-avatar { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 10px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--c) 28%, var(--card)); }
+.fk-paid { display: inline-flex; align-items: center; gap: 8px; min-width: 116px; }
+.fk-paid-track { flex: 1; height: 6px; border-radius: 3px; overflow: hidden; background: var(--fill-2); }
+.fk-paid-fill { display: block; height: 100%; border-radius: 3px; background: var(--viz-4); } .fk-paid-fill.is-full { background: var(--viz-3); }
+.fk-paid small { color: var(--mute); font-variant-numeric: tabular-nums; }
+.fk-data { padding: 0; overflow: hidden; }
+.fk-data > .empty-state { padding: 32px 18px; text-align: center; }
+.fk-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--rule); }
+.fk-layout { display: inline-flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: 8px; background: var(--fill); }
+.fk-layout [aria-pressed="true"] { background: var(--raised); box-shadow: var(--ctl); }
+.fk-scroll { overflow-x: auto; }
+.fk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fk-table th { padding: 9px 14px; text-align: left; font-size: 12px; font-weight: 600; color: var(--mute); background: var(--sunken); white-space: nowrap; }
+.fk-table th button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.fk-table th i { font-style: normal; opacity: .55; }
+.fk-table td { padding: 10px 14px; border-top: 1px solid var(--rule); vertical-align: middle; }
+.fk-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .fk-table th.num button { flex-direction: row-reverse; }
+.fk-table tr.is-link { cursor: pointer; } .fk-table tr.is-link:hover td { background: var(--fill); }
+.fk-table tfoot td { font-weight: 650; background: var(--sunken); }
+.fk-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 9px 14px; border-top: 1px solid var(--rule); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; padding: 14px; }
+.fk-card { display: grid; gap: 8px; align-content: start; padding: 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); } .fk-card.is-link { cursor: pointer; } .fk-card.is-link:hover { border-color: var(--edge); }
+.fk-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.fk-figure { display: grid; gap: 3px; padding: 14px 16px; border: 1px solid var(--hair); border-radius: 14px; background: var(--card); color: var(--ink); text-decoration: none; }
+.fk-figure span { color: var(--mute); font-size: 12px; } .fk-figure b { font-size: 20px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .fk-figure small { color: var(--mute); }
+
+/* Menu icons for the money pages, in the sidebar and in the phone's bottom bar */
+.dock a:not(.more) { --i: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M4 1.800h5.500L12.500 5v9.200H4z'/></svg>"); }
+:is(.side nav, .dock) a[href="#/finance"], :is(.side nav, .dock) a[href="#/money"] { --i: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M2 14V2M2 14h12M5 11V8M8 11V5M11 11V7'/></svg>"); }
+:is(.side nav, .dock) a[href^="#/accounting"] { --i: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M4 1.800h8v12.400l-2-1.300-2 1.300-2-1.300-2 1.300zM6 5h4M6 8h4'/></svg>"); }
+:is(.side nav, .dock) a[href="#/expenses"] { --i: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M8 1.800a6.200 6.200 0 1 0 0 12.400A6.200 6.200 0 0 0 8 1.800M5.200 8h5.600'/></svg>"); }
+:is(.side nav, .dock) a[href="#/network"], :is(.side nav, .dock) a[href="#/progress"], :is(.side nav, .dock) a[href="#/order"] { --i: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3h10v3H3zM3 10h10v3H3zM8 6v4'/></svg>"); }
+
+/* The top bar has one more button now: the role, then the name, give way first. */
+@media (max-width: 1500px) { .account-trigger .who-role { display: none; } }
+@media (max-width: 1100px) { .account-trigger .who-name, .top .live > :not(.live-dot) { display: none; } }
+
+/* Sidebar groups that open: Accounting and Organization */
+.nav-group { display: grid; gap: 1px; }
+.nav-group-head { display: flex; align-items: center; gap: 8px; min-height: 29px; padding: 4px 9px; border: 0; border-radius: var(--r-s); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.nav-group-head:hover { background: var(--fill); }
+.nav-group-head > svg { flex: none; color: var(--c, var(--blue)); } .nav-group-head > svg:last-child { margin-left: auto; color: var(--mute); transition: transform .15s; }
+.nav-group.is-open .nav-group-head > svg:last-child { transform: rotate(180deg); }
+.nav-sub { display: grid; gap: 1px; margin-left: 16px; padding-left: 7px; border-left: 1px solid var(--rule); }
+.nav-group:not(.is-open) .nav-sub { display: none; }
+.nav-row { display: flex; align-items: center; }
+.side nav .nav-row a { flex: 1; min-width: 0; font-size: 12.5px; } .side nav .nav-row a::before { content: none; } .nav-row a svg { flex: none; color: var(--mute); }
+.nav-add { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--mute); cursor: pointer; } .nav-add:hover { background: var(--fill-2); color: var(--ink); }
+.top .create-btn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .side nav .nav-group { grid-column: 1 / -1; } .nav-sub { margin: 0; padding: 0; border: 0; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+  .side nav .nav-row a { flex-direction: row; justify-content: flex-start; min-height: 44px; } .nav-add { width: 40px; height: 44px; }
+  .fk-table thead { display: none; } .fk-table, .fk-table tbody, .fk-table tr, .fk-table td { display: block; } .fk-table tr { padding: 8px 14px; border-top: 1px solid var(--rule); } .fk-table td, .fk-table .num { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0; border: 0; text-align: right; white-space: normal; } .fk-table td::before { content: attr(data-label); color: var(--mute); }
+  .fk-table tfoot { display: none; }
+}
+@media print { .fk-actions, .fk-tools, .fk-pager { display: none; } }
+/* On a phone Create is its icon alone, so the top bar stays on two rows. */
+@media (max-width: 760px) { .top .create-btn { width: 38px; padding: 0; justify-content: center; gap: 0; font-size: 0; } }
+.top .visio-toolbar-btn { white-space: nowrap; }

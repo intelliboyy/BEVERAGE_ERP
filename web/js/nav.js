@@ -1,6 +1,8 @@
 // Role-aware source list. Each profile gets a short set of areas; permissions decide what is inside them.
 import { h, state, resource, palette } from './ui.js';
 import { recordPlaces } from './all-records.js';
+import { icon } from './finance-kit.js';
+import { addRecord } from './finance-forms.js';
 
 /** One setting. true: the Managing Director, Plant, Finance and Quality logins see only the short menus below, and the search box follows. false: the earlier full menus. */
 export const FOCUSED = true;
@@ -41,31 +43,47 @@ const forecast = screen('/forecast', 'Forecast', () => ['md', 'finance', 'plant'
 const network = screen('/geo', 'Network map', () => resource('customers')?.can.view || resource('suppliers')?.can.view);
 const reportsAdmin = [screen('/reports', 'Reports', () => state.me?.reports?.length), ...admin];
 const area = (label, color, tabs, show = () => true) => [label, color, tabs, show];
+const finances = () => Boolean(state.me?.can?.finance);
+/* An area that opens in the menu itself: each page has its own icon, and a + where a new record can be added from there. */
+const nested = (label, color, mark, pages) => Object.assign(area(label, color, pages), { mark });
+const page = (path, label, mark, add = null, allowed = finances) => ({ ...screen(path, label, allowed), mark, add });
+const recordPage = (key, label, mark) => ({ ...records(key, label), mark, add: resource(key)?.can.create ? key : null });
+const moneyArea = () => area('Finance', 'var(--green)', [screen('/finance', 'Dashboard', finances), screen('/money', 'Money by order', finances), screen('/reports', 'Reports', () => state.me?.reports?.length)]);
+const accounting = () => nested('Accounting', 'var(--green)', 'invoice', [
+  page('/accounting/estimates', 'Estimates', 'estimate', 'estimates'), page('/accounting/received', 'Estimates received', 'received'), page('/accounting/invoices', 'Invoices', 'invoice', 'invoices'), page('/accounting/bills', 'Invoices received', 'bill'),
+  page('/accounting/income', 'Income', 'income', 'income'), page('/expenses', 'Expenses', 'expense', 'expenses'), page('/accounting/recurring', 'Recurring expenses', 'recurring', 'recurring'), page('/accounting/payments', 'Payments', 'payment', 'payments'),
+  page('/accounting/hours', 'Billable hours', 'hours', 'hours'), page('/accounting/freight', 'Procurement freight', 'freight')]);
+const organization = () => nested('Organization', 'var(--blue)', 'globe', [
+  recordPage('sites', 'Manage', 'globe'), recordPage('assets', 'Equipment', 'gear'), recordPage('items', 'Inventory', 'box'), recordPage('tags', 'Tags', 'tag'), recordPage('suppliers', 'Vendors', 'truck'), recordPage('purchase_orders', 'Purchase orders', 'receipt'),
+  recordPage('departments', 'Departments', 'briefcase'), recordPage('employees', 'Teams', 'people'), recordPage('budgets', 'Budgets', 'chart')]);
+const myExpenses = () => area('Expenses', 'var(--amber)', [screen('/expenses', 'Expenses')]);
 
 /* The short menus: plain labels, at most four tabs in an area, and every tab is a page that already exists. */
 const focusedAreas = () => {
   const home = area('Home', null, [screen('/', 'Home')]);
   const mine = area('Orders', 'var(--blue)', [screen('/network', 'Orders', () => resource('sales_orders')?.can.view)]);
+  // The Managing Director's orders in three tabs, so the home page can stay about the whole business.
+  const sees = () => resource('sales_orders')?.can.view;
+  const orderTabs = area('Orders', 'var(--blue)', [screen('/progress', 'Order progress', sees), screen('/network', 'All orders', sees), screen('/order-charts', 'Order charts', sees)]);
   const approvals = area('Approvals', 'var(--amber)', [screen('/approvals', 'Approvals')]);
   const recipes = area('Recipes', 'var(--green)', [screen('/recipes', 'Recipes', () => resource('bom_lines')?.can.view)]);
   return {
-    md: [home, mine, approvals,
+    md: [home, moneyArea(), accounting(), orderTabs, approvals,
       area('Plants and forecast', 'var(--red)', [screen('/plant', 'Live plant', can('plant')), screen('/schedule', 'Schedule', can('plant')), screen('/forecast', 'Forecast')]),
       area('Map', 'var(--blue)', [screen('/geo', 'Map', () => resource('customers')?.can.view || resource('suppliers')?.can.view), freight]),
-      recipes, area('All records', 'var(--mute)', [screen('/all', 'All records')])],
+      recipes, organization(), area('All records', 'var(--mute)', [screen('/all', 'All records')])],
     plant: [home, mine,
       area('Materials and purchasing', 'var(--amber)', [records('requests', 'Requests'), records('purchase_orders', 'Purchase orders'), records('items', 'Materials'), records('lots', 'Batches')]),
       area('Production', 'var(--red)', [screen('/plant', 'Live plant', can('plant')), screen('/schedule', 'Schedule', can('plant')), records('work_orders', 'Work orders'), records('production_lines', 'Lines')]),
       area('Dispatch', 'var(--green)', [freight, records('dispatches', 'Shipments'), report('unbilled_dispatches', 'Not yet billed')]),
-      recipes],
-    finance: [home, mine, approvals,
-      area('Supplier bills', 'var(--amber)', [records('supplier_bills', 'Supplier bills'), records('purchase_orders', 'Purchase orders')]),
-      area('Invoices and payments', 'var(--green)', [records('invoices', 'Invoices'), records('payments', 'Payments'), report('unbilled_dispatches', 'Not yet billed')]),
-      area('Order profitability', 'var(--blue)', [report('order_profitability', 'Order profitability'), report('budget_vs_actual', 'Budget against actual')])],
+      myExpenses(), recipes],
+    finance: [home, moneyArea(), accounting(), mine, approvals,
+      area('Supplier bills', 'var(--amber)', [records('supplier_bills', 'Supplier bills'), records('purchase_orders', 'Purchase orders'), report('today_purchases', "Today's purchases")]),
+      organization()],
     quality: [home, mine,
       area('Incoming materials', 'var(--amber)', [records('lots', 'Received stock'), records('stock_moves', 'Movements')]),
       area('Batch testing', 'var(--green)', [records('inspections', 'Tests'), screen('/charts', 'Control charts', can('quality')), records('deviations', 'Deviations'), records('specs', 'Specifications')]),
-      recipes]
+      myExpenses(), recipes]
   };
 };
 
@@ -88,14 +106,32 @@ const areasFor = () => {
     technician: [home, area('Maintenance', '#8b5cf6', maintenance), area('Supply', 'var(--amber)', [records('requests', 'Requests'), records('items', 'Items')]), area('People', 'var(--blue)', [records('attendance', 'Attendance'), records('leave', 'Leave')])],
     worker: [home, area('My work', 'var(--red)', [records('work_orders', 'My jobs'), records('tasks', 'My tasks')]), area('Maintenance', '#8b5cf6', [records('tickets', 'Faults'), records('assets', 'Machines')]), area('People', 'var(--amber)', [records('attendance', 'Attendance'), records('leave', 'Leave'), records('payslips', 'Payslips')])]
   };
-  return by[k] || by.worker;
+  // Everyone can add an expense, whatever the role.
+  return [...(by[k] || by.worker), myExpenses()];
 };
 
-const visible = () => areasFor().map(([label, color, tabs, show]) => ({ label, color, tabs: tabs.filter(t => t.show()), show })).filter(g => g.show() && g.tabs.length);
+const visible = () => areasFor().map(found => { const [label, color, tabs, show] = found; return { label, color, mark: found.mark, tabs: tabs.filter(t => t.show()), show }; }).filter(g => g.show() && g.tabs.length);
 const isFocused = () => FOCUSED && Boolean(focusedAreas()[capability()]);
 
+const OPEN = 'erp-menu-open';
+const openGroups = () => { try { return new Set(JSON.parse(localStorage.getItem(OPEN)) ?? ['Accounting']); } catch { return new Set(['Accounting']); } };
+function groupMenu(g) {
+  const isOpen = openGroups().has(g.label);
+  const toggle = e => {
+    const box = e.currentTarget.closest('.nav-group'), now = box.classList.toggle('is-open'), saved = openGroups();
+    e.currentTarget.setAttribute('aria-expanded', String(now));
+    now ? saved.add(g.label) : saved.delete(g.label);
+    localStorage.setItem(OPEN, JSON.stringify([...saved]));
+  };
+  return h('div', { class: `nav-group ${isOpen ? 'is-open' : ''}`, 'data-area': g.label },
+    h('button', { class: 'nav-group-head', type: 'button', style: `--c:${g.color}`, 'aria-expanded': String(isOpen), onclick: toggle }, icon(g.mark), g.label, icon('down', 13)),
+    h('div', { class: 'nav-sub' }, g.tabs.map(tab => h('div', { class: 'nav-row' },
+      h('a', { href: `#${tab.path}`, 'data-paths': tab.path }, icon(tab.mark, 14), tab.label),
+      tab.add ? h('button', { class: 'nav-add', type: 'button', 'aria-label': `Add: ${tab.label}`, title: 'Add', onclick: () => addRecord(tab.add) }, icon('plus', 13)) : null))));
+}
+
 export function menu() {
-  return h('nav', { 'aria-label': 'Modules' }, visible().map(g =>
+  return h('nav', { 'aria-label': 'Modules' }, visible().map(g => g.mark ? groupMenu(g) :
     h('a', { href: `#${g.tabs[0].path}`, style: g.color ? `--c:${g.color}` : null, 'data-paths': g.tabs.map(t => t.path).join(' '), 'data-area': g.label }, g.label,
       g.tabs[0].path === '/approvals' && state.approvals?.count ? h('span', { class: 'count' }, state.approvals.count) : null)));
 }
@@ -130,7 +166,7 @@ export function markNav(route) {
 export function tabBar(route) {
   const at = effective(route);
   const group = visible().find(g => g.tabs.some(t => covers(t.path, at)));
-  if (!group || group.tabs.length < 2) return null;
+  if (!group || group.mark || group.tabs.length < 2) return null;
   return h('nav', { class: 'tabs', 'aria-label': `${group.label} sections` }, group.tabs.map(t => h('a', { class: 'tab', href: `#${t.path}`, 'aria-current': covers(t.path, at) ? 'page' : null }, t.label)));
 }
 

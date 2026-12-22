@@ -19,11 +19,12 @@ const hidden = (user, f, row) => f.secret && !rbac.can(user, f.secret) && !(row 
 const visibleFields = (user, res) => res.fields.filter(f => !hidden(user, f));
 const fieldsForRows = (user, res) => res.fields.some(f => f.secretVisible) ? res.fields : visibleFields(user, res);
 const STATUS_OPTIONS = {
-  quotations: ['draft', 'sent', 'accepted', 'rejected'], sales_orders: ['draft', 'confirmed', 'allocated', 'part_dispatched', 'dispatched', 'cancelled'],
+  quotations: ['draft', 'sent', 'viewed', 'accepted', 'rejected'], sales_orders: ['draft', 'confirmed', 'allocated', 'part_dispatched', 'dispatched', 'cancelled'],
   invoices: ['open', 'partial', 'paid', 'cancelled'], dispatches: ['dispatched','delivered'], supplier_bills: ['matched','mismatch'], purchase_orders: ['draft', 'pending_approval', 'rejected', 'approved', 'part_received', 'received', 'cancelled'],
   lots: ['available', 'quarantine', 'blocked'], work_orders: ['planned', 'released', 'in_progress', 'completed', 'cancelled'],
   deviations: ['open', 'investigating', 'closed'], tickets: ['open', 'in_progress', 'closed'], leave: ['draft', 'pending_approval', 'approved', 'rejected'],
   tasks: ['open', 'in_progress', 'done'], payroll_runs: ['draft', 'approved', 'paid'], expenses: ['draft', 'pending_finance', 'pending_approval', 'approved', 'rejected', 'paid'],
+  service_invoices: ['draft', 'sent', 'partial', 'paid', 'void'], time_entries: ['open', 'billed'],
   requests: ['draft', 'pending_approval', 'approved', 'rejected', 'ordered', 'fulfilled'], inspections: ['pending', 'pass', 'fail']
 };
 

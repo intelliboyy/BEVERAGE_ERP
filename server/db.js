@@ -123,6 +123,21 @@ CREATE TABLE IF NOT EXISTS locations(id INTEGER PRIMARY KEY,customer_id INTEGER 
 CREATE TABLE IF NOT EXISTS order_locations(id INTEGER PRIMARY KEY,sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id) ON DELETE CASCADE,location_id INTEGER NOT NULL REFERENCES locations(id),qty REAL CHECK(qty>0),seq INTEGER NOT NULL, UNIQUE(sales_order_id,location_id));
 CREATE TABLE IF NOT EXISTS vehicles(id INTEGER PRIMARY KEY,plate TEXT NOT NULL UNIQUE,name TEXT NOT NULL,type TEXT NOT NULL,photo TEXT,capacity_kg REAL NOT NULL CHECK(capacity_kg>0),fuel_l_per_100km REAL NOT NULL CHECK(fuel_l_per_100km>0),condition_pct REAL NOT NULL CHECK(condition_pct BETWEEN 0 AND 100),fixed_cost INTEGER NOT NULL DEFAULT 0,driver TEXT,status TEXT NOT NULL DEFAULT 'available' CHECK(status IN('available','reserved','in_transit','maintenance')),home_site_id INTEGER NOT NULL REFERENCES sites(id),summary TEXT,version INTEGER NOT NULL DEFAULT 1);
 ${FREIGHT_TABLE}
+-- Money outside the order flow: other income, invoices for hours, bonuses and recharges, recurring items and budgets.
+CREATE TABLE IF NOT EXISTS incomes(id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, date TEXT NOT NULL, source TEXT NOT NULL, customer_id INTEGER REFERENCES customers(id), sales_order_id INTEGER REFERENCES sales_orders(id),
+  account_id INTEGER NOT NULL REFERENCES accounts(id), amount INTEGER NOT NULL CHECK(amount > 0), method TEXT, reference TEXT, notes TEXT, site_id INTEGER NOT NULL REFERENCES sites(id), created_by INTEGER, version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS service_invoices(id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, type TEXT NOT NULL CHECK(type IN('hourly','bonus','expense','other')), customer_id INTEGER REFERENCES customers(id), employee_id INTEGER REFERENCES employees(id),
+  sales_order_id INTEGER REFERENCES sales_orders(id), site_id INTEGER NOT NULL REFERENCES sites(id), date TEXT NOT NULL, due_date TEXT, status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN('draft','sent','partial','paid','void')),
+  subtotal INTEGER NOT NULL DEFAULT 0, discount_pct REAL NOT NULL DEFAULT 0, tax_rate REAL NOT NULL DEFAULT 0, tax INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, paid INTEGER NOT NULL DEFAULT 0, notes TEXT, created_by INTEGER, version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS service_invoice_lines(id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL REFERENCES service_invoices(id) ON DELETE CASCADE, description TEXT NOT NULL, qty REAL NOT NULL CHECK(qty > 0), unit_price INTEGER NOT NULL, amount INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS time_entries(id INTEGER PRIMARY KEY, date TEXT NOT NULL, employee_id INTEGER NOT NULL REFERENCES employees(id), customer_id INTEGER NOT NULL REFERENCES customers(id), sales_order_id INTEGER REFERENCES sales_orders(id),
+  hours REAL NOT NULL CHECK(hours > 0), rate INTEGER NOT NULL, description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','billed')), invoice_id INTEGER REFERENCES service_invoices(id) ON DELETE SET NULL,
+  site_id INTEGER NOT NULL REFERENCES sites(id), created_by INTEGER, version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS recurring_items(id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN('expense','invoice')), account_id INTEGER REFERENCES accounts(id), supplier_id INTEGER REFERENCES suppliers(id), customer_id INTEGER REFERENCES customers(id),
+  amount INTEGER NOT NULL CHECK(amount > 0), frequency TEXT NOT NULL CHECK(frequency IN('weekly','monthly','quarterly')), next_date TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, last_created TEXT, site_id INTEGER NOT NULL REFERENCES sites(id), created_by INTEGER, version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS budgets(id INTEGER PRIMARY KEY, period TEXT NOT NULL, account_id INTEGER NOT NULL REFERENCES accounts(id), amount INTEGER NOT NULL CHECK(amount > 0), note TEXT, version INTEGER NOT NULL DEFAULT 1, UNIQUE(period, account_id));
+CREATE TABLE IF NOT EXISTS tags(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, color TEXT NOT NULL DEFAULT 'blue', version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS record_tags(id INTEGER PRIMARY KEY, tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, UNIQUE(entity, entity_id, tag_id));
 CREATE INDEX IF NOT EXISTS ix_estimate_order ON freight_estimates(sales_order_id,status);
 CREATE INDEX IF NOT EXISTS ix_lots_item ON lots(item_id, site_id, status);
 CREATE INDEX IF NOT EXISTS ix_checks_order ON stock_checks(sales_order_id);
@@ -136,6 +151,12 @@ CREATE INDEX IF NOT EXISTS ix_audit_entity ON audit_log(entity, entity_id);
 const excise = { excise_rate: 'REAL NOT NULL DEFAULT 0', excise: 'INTEGER NOT NULL DEFAULT 0' };
 const ADDED = {
   dispatches: { location_id: 'INTEGER REFERENCES locations(id)', vehicle_id: 'INTEGER REFERENCES vehicles(id)', freight_estimate_id: 'INTEGER REFERENCES freight_estimates(id)', started_at: 'TEXT' },
+  expenses: { sales_order_id: 'INTEGER REFERENCES sales_orders(id)', stage: 'TEXT', supplier_id: 'INTEGER REFERENCES suppliers(id)', purchase_order_id: 'INTEGER REFERENCES purchase_orders(id)',
+    paid_from: "TEXT NOT NULL DEFAULT 'company'", customer_id: 'INTEGER REFERENCES customers(id)', service_invoice_id: 'INTEGER REFERENCES service_invoices(id)',
+    tax_type: "TEXT NOT NULL DEFAULT 'deductible'", employee_id: 'INTEGER REFERENCES employees(id)', notes: 'TEXT',
+    kind: 'TEXT', tax: 'INTEGER NOT NULL DEFAULT 0', estimate: 'INTEGER', breakdown: 'TEXT' },
+  payments: { service_invoice_id: 'INTEGER REFERENCES service_invoices(id)', note: 'TEXT' },
+  quotations: { discount_pct: 'REAL NOT NULL DEFAULT 0' },
   users: { photo: 'TEXT', all_sites: 'INTEGER NOT NULL DEFAULT 0' },
   so_lines: { ...excise, shipped_qty: 'REAL NOT NULL DEFAULT 0', recipe_version_id: 'INTEGER REFERENCES recipe_versions(id)' },
   po_lines: excise, quotation_lines: excise,
@@ -164,6 +185,10 @@ function migrate() {
   // Search sorts by name. Databases from before a column existed go without its index.
   for (const [table, column] of [['locations','name'],['customers','name'],['suppliers','name'],['items','name'],['sites','name'],['vehicles','name'],['sales_orders','number']]) {
     if (get(`SELECT 1 FROM pragma_table_info('${table}') WHERE name=?`, column)) db.exec(`CREATE INDEX IF NOT EXISTS ix_${table}_${column} ON ${table}(${column} COLLATE NOCASE)`);
+  }
+  // Indexes for the money pages; an older database without one of these columns starts without that index.
+  for (const [name, table, columns] of [['ix_expenses_order', 'expenses', ['sales_order_id']], ['ix_journals_ref', 'journals', ['ref_type', 'ref_id']], ['ix_journals_date', 'journals', ['date']]]) {
+    if (columns.every(column => get(`SELECT 1 FROM pragma_table_info('${table}') WHERE name=?`, column))) db.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${table}(${columns.join(', ')})`);
   }
   if (recoverSubmitters) db.exec(`
     UPDATE approvals AS a SET submitted_by=COALESCE((

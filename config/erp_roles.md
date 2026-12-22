@@ -7,7 +7,7 @@ A guide for administrators. **This document grants nothing.** Access is decided 
 | Level | Role (key) | Data scope | Responsibilities | Approves up to |
 |---|---|---|---|---|
 | 1 | Managing Director (`managing_director`) | Organisation | Everything, including users, sales, and raising, approving and allocating purchase orders. First approval of plant expenses | ₹1,000 crore |
-| 3 | Finance Head (`finance_head`) | Organisation | Final approval of plant expenses, payments, ledger, payroll preparation | ₹1,000 crore |
+| 3 | Finance Head (`finance_head`) | Organisation | Review of expenses, estimates, payments, ledger, payroll preparation | ₹1,000 crore |
 | 4 | Procurement Manager (`procurement_manager`) | Organisation | Suppliers and delivery follow-up. Cannot raise or approve orders | – |
 | 4 | Quality Manager (`quality_manager`) | Organisation | Specifications, inspections, release, deviations, recall | – |
 | 5 | Plant Manager (`site_manager`), one per plant | Own plant | Releases work orders, raises plant expenses, accepts allocations, receives goods, maintenance, people | – |
@@ -22,7 +22,9 @@ Every role can also clock in, request leave and see its own payslips.
 | Flow | Steps |
 |---|---|
 | Purchase order (production materials) | Managing Director creates, approves and raises it → may allocate it to a plant → that Plant Manager accepts, or rejects with a reason → Plant Manager receives it with a quality result → Finance pays the supplier |
-| Plant expense (anything else the plant needs, and bills) | Plant Manager raises it → Managing Director approves → Finance Head approves → Finance pays. An expense the Managing Director raises goes straight to Finance |
+| Expense | Anyone adds it, at any step of an order, without approval → Finance Head reviews it → Finance pays. An expense Finance adds is reviewed by the Managing Director |
+| Procurement freight | The Plant Manager estimates and approves it for their plant → Finance deducts the real amount later |
+| Employee bonus | Finance prepares it → Managing Director issues it → Finance pays |
 | Work order | Plant Manager plans and releases → Shift Supervisor accepts and starts → Quality releases the finished lot |
 | Leave | Decided by the person's own manager (**Reports to**) or the Managing Director |
 | Payroll | Finance prepares → Managing Director approves |
@@ -124,7 +126,7 @@ The Managing Director sets who decides each kind of request under **Admin > Appr
 
 | Kind | First | Second |
 |---|---|---|
-| Plant expense | Managing Director | Finance Head |
+| Plant expense | Finance Head | – |
 | Material, raised by a supervisor | Plant Manager | Managing Director |
 | Material, raised by a plant manager | Procurement Manager (with a supplier quote) | Managing Director |
 | Spare part | Plant Manager | |

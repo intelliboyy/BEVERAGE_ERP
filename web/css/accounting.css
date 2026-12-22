@@ -1,0 +1,88 @@
+/* Accounting pages. Classes start with ac-. Colours come from the theme variables. */
+.ac-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.ac-note { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 12px 16px; color: var(--mute); font-size: 13px; }
+.ac-scope { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; }
+.fk-figure.ac-warn b { color: var(--amber); }
+
+/* cells */
+.ac-num { display: grid; gap: 3px; justify-items: start; min-width: 0; } .ac-num b { font-weight: 600; overflow-wrap: anywhere; }
+.ac-sub { color: var(--mute); font-size: 11.5px; font-weight: 400; overflow-wrap: anywhere; }
+.ac-tagline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 220px; }
+.ac-tagbtn { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1px dashed var(--rule); border-radius: 6px; background: none; color: var(--mute); cursor: pointer; }
+.ac-tagbtn:hover { color: var(--ink); border-color: var(--mute); }
+.ac-tax { display: inline-grid; justify-items: end; } .ac-tax small { color: var(--mute); }
+/* money in or out: an arrow, a sign and a word, so colour is never the only signal */
+.ac-flow { display: inline-flex; flex-direction: column; align-items: flex-end; }
+.ac-flow b { display: inline-flex; align-items: center; gap: 5px; }
+.ac-flow i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-size: 11px; background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); }
+.ac-flow.in { --c: var(--green); } .ac-flow.out { --c: var(--red); }
+.ac-flow small { color: var(--mute); }
+.ac-row-actions { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+/* wide tables: tighter cells, names break between words only */
+.ac-page .fk-table th, .ac-page .fk-table td { padding-inline: 6px; } .ac-page .fk-table { font-size: 12.5px; }
+.ac-page .fk-table td .fk-contact { min-width: 120px; }
+.ac-page .fk-table td { overflow-wrap: break-word; }
+.ac-page .fk-tools select, .ac-page .fk-pager select, .ac-page .fk-period select { width: auto; }
+.ac-page .fk-tools select { max-width: 100%; }
+.ac-page .ac-num b { min-width: 6em; overflow-wrap: normal; }
+.ac-nw { white-space: nowrap; }
+.ac-page .fk-table th { white-space: normal; }
+.ac-clamp { display: block; max-width: 140px; }
+.ac-page .fk-table .fk-status { padding-inline: 7px; font-size: 11.5px; }
+.ac-page .fk-paid { min-width: 88px; }
+.ac-page .fk-table td .btn.sm { white-space: normal; max-width: 92px; padding: 4px 8px; line-height: 1.2; text-align: left; }
+
+/* grid cards */
+.ac-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .ac-card-top b { overflow-wrap: anywhere; }
+.ac-card-value { font-size: 20px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ac-facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 12.5px; }
+.ac-facts dt { color: var(--mute); } .ac-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+
+/* search */
+.ac-search { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; margin-bottom: 14px; }
+.ac-field { display: grid; gap: 4px; font-size: 12px; color: var(--mute); } .ac-field input, .ac-field select { width: 100%; min-width: 0; }
+.ac-search-go { display: flex; gap: 8px; }
+
+/* compare offers, ready to bill */
+.ac-compare { margin-bottom: 14px; } .ac-compare h2 { margin: 0 0 4px; font-size: 15px; } .ac-compare > p { margin: 0 0 10px; font-size: 13px; }
+.ac-request + .ac-request { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.ac-request-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; font-size: 13px; } .ac-request-head .btn { margin-left: auto; }
+.ac-offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.ac-offer { display: grid; gap: 3px; align-content: start; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); font-size: 12.5px; }
+.ac-offer.is-best { border-color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--card)); }
+.ac-offer-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.ac-offer-price { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; } .ac-offer-price small { font-size: 12px; font-weight: 400; color: var(--mute); }
+.ac-offer small { color: var(--mute); } .ac-offer .btn { justify-self: start; margin-top: 6px; }
+.ac-best { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 999px; font-size: 11px; background: color-mix(in srgb, var(--green) 20%, transparent); }
+.ac-offer small.ac-cheap { color: var(--green); } .ac-offer small.ac-dear { color: var(--red); }
+
+/* history */
+.ac-history { display: grid; gap: 14px; justify-items: start; }
+.ac-day { width: 100%; } .ac-day h3 { margin: 0 0 6px; font-size: 12px; color: var(--mute); font-weight: 600; }
+.ac-day ol { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border-left: 2px solid var(--rule); }
+.ac-day li { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 5px 0 5px 16px; font-size: 13px; }
+.ac-day li > i { position: absolute; left: -5px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--viz-1); }
+.ac-day time { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* expense charts */
+.ac-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.ac-charts h2 { margin: 0 0 10px; font-size: 14px; }
+.ac-bars { display: grid; gap: 6px; }
+.ac-bar { display: grid; grid-template-columns: minmax(80px, 34%) 1fr auto; align-items: center; gap: 8px; font-size: 12.5px; } .ac-bar > span { overflow-wrap: anywhere; } .ac-bar > b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.ac-bar > i { position: relative; height: 10px; border-radius: 5px; background: var(--fill); overflow: hidden; } .ac-bar u { display: block; height: 100%; border-radius: 5px; }
+.ac-bar > i.is-cut::after { content: ""; position: absolute; right: 12%; top: 0; bottom: 0; width: 5px; background: var(--card); transform: skewX(-25deg); }
+.ac-stack { display: flex; gap: 2px; height: 22px; border-radius: 8px; overflow: hidden; } .ac-stack i { min-width: 3px; }
+.ac-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px 14px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
+.ac-legend li { display: grid; grid-template-columns: 10px 1fr auto; gap: 2px 7px; align-items: baseline; } .ac-legend li > i { width: 10px; height: 10px; border-radius: 3px; }
+.ac-legend small { grid-column: 2 / 4; color: var(--mute); } .ac-legend b { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .ac-tagline { max-width: none; justify-content: flex-end; } .ac-num { justify-items: end; }
+  .ac-bar { grid-template-columns: 1fr auto; } .ac-bar > i { grid-column: 1 / -1; grid-row: 2; }
+  .ac-request-head .btn { margin-left: 0; }
+}
+@media (prefers-reduced-motion: no-preference) { .ac-bar u { transition: width .3s; } }
+
+.ac-page .fk-table td > a, .ac-num > a { white-space: nowrap; }
+.ac-page .fk-table .ac-num .fk-status { max-width: 100%; white-space: normal; }
+.ac-flow b { white-space: nowrap; }

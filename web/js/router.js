@@ -24,9 +24,15 @@ const SCREENS = {
   '': dashboard, approvals, reports, trace, integrations, users, roles, rules: approvalRules,
   plant: plantLive, schedule, charts: qualityCharts, equipment, recipes: recipeBuilder, geo,
   network: networkPage, order: orderPage, currency: currencyPage, all: allRecords,
+  progress: async ctx => (await import('./order-progress.js')).orderProgress(ctx),
+  'order-charts': async ctx => (await import('./order-progress.js')).orderCharts(ctx),
   // Loaded on demand; a missing file shows the normal error state.
   freight: async ctx => (await import('./freight.js')).freightPage(ctx),
   forecast: async ctx => (await import('./forecast.js')).forecastPage(ctx),
+  finance: async ctx => (await import('./finance-dash.js')).financeDashboard(ctx),
+  money: async ctx => (await import('./money-flow.js')).moneyPage(ctx),
+  accounting: async ctx => (await import('./accounting.js')).accountingPage(ctx),
+  expenses: async ctx => (await import('./accounting.js')).expensesPage(ctx),
   r: ctx => (ctx.args[1] ? detailPage(ctx) : listPage(ctx))
 };
 /* Old addresses that still turn up in bookmarks and alerts. */

@@ -1,0 +1,34 @@
+/* The Managing Director's home. The cards, headline figures and charts come from finance-dash.css; this file holds only what is new here. */
+.mdb-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; margin-bottom: 18px; }
+.mdb-top p { margin: 3px 0 0; color: var(--mute); font-size: 13.5px; } .mdb-retry { justify-self: start; align-self: flex-start; }
+
+/* decisions */
+.mdb-decisions { display: grid; margin: -6px 0; padding: 0; list-style: none; }
+.mdb-decisions li { display: grid; gap: 8px; padding: 11px 0; } .mdb-decisions li + li { border-top: 1px solid var(--rule); }
+.mdb-decisions a { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--ink); text-decoration: none; } .mdb-decisions a:hover b { text-decoration: underline; }
+.mdb-decisions a > span { min-width: 0; } .mdb-decisions b { display: block; font-size: 13px; } .mdb-decisions small { display: block; overflow: hidden; color: var(--mute); text-overflow: ellipsis; white-space: nowrap; }
+.mdb-decisions strong { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* orders */
+.mdb-big { display: flex; align-items: baseline; gap: 8px; margin: 0; } .mdb-big strong { font-size: 34px; font-weight: 700; letter-spacing: -.03em; line-height: 1; } .mdb-big span { color: var(--mute); font-size: 13px; }
+.mdb-share { display: flex; gap: 2px; height: 12px; } .mdb-share i { min-width: 6px; border-radius: 3px; background: var(--c); }
+.mdb :is(.is-ok, .is-running) { --c: var(--green-f); } .mdb .is-needs { --c: var(--amber-f); } .mdb :is(.is-late, .is-stopped) { --c: var(--red-f); } .mdb .is-idle { --c: var(--viz-other); }
+.mdb-legend { display: grid; margin: 0; padding: 0; list-style: none; font-size: 13px; } .mdb-legend li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 9px; padding: 5px 0; }
+.mdb-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); } .mdb-legend b { font-variant-numeric: tabular-nums; }
+.mdb-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--rule); } .mdb-facts dt { color: var(--mute); font-size: 12px; } .mdb-facts dd { margin: 2px 0 0; font-size: 15px; font-weight: 650; }
+
+/* plants */
+.mdb-plants { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; } .mdb-plants > li > b { font-size: 13px; }
+.mdb-plants ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.mdb-plants ul li { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 11px; border-radius: 8px; background: color-mix(in srgb, var(--c) 11%, transparent); font-size: 13px; }
+.mdb-plants i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); } .mdb-plants .is-stopped i { border-radius: 2px; } .mdb-plants small { display: block; color: var(--mute); } .mdb-plants em { color: var(--mute); font-size: 12px; font-style: normal; }
+
+/* top customers */
+.mdb-bars { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; } .mdb-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto 34px; align-items: baseline; gap: 6px 8px; }
+.mdb-bars span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mdb-bars :is(b, small) { font-variant-numeric: tabular-nums; text-align: right; } .mdb-bars small { color: var(--mute); }
+.mdb-bars div { grid-column: 1 / -1; height: 9px; border-radius: 5px; background: var(--fill); } .mdb-bars i { display: block; height: 100%; border-radius: 5px; background: var(--viz-1); } .mdb-bars .is-other { background: var(--viz-other); }
+
+@media (min-width: 761px) and (max-width: 1180px) {
+  .mdb .fd-w4 { grid-column: span 6; } .mdb .fd-w4:last-child { grid-column: 1 / -1; }
+  .mdb .fd-todo { grid-template-columns: 1fr; } .mdb .fd-todo li:nth-child(2) { border-top: 1px solid var(--rule); }
+}

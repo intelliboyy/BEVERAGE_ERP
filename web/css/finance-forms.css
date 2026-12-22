@@ -1,0 +1,98 @@
+/* Finance dialogs: expense, payment, tags, bill hours, review, and the Create menu. Prefix ff- */
+.ff-dialog { width: min(720px, calc(100vw - 24px)); }
+.ff-dialog.ff-narrow { width: min(520px, calc(100vw - 24px)); }
+.ff { display: grid; gap: 16px; margin: 14px 0 4px; }
+.ff-section { display: grid; gap: 10px; margin: 0; padding: 14px 16px 16px; min-width: 0; border: 1px solid var(--hair); border-radius: var(--r-l, 14px); background: color-mix(in srgb, var(--fill) 55%, transparent); }
+.ff-section legend { padding: 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.ff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.ff-grid > .wide { grid-column: 1 / -1; }
+.ff-field { min-width: 0; }
+.ff-field input, .ff-field select, .ff-field textarea { width: 100%; min-width: 0; }
+.ff-field textarea { resize: vertical; }
+.ff-label { display: flex; gap: 2px; }
+.ff-req { color: var(--red); font-style: normal; }
+.ff-hint { color: var(--mute); font-weight: 400; line-height: 1.4; }
+.ff-hint.ff-bad { color: var(--red); font-weight: 500; }
+.ff [hidden] { display: none !important; }
+.ff-field > .ff-label { color: var(--mute); font-size: 12px; font-weight: 500; }
+.ff-field > .ff-hint { font-size: 12px; color: var(--mute); }
+.ff-field > .ff-hint.ff-bad { color: var(--red); }
+.ff-amount input::placeholder { font-size: 14px; font-weight: 400; }
+
+/* money entry: the currency sits in front and the figure is large */
+.ff-amount { display: flex; align-items: center; gap: 0; border: 1px solid var(--rule); border-radius: 10px; background: var(--card); overflow: hidden; }
+.ff-amount:focus-within { outline: 2px solid var(--blue); outline-offset: 1px; }
+.ff-cur { padding: 0 10px; align-self: stretch; display: grid; place-items: center; background: var(--fill); color: var(--mute); font-size: 12px; font-weight: 600; }
+.ff-amount input { border: 0; outline: 0; background: transparent; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 8px 10px; }
+
+/* pick-one cards */
+.ff-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ff-card { position: relative; display: block; cursor: pointer; }
+.ff-card input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.ff-card > span { display: grid; gap: 2px; height: 100%; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); transition: border-color .15s, background .15s; }
+.ff-card b { font-size: 13px; }
+.ff-card small { color: var(--mute); font-size: 11.5px; }
+.ff-card input:checked + span { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 11%, var(--card)); box-shadow: inset 0 0 0 1px var(--blue); }
+.ff-card input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.ff-foot { margin: 0; color: var(--mute); font-size: 12.5px; }
+.ff-lead { margin: 0; font-weight: 600; }
+.ff-empty { margin: 0; display: flex; gap: 8px; align-items: center; color: var(--mute); }
+
+/* read-only facts */
+.ff-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; padding: 12px 14px; border: 1px solid var(--hair); border-radius: 12px; background: color-mix(in srgb, var(--fill) 55%, transparent); }
+.ff-facts .wide, .ff-grid .ff-fact.wide { grid-column: 1 / -1; }
+.ff-fact { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
+.ff-fact span { color: var(--mute); font-size: 12px; }
+.ff-fact b { font-weight: 500; overflow-wrap: anywhere; }
+
+/* tags */
+.ff-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ff-tag { border: 1px solid transparent; cursor: pointer; font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; opacity: .6; }
+.ff-tag::before { content: ''; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--c); }
+.ff-tag[aria-pressed=true] { opacity: 1; border-color: var(--c); font-weight: 600; }
+.ff-tag[aria-pressed=true]::before { background: var(--c); }
+.ff-tag:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.ff-newtag { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--hair); }
+.ff-newtag input { flex: 1 1 140px; min-width: 0; }
+.ff-newtag select { flex: 0 0 auto; width: auto; }
+
+/* bill hours and review */
+.ff-total { display: grid; gap: 2px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--green) 11%, var(--card)); border: 1px solid color-mix(in srgb, var(--green) 35%, var(--hair)); }
+.ff-total span, .ff-total small { color: var(--mute); font-size: 12px; }
+.ff-total b, .ff-big { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ff-lines, .ff-files { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }
+.ff-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 13px; }
+.ff-lines li > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.ff-lines small { color: var(--mute); }
+.ff-lines b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff-files a { display: inline-flex; gap: 6px; align-items: center; padding: 4px 0; }
+.ff-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.ff-hero h3 { margin: 2px 0 0; font-size: 16px; overflow-wrap: anywhere; }
+.ff-hero small { color: var(--mute); }
+
+/* the pick lists must read on the glass dialog, in both themes */
+.ff-pick .pick-list { background: var(--card); color: var(--ink); border: 1px solid var(--rule); border-radius: 10px; box-shadow: var(--shadow-3); }
+.ff-pick .pick-list button:hover, .ff-pick .pick-list button[aria-selected=true] { background: var(--fill); color: var(--ink); }
+.ff-pick .pick-list small { color: var(--mute); }
+
+/* Create menu */
+.popover.ff-pop { padding: 6px; min-width: 280px; }
+.ff-menu { display: grid; gap: 1px; }
+.ff-menu-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.ff-menu-item > svg { flex: none; color: var(--blue); }
+.ff-menu-item span { display: grid; gap: 1px; min-width: 0; }
+.ff-menu-item b { font-size: 13.5px; font-weight: 550; }
+.ff-menu-item small { color: var(--mute); font-size: 12px; }
+.ff-menu-item:hover, .ff-menu-item:focus-visible { background: var(--fill); outline: 0; }
+.ff-menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--blue); }
+
+@media (max-width: 640px) {
+  .ff-grid, .ff-facts { grid-template-columns: minmax(0, 1fr); }
+  .ff-section { padding: 12px; }
+  .ff-field input, .ff-field select, .ff-field textarea { font-size: 16px; }
+  .ff-choice { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .ff-card > span { padding: 8px 12px; }
+  .ff-card small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ff-card > span { transition: none; } }

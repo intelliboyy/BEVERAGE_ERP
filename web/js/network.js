@@ -3,6 +3,7 @@ import { h, api, card, empty, head, notice, pills, resource } from './ui.js';
 import { atIndex, byUrgency, lineStops, metroLine } from './metro.js';
 import { raiseMenu } from './order.js';
 import { openForm } from './fields.js';
+import { historyCharts } from './order-figures.js';
 
 const name = value => typeof value === 'object' && value ? value.name || value.label : value;
 const searchable = order => [order.number, order.reference, name(order.customer), order.product].filter(Boolean).join(' ').toLowerCase();
@@ -21,9 +22,11 @@ export function homeOrderFilter() {
 
 export async function networkPage(ctx) {
   const filter = ctx.state.filter ||= ctx.query.get('closed') === '1' ? 'finished' : 'all';
-  let data;
+  let data, every;
   try {
     data = await api(filter === 'finished' ? '/orders/network?closed=1' : '/orders/network');
+    // The charts are about every order so far, open and finished; without them the list still shows.
+    every = filter === 'finished' ? data : await api('/orders/network?closed=1').catch(() => null);
   } catch (e) {
     if (e.status === 403) return notice('Orders', 'Ask an administrator for access to sales orders.');
     return [head('Orders'), card(null, empty('The orders could not be loaded. Try again.'), h('button', { type: 'button', class: 'btn', onclick: ctx.refresh }, 'Try again'))];
@@ -54,5 +57,6 @@ export async function networkPage(ctx) {
       pills(FILTERS.map(([key, label]) => [key, key === 'finished' && filter !== key ? label : `${label} · ${counts[key]}`]), filter, key => { ctx.state.filter = key; history.replaceState(history.state, '', key === 'finished' ? '#/network?closed=1' : '#/network'); ctx.refresh(); })),
     shown.length ? h('ul', { class: 'network-lines' }, shown.map(order => h('li', { 'data-key': order.id, 'data-order-search': searchable(order), hidden: !match(order) },
       metroLine(order, { size: 'compact', onSelect: key => { location.hash = href(order, key); } })))) : empty(filter === 'finished' ? 'No order has finished yet.' : 'No orders match this filter.'),
-    h('p', { class: 'mute empty-state network-no-match', hidden: !shown.length || shown.some(match) }, 'No orders match this search. Try a different number, customer or product.'));
+    h('p', { class: 'mute empty-state network-no-match', hidden: !shown.length || shown.some(match) }, 'No orders match this search. Try a different number, customer or product.'),
+    every?.orders?.length ? h('h2', { class: 'of-title' }, 'All orders in figures') : null, every?.orders ? historyCharts(every.orders) : null);
 }

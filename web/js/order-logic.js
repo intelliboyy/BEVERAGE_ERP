@@ -1,7 +1,7 @@
 // The small calculations behind the order screens, kept free of the page so they can be tested on their own.
 
 // What the order was expected to earn: its value before tax less the estimated total. Not the profit made.
-export const estimatedProfit = costs => costs?.revenue?.net == null || costs?.estimated?.total == null ? null : Math.round((costs.revenue.net - costs.estimated.total) * 100) / 100;
+export const estimatedProfit = costs => costs?.revenue?.net == null || costs?.estimated?.total == null ? null : Math.round((costs.revenue.net - costs.estimated.total - (costs.incurred?.other || 0)) * 100) / 100;
 
 /** Expected margin: net revenue less the estimated cost, with its share of net revenue. The same figure the home shows as expected. */
 export function marginOf(costs) {

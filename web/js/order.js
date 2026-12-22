@@ -10,6 +10,7 @@ import { billsByOrder, estimatedProfit, labStories, marginOf } from './order-log
 import { plantName, withUnit } from './units.js';
 import { tracking } from './freight.js';
 import { dispatchLocations } from './dispatch-locations.js';
+import { moneyOverview, moneyPhase } from './money-flow.js';
 
 const NA = 'Not available';
 const quantity = (value, uom) => value == null ? NA : withUnit(value, uom, format(value, 'number'));
@@ -225,7 +226,7 @@ function mainButtons(ctx, station, records) {
 
 function stepPanel(ctx, station, model) {
   const { order } = model;
-  ctx = { ...ctx, orderId: order.id, stage: station.key };
+  ctx = { ...ctx, orderId: order.id, stage: station.key, money: model.money };
   const records = (station.records || []).filter(record => record.entity !== 'sales_orders');
   const files = (model.documents || []).filter(file => (station.records || []).some(row => row.entity === file.entity && row.id === file.entity_id) || (station.key === 'order' && file.entity === 'sales_orders'));
   const who = station.holder ? [roleText(station.holder.role), station.holder.name && `(${station.holder.name})`].filter(Boolean).join(' ') : '';
@@ -237,6 +238,7 @@ function stepPanel(ctx, station, model) {
   if (station.key === 'materials' && model.requirements) body.push(materialPanel(model.requirements));
   const requests = records.filter(record => record.entity === 'requests');
   if (station.key === 'budget' && requests.length && model.requests) body.push(quoteCards(ctx, requests.map(row => ({ row, detail: model.requests.get(row.id) })).filter(entry => entry.detail)));
+  body.push(moneyPhase(ctx, order.id, station.key));
   const shown = station.key === 'budget' ? records.filter(record => record.entity !== 'requests') : records;
   if (shown.length) body.push(h('section', { class: 'order-subsection' }, h('h3', {}, 'Records'), recordTable(ctx, shown, station, order.currency)));
   if (files.length) body.push(h('section', { class: 'order-subsection' }, h('h3', {}, 'Files'), documents(files)));
@@ -291,7 +293,14 @@ function finished(model) {
       section('Delivery', plain(stage('dispatch', 'dispatches'))), section('Invoice and payments', plain(stage('billing', 'invoices', 'payments')))));
 }
 
-function moneyTab(model) {
+/** The money flow first, and the cost table under it for those who may see costs. */
+function moneyTab(ctx, model) {
+  const overview = moneyOverview({ ...ctx, money: model.money }, model.order.id);
+  if (!overview) return costTable(model);
+  return [overview, model.costs ? h('section', { class: 'mf-box mf-costs', 'data-key': 'box-costs' }, h('h3', {}, 'Estimated and actual cost'), costTable(model)) : null];
+}
+
+function costTable(model) {
   const { costs, order } = model;
   if (!costs) return empty('Cost figures are not available to you.');
   const c = costs.currency || order.currency;
@@ -320,7 +329,7 @@ const TABS = [['money', 'Money'], ['documents', 'Documents'], ['batches', 'Batch
 
 function tabs(ctx, model) {
   const tab = ctx.state.tab ||= 'money';
-  const body = tab === 'money' ? moneyTab(model)
+  const body = tab === 'money' ? moneyTab(ctx, model)
     : tab === 'documents' ? ((model.documents || []).length ? documents(model.documents) : empty('No files are attached to this order yet.'))
       : tab === 'batches' ? batchesTab(model)
         : (model.history || []).length ? h('ol', { class: 'oj-history' }, model.history.map(row => h('li', {}, h('time', {}, format(row.at, 'datetime')), h('span', {}, `${row.user ? row.user + ': ' : ''}${row.text}`)))) : empty('Nothing has happened yet.');
@@ -392,7 +401,8 @@ export async function orderPage(ctx) {
   const station = stations.find(candidate => candidate.key === ctx.state.selected);
   // Reads that only one step needs, made again whenever the order itself is read again.
   if (!reuse) {
-    const [freight, trips, plant, requirements, requests] = await Promise.all([
+    const [money, freight, trips, plant, requirements, requests] = await Promise.all([
+      read(`${base}/money`),
       station?.key === 'dispatch' && station.visible !== false ? read(`${base}/freight`) : null,
       // The vehicles on the road for this order, shown moving where they were sent from.
       station?.key === 'dispatch' && station.visible !== false ? api('/freight/overview').then(d => d.trips.filter(trip => trip.order_id === order.id && trip.status === 'dispatched'), () => []) : [],
@@ -400,7 +410,7 @@ export async function orderPage(ctx) {
       station?.key === 'materials' ? read(`${base}/requirements`) : null,
       station?.key === 'budget' ? Promise.all((station.records || []).filter(row => row.entity === 'requests').map(async row => [row.id, await api(`/r/requests/${row.id}`)])).catch(() => []) : []
     ]);
-    Object.assign(model, { freight, trips, plant, requirements, requests: new Map(requests) });
+    Object.assign(model, { money, freight, trips, plant, requirements, requests: new Map(requests) });
     if (stations.find(candidate => candidate.key === 'review')?.look === 'done') model.detail = await finishedDetail(stations);
     ctx.state.orderModel = model;
   }

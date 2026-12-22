@@ -54,8 +54,20 @@ function list(ctx, entity, id) {
   ).map(d => ({ ...d, preview: PREVIEWABLE.has(d.mime) }));
 }
 
+/** Whoever added an expense attaches its receipt, whatever else their role may see. */
+function receipt(ctx, id, rawName, buffer) {
+  const row = db.get('SELECT created_by FROM expenses WHERE id = ?', Number(id));
+  if (!row) throw notFound();
+  if (row.created_by !== ctx.user.id) return upload(ctx, 'expenses', id, rawName, buffer);
+  return store(ctx, 'expenses', id, rawName, buffer);
+}
+
 function upload(ctx, entity, id, rawName, buffer) {
   parent(ctx, entity, id, 'attach');
+  return store(ctx, entity, id, rawName, buffer);
+}
+
+function store(ctx, entity, id, rawName, buffer) {
   const name = path.basename(String(rawName || '').replaceAll('\\', '/')).replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(-120);
   const type = TYPES[name.split('.').pop().toLowerCase()];
   if (!type || !name.includes('.')) throw bad(`Allowed file types: ${Object.keys(TYPES).join(', ')}`);
@@ -104,4 +116,4 @@ function remove(ctx, docId) {
   return { id: d.id };
 }
 
-module.exports = { MAX_BYTES, list, upload, download, remove };
+module.exports = { MAX_BYTES, list, upload, download, remove, receipt };

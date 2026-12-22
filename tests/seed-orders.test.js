@@ -59,7 +59,8 @@ test('Closed on a home opens the history filter and Open returns to current orde
   assert.doesNotMatch(dom.text(history), /KD-2214/);
   click(history, 'all');
   const current = await networkPage(ctx);
-  assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), ['/api/orders/network?closed=1', '/api/orders/network']);
+  // The open list also reads every order once more, for the charts under it.
+  assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), ['/api/orders/network?closed=1', '/api/orders/network', '/api/orders/network?closed=1']);
   assert.match(dom.text(current), /KD-2214/);
   assert.doesNotMatch(dom.text(current), /SO-0009/);
 });
