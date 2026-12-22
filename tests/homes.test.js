@@ -13,22 +13,24 @@ const as = async (level, name, can = {}, drop = []) => {
     resources: KEYS.filter(k => !drop.includes(k)).map(key => ({ key, label: key, can: { view: true, create: true, edit: true } })) };
   return { ui, nav: await import('../web/js/nav.js') };
 };
-const labels = nav => nav.menu().children.map(a => a.children[0]);
+// A group that opens in the menu (Accounting, Organization) is a box: its name is on the box.
+const labels = nav => nav.menu().children.map(a => (typeof a.children[0] === 'string' ? a.children[0] : a.attrs['data-area']));
 const tabsOf = (nav, route) => { const bar = nav.tabBar(route); return bar ? bar.children.map(a => data.text(a)) : []; };
 
-test('Managing Director menu: seven plain areas, no area over four tabs', async () => {
-  const { nav } = await as(1, 'Managing Director', { plant: true });
-  assert.deepEqual(labels(nav), ['Home', 'Orders', 'Approvals', 'Plants and forecast', 'Map', 'Recipes', 'All records']);
+test('Managing Director menu: plain areas with the money first, no area over four tabs', async () => {
+  const { nav } = await as(1, 'Managing Director', { plant: true, finance: true });
+  assert.deepEqual(labels(nav), ['Home', 'Finance', 'Accounting', 'Orders', 'Approvals', 'Plants and forecast', 'Map', 'Recipes', 'Organization', 'All records']);
   for (const route of ['/', '/network', '/plant', '/geo', '/all']) assert.ok(tabsOf(nav, route).length <= 4);
+  for (const route of ['/progress', '/network', '/order-charts', '/order/7']) assert.deepEqual(tabsOf(nav, route), ['Order progress', 'All orders', 'Order charts']);
 });
 
 test('Plant, Finance and Quality menus', async () => {
   let r = await as(3, 'Plant Manager', { plant: true, shift: true }, ['accounts', 'payroll_runs', 'customers', 'invoices', 'payments', 'supplier_bills']);
-  assert.deepEqual(labels(r.nav), ['Home', 'Orders', 'Materials and purchasing', 'Production', 'Dispatch', 'Recipes']);
-  r = await as(3, 'Finance Head', {});
-  assert.deepEqual(labels(r.nav), ['Home', 'Orders', 'Approvals', 'Supplier bills', 'Invoices and payments', 'Order profitability']);
+  assert.deepEqual(labels(r.nav), ['Home', 'Orders', 'Materials and purchasing', 'Production', 'Dispatch', 'Expenses', 'Recipes']);
+  r = await as(3, 'Finance Head', { finance: true });
+  assert.deepEqual(labels(r.nav), ['Home', 'Finance', 'Accounting', 'Orders', 'Approvals', 'Supplier bills', 'Organization']);
   r = await as(3, 'Quality Manager', { qualityWrite: true, quality: true, plant: true }, ['accounts', 'payroll_runs', 'sales_orders']);
-  assert.deepEqual(labels(r.nav).filter(x => x !== 'Orders'), ['Home', 'Incoming materials', 'Batch testing', 'Recipes']);
+  assert.deepEqual(labels(r.nav).filter(x => x !== 'Orders'), ['Home', 'Incoming materials', 'Batch testing', 'Expenses', 'Recipes']);
   for (const route of ['/r/lots', '/r/inspections']) assert.ok(tabsOf(r.nav, route).length <= 4);
 });
 

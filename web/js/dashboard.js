@@ -83,7 +83,7 @@ function syncApprovals(d) {
 const ROLE_HOMES = new Set(['command', 'close', 'release']);
 
 export async function dashboard(ctx) {
-  if (state.me.user.level === 1) { const view = await mdHome(ctx); syncApprovals(ctx.state.md?.cache?.dash?.data); return view; }
+  if (state.me.user.level === 1) { const view = await mdHome(ctx); syncApprovals(ctx.state.dash); return view; }
   const [d, charts] = await Promise.all([api('/dashboard'), loadHomeCharts()]);
   syncApprovals(d);
   if (!d.home) return [head(`Hello, ${state.me.user.name.split(' ')[0]}`), empty('Your dashboard is loading.')];

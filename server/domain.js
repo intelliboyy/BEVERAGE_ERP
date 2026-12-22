@@ -22,6 +22,7 @@ const CHART = [
   ['2000', 'Accounts payable', 'liability'], ['2100', 'GST payable', 'liability'], ['2110', 'VAT payable', 'liability'], ['2200', 'Salaries payable', 'liability'], ['2300', 'Expense claims payable', 'liability'],
   ['1220', 'Dispatched, unbilled', 'asset'], ['1320', 'DRC VAT input', 'asset'], ['2120', 'DRC VAT payable', 'liability'],
   ['2130', 'Excise payable', 'liability'], ['5600', 'Freight outward', 'expense'],
+  ['4300', 'Service income', 'income'], ['4400', 'Other income', 'income'], ['5150', 'Employee bonuses', 'expense'], ['5650', 'Freight inward', 'expense'], ['5700', 'Rent and subscriptions', 'expense'], ['5800', 'Transport and fuel', 'expense'], ['5850', 'Materials handling', 'expense'],
   ['3000', 'Owner equity', 'equity'],
   ['4000', 'Product sales', 'income'], ['4100', 'Conversion cost absorbed', 'income'], ['4200', 'Stock adjustment gain', 'income'],
   ['5000', 'Cost of goods sold', 'expense'], ['5100', 'Salaries and wages', 'expense'], ['5200', 'Repairs and maintenance', 'expense'], ['5300', 'Utilities', 'expense'], ['5500', 'Lab and testing', 'expense'], ['5400', 'Travel and office', 'expense'], ['5900', 'Stock adjustment loss', 'expense']
@@ -123,11 +124,11 @@ function covers(user, permission, record) {
 /* `rule` names the approval rule in rules.js. `permission` is recorded for reference. */
 const APPROVABLE = {
   purchase_orders: { table: 'purchase_orders', rule: () => 'purchase', permission: 'procurement.purchase_orders.approve', approved: 'approved', rejected: 'rejected' },
-  // Plant spending: by default the Managing Director, then Finance.
+  // Spending anyone adds: by default Finance alone. It counts on the day it was spent, not the day it was approved.
   expenses: {
     table: 'expenses', rule: () => 'expense', permission: 'finance.expenses.approve', approved: 'approved', rejected: 'rejected',
     onApprove(ctx, row) {
-      post(ctx, { memo: `Expense ${row.number}`, lines: [[row.account_id, row.amount, 0], ['2300', 0, row.amount]], refType: 'expenses', refId: row.id, siteId: row.site_id });
+      post(ctx, { memo: `Expense ${row.number}`, lines: [[row.account_id, row.amount, 0], ['2300', 0, row.amount]], refType: 'expenses', refId: row.id, siteId: row.site_id, date: row.date });
     }
   },
   leave_requests: {
@@ -407,7 +408,7 @@ function receivePurchaseOrder(ctx, po, { quantities, lots, lot_code }) {
   events.emit('purchase_orders.received', { id: po.id });
 }
 
-function pay(ctx, { direction, doc, amount, method, reference }) {
+function pay(ctx, { direction, doc, amount, method, reference, note = null, date = today() }) {
   if (direction === 'out' && db.get(`SELECT 1 FROM lots l WHERE l.status = 'quarantine' AND EXISTS
     (SELECT 1 FROM stock_moves m WHERE m.lot_id = l.id AND m.ref_type = 'purchase_orders' AND m.ref_id = ? AND m.reason = 'receipt')`, doc.id)) {
     throw conflict('Quality has not inspected this delivery yet, so the supplier cannot be paid');
@@ -418,7 +419,7 @@ function pay(ctx, { direction, doc, amount, method, reference }) {
   const number = nextNumber(direction === 'in' ? 'RCT' : 'PAY');
   const paymentId = db.insert('payments', {
     number, direction, invoice_id: direction === 'in' ? doc.id : null, purchase_order_id: direction === 'out' ? doc.id : null,
-    site_id: doc.site_id, date: today(), amount: paise, method: method || 'bank', reference, created_by: ctx.user.id
+    site_id: doc.site_id, date, amount: paise, method: method || 'bank', reference: reference ?? null, note, created_by: ctx.user.id
   });
   const paid = doc.paid + paise;
   if (direction === 'in') db.update('invoices', doc.id, { paid, status: paid >= doc.total ? 'paid' : 'partial', version: doc.version + 1 });
@@ -426,13 +427,17 @@ function pay(ctx, { direction, doc, amount, method, reference }) {
   const invoiceRate = direction === 'in' ? Number(doc.fx_rate || 1) : fx.rate(db.val('SELECT currency FROM sites WHERE id = ?', doc.site_id) || 'INR');
   const basePayment = fx.toBase(paise, invoiceRate);
   post(ctx, {
-    memo: `${number} against ${doc.number}`, refType: 'payments', refId: paymentId, siteId: doc.site_id,
+    memo: `${number} against ${doc.number}`, date, refType: 'payments', refId: paymentId, siteId: doc.site_id,
     lines: direction === 'in' ? [['1000', basePayment, 0], ['1100', 0, basePayment]] : [['2000', basePayment, 0], ['1000', 0, basePayment]]
   });
   events.emit('payments.recorded', { number, amount: paise / 100 });
+  return paymentId;
 }
 
 /* ---------- sales ---------- */
+
+/** Unit price after a discount, in whole minor units: every document that follows multiplies this same price. */
+const discounted = (price, pct) => Math.round(price * (1 - (pct || 0) / 100));
 
 function convertQuotation(ctx, q) {
   expectStatus(q, 'accepted');
@@ -442,7 +447,8 @@ function convertQuotation(ctx, q) {
   });
   for (const l of db.all('SELECT * FROM quotation_lines WHERE parent_id = ?', q.id)) {
     const { id, parent_id, ...rest } = l;
-    db.insert('so_lines', { ...rest, parent_id: soId });
+    // The order carries the discounted price, so it totals the same as the estimate.
+    db.insert('so_lines', { ...rest, unit_price: discounted(l.unit_price, q.discount_pct), parent_id: soId });
   }
   db.update('quotations', q.id, { status: 'converted', version: q.version + 1 });
   return { goto: `#/r/sales_orders/${soId}` };
@@ -682,6 +688,7 @@ function settleOrder(ctx, so, input = {}) {
   stages.assertStage(so.id, 'billing');
   const costs = require('./costs').order(ctx, so.id);
   if (costs.entries.some(e => e.component === 'freight' && e.state === 'reserved')) throw conflict('Freight for this order is still waiting for approval');
+  if (costs.entries.some(e => e.component === 'other' && e.state === 'reserved')) throw conflict('An expense on this order is still waiting for Finance');
   if (Math.abs(costs.reconciliation.difference) >= 0.005) throw conflict('The cost records do not agree with the ledger yet');
   db.update('sales_orders', so.id, { settled_at: nowIso(), settled_by: ctx.user.id, version: so.version + 1 });
   if (input.note) audit(ctx, 'settle_note', 'sales_orders', so.id, { note: String(input.note).slice(0, 300) });
@@ -969,7 +976,7 @@ function createSuggestedOrders(ctx, siteId) {
 
 module.exports = {
   recipeRequest, withdrawRecipeRequest, workRecipe,  fefo, freshLotCode, openApproval,  linkOrder, allocatePurchaseOrder, setPlant, assignOrder, settleOrder, adjustLot, submitRequest, addQuote, chooseQuote, reverseReceipt, replayDispatch, closeShort, freight, reservedFg,
-  CHART, ensureChart, post, move, createLot, onHand, usersWith, covers, requestApproval, decide, whyNotDecide, track,
+  CHART, ensureChart, discounted, post, move, createLot, onHand, usersWith, covers, requestApproval, decide, whyNotDecide, track,
   expectStatus, acceptAllocation, rejectAllocation, submitPurchaseOrder, receivePurchaseOrder, pay, convertQuotation, confirmOrder, allocateOrder, dispatchOrder, cancelOrder,
   defaultItemExcise, materialCheck, releaseWorkOrder, completeWorkOrder, evaluate, releaseLot, rejectLot, trace, buildPayroll, payPayroll, mrp, createSuggestedOrders
 };

@@ -60,10 +60,12 @@ function estimate(so, lines, invoice) {
 }
 
 function postings(id) {
-  return db.val(`SELECT COALESCE(SUM(l.debit),0) FROM journal_lines l JOIN accounts a ON a.id=l.account_id
+  // An expense can be lowered or withdrawn later, which credits its account; goods in transit (1220) count what was sent.
+  return db.val(`SELECT COALESCE(SUM(CASE WHEN a.type='expense' THEN l.debit-l.credit ELSE l.debit END),0) FROM journal_lines l JOIN accounts a ON a.id=l.account_id
     JOIN journals j ON j.id=l.journal_id WHERE
     (a.code='1220' AND j.ref_type='dispatches' AND j.ref_id IN (SELECT id FROM dispatches WHERE sales_order_id=?))
-    OR (a.code='5600' AND j.ref_type='expenses' AND j.ref_id IN (SELECT freight_expense_id FROM dispatches WHERE sales_order_id=?))`, id, id);
+    OR (a.code='5600' AND j.ref_type='expenses' AND j.ref_id IN (SELECT freight_expense_id FROM dispatches WHERE sales_order_id=?))
+    OR (a.type='expense' AND j.ref_type='expenses' AND j.ref_id IN (SELECT id FROM expenses WHERE sales_order_id=? AND id NOT IN (SELECT freight_expense_id FROM dispatches WHERE freight_expense_id IS NOT NULL)))`, id, id, id);
 }
 
 function purchaseMemo(id) {
@@ -98,7 +100,15 @@ function order(ctx, id) {
     entries.push({ source_type: 'expenses', source_id: e.id, component: 'freight', state: decided ? 'incurred' : 'reserved',
       amount: e.amount, label: e.number + (decided ? ' freight' : ' freight pending approval'), href: '#/r/expenses/' + e.id });
   }
+  // Expenses anyone added to the order. They count once Finance approves them; until then they show as reserved.
+  for (const e of db.all('SELECT e.*, a.name category FROM expenses e JOIN accounts a ON a.id=e.account_id WHERE e.sales_order_id=? AND e.id NOT IN (SELECT freight_expense_id FROM dispatches WHERE freight_expense_id IS NOT NULL) ORDER BY e.id', so.id)) {
+    if (['rejected','cancelled','draft'].includes(e.status)) continue; // a withdrawn freight has been reversed in the ledger
+    const decided = ['approved','paid'].includes(e.status);
+    entries.push({ source_type: 'expenses', source_id: e.id, component: 'other', state: decided ? 'incurred' : 'reserved',
+      amount: e.amount, label: `${e.number} ${e.category}` + (decided ? '' : ' waiting for Finance'), href: '#/r/expenses/' + e.id });
+  }
   const incurred = { material: 0, conversion: 0, freight: 0, total: 0 };
+  if (entries.some(e => e.component === 'other')) incurred.other = 0;
   for (const e of entries) if (e.state === 'incurred') {
     incurred[e.component] += e.amount;
     incurred.total += e.amount;
@@ -116,7 +126,7 @@ function order(ctx, id) {
   const shipped = lines.reduce((sum, l) => sum + l.shipped_qty, 0);
   const missingDispatch = lines.some(l => l.shipped_qty > l.documented_qty + 0.0005);
   return { currency: fx.base(), provisional: !invoice || missingDispatch || lines.some(l => l.shipped_qty < l.qty)
-      || entries.some(e => e.component === 'freight' && e.state === 'reserved'),
+      || entries.some(e => ['freight', 'other'].includes(e.component) && e.state === 'reserved'),
     entries: entries.map(e => ({ ...e, amount: e.amount / 100 })), incurred: major(incurred), estimated: major(estimated),
     // Shown beside the figures as an estimate only: it is not part of estimated.total, and once dispatched the real cost is in incurred.freight.
     freight_estimate: freightEstimate(so.id),
@@ -140,6 +150,8 @@ function rollups(ids) {
   const shipped = new Map(db.all(`SELECT d.sales_order_id id, SUM(l.cost) cost FROM dispatch_lines l JOIN dispatches d ON d.id=l.dispatch_id ${where('d.sales_order_id')} GROUP BY d.sales_order_id`, ...params).map(r => [r.id, r.cost]));
   const freight = new Map(db.all(`SELECT d.sales_order_id id, SUM(e.amount) amount FROM dispatches d JOIN expenses e ON e.id=d.freight_expense_id
     ${where('d.sales_order_id', "e.status IN ('approved','paid')")} GROUP BY d.sales_order_id`, ...params).map(r => [r.id, r.amount]));
+  const added = new Map(db.all(`SELECT sales_order_id id, SUM(amount) amount FROM expenses
+    ${where('sales_order_id', "status IN ('approved','paid') AND sales_order_id IS NOT NULL AND id NOT IN (SELECT freight_expense_id FROM dispatches WHERE freight_expense_id IS NOT NULL)")} GROUP BY sales_order_id`, ...params).map(r => [r.id, r.amount]));
   const lines = db.all(`SELECT parent_id id, item_id, qty, shipped_qty, recipe_version_id FROM so_lines ${where('parent_id')}`, ...params);
   const recipe = new Map();
   const custom = new Map();
@@ -163,8 +175,9 @@ function rollups(ids) {
   for (const so of orders) {
     const invoice = invoices.get(so.id);
     const ls = byOrder.get(so.id) || [];
-    const incurred = (shipped.get(so.id) || 0) + (freight.get(so.id) || 0);
-    let estimate = 0;
+    const other = added.get(so.id) || 0;
+    const incurred = (shipped.get(so.id) || 0) + (freight.get(so.id) || 0) + other;
+    let estimate = other;
     for (const l of ls) {
       const qty = invoice ? l.shipped_qty : l.qty;
       for (const p of (l.recipe_version_id ? custom.get(l.recipe_version_id) : recipe.get(l.item_id)) || []) estimate += Math.round(qty * p.qty_per_unit * 100 / p.yield_pct * p.std_cost);

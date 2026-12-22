@@ -85,7 +85,7 @@ function installDom() {
   }
   const store = () => ({ getItem: () => null, setItem() {}, removeItem() {} });
   Object.assign(globalThis, {
-    Node: El, document: { createElement: tag => new El(tag), createElementNS: (ns, tag) => new El(tag), getElementById: () => new El('div'), querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, body: new El('body') },
+    Node: El, document: { createElement: tag => new El(tag), createElementNS: (ns, tag) => new El(tag), createTextNode: value => Object.assign(new El('#text'), { textContent: value }), getElementById: () => new El('div'), querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, body: new El('body') },
     location: { hash: '', reload() {} }, history: { replaceState() {} }, addEventListener() {}, dispatchEvent() {},
     matchMedia: () => ({ matches: false, addEventListener() {} }), CustomEvent: class {}
   });

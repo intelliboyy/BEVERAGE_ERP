@@ -29,5 +29,12 @@ The original plant simulation (`index.html`, `app.js`, `core/`, `data/`, `module
 
 The ERP has its own visual screens built on ERP records: Plant live (line map and material levels), Schedule board, Shop floor, Control charts, Equipment health, dashboard charts and a chart summary above each list.
 
+## Money
+Finance and the Managing Director have a Finance dashboard and an Accounting menu (estimates, invoices, income, expenses, recurring items, payments, billable hours, procurement freight). Everyone can add an expense at any step of an order without approval; Finance reviews it afterwards. Each step of an order shows its own money, taxes and charges.
+
+The Managing Director's home is the business on one page: money figures, decisions, orders, plants, sales and who owes whom. The orders themselves are under Orders, in three tabs: Order progress, All orders and Order charts, each with its own charts. Money by order adds profit by plant and by customer.
+
+`node server/finance-sample.js --yes` adds example finance records to the current database once. Back up `var/` first: it adds records and there is no command to take them out.
+
 ## Documentation
 [Audit](docs/ERP_SYSTEM_AUDIT.md) · [Status and limits](docs/ERP_IMPLEMENTATION_STATUS.md) · [Roles](config/erp_roles.md) · [API](docs/ERP_API_DOCUMENTATION.md) · [Database](docs/ERP_DATABASE_ARCHITECTURE.md) · [Integrations](docs/ERP_INTEGRATION_ARCHITECTURE.md)

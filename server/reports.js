@@ -36,8 +36,7 @@ function balances(user, from, to, types) {
   );
 }
 
-// Monthly budgets in rupees by expense account; a planning assumption, not a ledger value.
-const BUDGETS = { '5000': 735000, '5200': 70000, '5300': 190000, '5400': 40000, '5500': 22000 };
+const financeReports = require('./finance-reports');
 
 const REPORTS = {
   order_profitability: {
@@ -275,17 +274,6 @@ const REPORTS = {
       return { columns: [C('month', 'Month'), C('category', 'Category'), C('trailing_avg', '6-month average', 'money'), C('seasonal_index', 'Seasonal index', 'number'), C('forecast', 'Forecast', 'money'), C('basis', 'Basis')], rows: money(rows, 'trailing_avg', 'forecast'), totals: { month: 'Total', forecast: Math.round(rows.reduce((s, r) => s + r.forecast, 0) * 100) / 100 } };
     }
   },
-  budget_vs_actual: {
-    title: 'Budget vs actual', module: 'finance', permission: 'finance.statements',
-    run(user, { from, to }) {
-      const months = Math.max(1, (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7)) + 1);
-      const rows = money(balances(user, from, to, ['expense']).filter(r => BUDGETS[r.code]).map(r => {
-        const budget = BUDGETS[r.code] * 100 * months, actual = r.debit - r.credit;
-        return { code: r.code, category: r.name, budget, actual, variance: budget - actual, variance_pct: Math.round((budget - actual) / budget * 1000) / 10 };
-      }), 'budget', 'actual', 'variance');
-      return { columns: [C('code', 'Code'), C('category', 'Category'), C('budget', 'Budget', 'money'), C('actual', 'Actual', 'money'), C('variance', 'Variance (under)/over', 'money'), C('variance_pct', 'Variance %', 'number')], rows, totals: { category: 'Total', ...sum(rows, 'budget', 'actual', 'variance') } };
-    }
-  },
   supplier_spend: {
     title: 'Supplier spend (12 months)', module: 'procurement', permission: 'procurement.purchase_orders',
     run(user, { to }) {
@@ -309,8 +297,10 @@ const REPORTS = {
   }
 };
 
+Object.assign(REPORTS, financeReports.build({ C, sum, sited }));
+
 const catalog = user => Object.entries(REPORTS)
-  .filter(([key, r]) => rbac.can(user, `${r.permission}.view`) && (r.requires || []).every(p => rbac.can(user, p))
+  .filter(([key, r]) => rbac.can(user, `${r.permission}.view`) && (r.requires || []).every(p => rbac.can(user, p)) && (!r.org || rbac.canOrg(user, `${r.permission}.view`))
     && (key !== 'material_plan' || ['org', 'site'].some(s => rbac.scopes(user, 'production.work_orders.view').has(s))))
   .map(([key, r]) => ({ key, title: r.title, module: r.module, export: rbac.can(user, `${r.permission}.export`) }));
 
@@ -319,6 +309,7 @@ function runReport(user, key, query) {
   if (!def) throw notFound('Unknown report');
   rbac.require(user, `${def.permission}.view`);
   for (const permission of def.requires || []) rbac.require(user, permission);
+  if (def.org) rbac.requireOrg(user, `${def.permission}.view`);
   const valid = (v, d) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : d);
   const to = valid(query.to, today());
   const from = valid(query.from, to.slice(0, 4) + '-01-01');

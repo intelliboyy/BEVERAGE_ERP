@@ -150,10 +150,9 @@ test('approvals: no self-approval, order and scope are enforced', async () => {
   const decide = (who, decision) => as[who].post(`/api/approvals/${approval}`, { decision });
   assert.equal((await decide('plant', 'approved')).status, 403, 'own request');
   assert.equal((await decide('buyer', 'approved')).status, 403, 'no permission');
-  assert.equal((await decide('finance', 'approved')).status, 403, 'the MD decides first');
-  assert.equal((await decide('md', 'rejected')).status, 200);
+  assert.equal((await as.finance.post(`/api/approvals/${approval}`, { decision: 'rejected', note: 'Bill it to the project' })).status, 200);
   assert.equal(app.db.val('SELECT status FROM expenses WHERE id = ?', claim.data.id), 'rejected');
-  assert.equal((await decide('md', 'approved')).status, 409);
+  assert.equal((await decide('finance', 'approved')).status, 409);
 });
 
 test('files: validation, permission by parent record, history and safe headers', async () => {

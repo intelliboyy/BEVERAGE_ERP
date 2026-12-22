@@ -39,8 +39,8 @@ function paymentWarning(id) {
 
 function paySupplier(ctx, po, input) {
   const warning = paymentWarning(po.id);
-  domain.pay(ctx, { ...input, direction: 'out', doc: po });
-  return warning ? { id: po.id, warning } : { id: po.id };
+  const payment_id = domain.pay(ctx, { ...input, direction: 'out', doc: po });
+  return warning ? { id: po.id, payment_id, warning } : { id: po.id, payment_id };
 }
 
 module.exports = { compute, paymentWarning, paySupplier };

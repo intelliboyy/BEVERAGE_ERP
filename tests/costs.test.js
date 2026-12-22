@@ -173,7 +173,9 @@ test('supplier payment succeeds with a warning until a matched bill exists', () 
   assert.match(pay().warning, /no matched supplier bill/i);
   add('supplier_bills', { number: 'SB1', bill_no: 'V1', date, site_id: site, supplier_id: supplier, purchase_order_id: po,
     amount: 2320, status: 'matched' });
-  assert.deepEqual(pay(), { id: po });
+  const second = pay();
+  assert.deepEqual([second.id, second.warning], [po, undefined]);
+  assert.equal(db.val('SELECT purchase_order_id FROM payments WHERE id = ?', second.payment_id), po);
   assert.equal(db.val("SELECT COUNT(*) FROM payments p JOIN journals j ON j.ref_type='payments' AND j.ref_id=p.id"), 2);
 });
 

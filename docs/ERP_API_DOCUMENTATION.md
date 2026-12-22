@@ -90,3 +90,25 @@ Report keys: `profit_and_loss balance_sheet trial_balance revenue_by_product rec
 - `POST /api/lines/{id}/stop` `{reason}` and `POST /api/lines/{id}/start` `{resolution}`: needs `production.lines.control` for that site. `resolution` is required when a breakdown ticket is open.
 - `POST /api/r/purchase_orders/{id}/actions/allocate` `{version, input: {site_id}}`: needs `procurement.purchase_orders.allocate`. Not available after goods have been received.
 - `GET /api/pulse`: `{rev, unread}`. Screens poll it and reload when `rev` changes.
+
+## Finance and accounting
+
+Money is in the base currency's major units. "Finance" below means the Finance Head and the Managing Director.
+
+| Endpoint | Who | |
+|---|---|---|
+| `GET /api/orders/:id/money` | Whoever may open the order | Eight money phases with net, tax, charge and total; budget track; taxes; expenses; cash. `full: false` leaves out prices and profit |
+| `GET/POST /api/orders/:id/inbound-freight` | Plant manager of that plant, Managing Director | Suggests a cost; `POST {amount, vat, supplier_id, note}` approves it at once |
+| `POST /api/finance/freight/:id/deduct` | Finance | `{amount, vat}`: what the carrier really charged. The difference from the estimate is posted |
+| `POST /api/finance/freight/:id/cancel` | The plant, before Finance deducts | Reverses the posting |
+| `GET /api/finance/expense-options`, `GET/POST /api/finance/expenses` | Everyone | The list shows your own, your plant's, or all, by role |
+| `POST /api/finance/expenses/:id/receipt?name=` | Who added it, Finance | Raw pdf, png or jpg body |
+| `POST /api/finance/expenses/:id/review` | The reviewer, never the person who added it | `{decision, note}`; a note is needed to reject |
+| `GET /api/finance/overview`, `/orders`, `/money`, `/accounting`, `/supplier-quotes` | Finance | Dashboard, money by order, bank movements, counts, offers side by side |
+| `GET /api/finance/accounting/:kind`, `/:kind/history` | Finance; `expenses` is open to all | Kinds: `estimates received invoices bills income expenses recurring hours payments freight` |
+| `GET /api/finance/payment-options`, `POST /api/finance/payments` | Finance | `{entity, id, amount, method, date, note, reference, tags}` |
+| `PUT /api/finance/tags/:entity/:id`, `POST /api/finance/bill-hours` | Finance | |
+
+Reports added: `general_report cash_flow today_purchases order_costing delivery_tracking expense_register`; `budget_vs_actual` now uses the budgets entered under Organization > Budgets.
+
+An approved expense, never a waiting one, reaches the ledger and the order's profit.

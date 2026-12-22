@@ -44,7 +44,7 @@ function totals(priceColumn, direction = 'output') {
       l.gst_rate ??= item.gst_rate;
       l.excise_rate = item.excise_rate;
       l.kind = item.kind;
-      l.amount = Math.round(l.qty * l.unit_price);
+      l.amount = Math.round(l.qty * discounted(l.unit_price, header.discount_pct));
     }
     const site = db.get('SELECT * FROM sites WHERE id = ?', header.site_id);
     const partyTable = direction === 'input' ? 'suppliers' : 'customers';
@@ -107,16 +107,23 @@ define('customers', {
 });
 
 const editableDoc = row => row.status === 'draft';
+const { discounted } = domain;
+/* Only what the payment form asks for: a date or a direction sent along with it is ignored. */
+const paymentInput = ({ amount, method, reference }) => ({ amount, method, reference });
 
 define('quotations', {
   module: 'sales', perm: 'sales.quotations', label: 'Quotations', title: 'number', search: ['number'], shape: bySite, number: 'QT', pdf: true, editable: editableDoc,
-  fields: [F('number', 'Number', 'text', ro), ref('customer_id', 'Customer', 'customers', req), site, F('date', 'Date', 'date', { default: today }), F('valid_until', 'Valid until', 'date'), status, F('total', 'Total', 'money', ro), F('notes', 'Notes', 'textarea')],
-  lines: { table: 'quotation_lines', fields: lineFields() }, compute(data, lines, before) { finishedOnly(lines); totals('price')(data, lines, before); },
-  list: ['number', 'customer_id', 'date', 'total', 'status'],
+  fields: [F('number', 'Number', 'text', ro), ref('customer_id', 'Customer', 'customers', req), site, F('date', 'Date', 'date', { default: today }), F('valid_until', 'Valid until', 'date'), F('discount_pct', 'Discount %', 'number', { min: 0, max: 90, default: 0 }), status, F('subtotal', 'Before tax', 'money', ro), F('tax', 'Tax', 'money', ro), F('total', 'Total', 'money', ro), F('notes', 'Notes', 'textarea')],
+  lines: { table: 'quotation_lines', fields: lineFields() }, compute(data, lines, before) {
+    if (before && !lines && data.discount_pct !== undefined && data.discount_pct !== before.discount_pct) throw bad('Send the lines with a new discount');
+    data.discount_pct ??= before?.discount_pct ?? 0;
+    finishedOnly(lines); totals('price')(data, lines, before); },
+  list: ['number', 'customer_id', 'date', 'valid_until', 'discount_pct', 'total', 'status'],
   actions: [
     action('send', 'Mark as sent', 'edit', is('draft'), set('quotations', 'sent')),
-    action('accept', 'Customer accepted', 'edit', is('sent'), set('quotations', 'accepted')),
-    action('decline', 'Customer declined', 'edit', is('sent'), set('quotations', 'rejected')),
+    action('viewed', 'Customer has seen it', 'edit', is('sent'), set('quotations', 'viewed')),
+    action('accept', 'Customer accepted', 'edit', is('sent', 'viewed'), set('quotations', 'accepted')),
+    action('decline', 'Customer declined', 'edit', is('sent', 'viewed'), set('quotations', 'rejected')),
     action('convert', 'Convert to sales order', 'sales.sales_orders.create', is('accepted'), domain.convertQuotation)
   ]
 });
@@ -183,7 +190,7 @@ define('invoices', {
   lineSql: 'SELECT * FROM invoice_lines WHERE invoice_id = ? ORDER BY id',
   lineView: lineFields(),
   actions: [
-    action('receipt', 'Record receipt', 'finance.payments.create', is('open', 'partial'), (ctx, row, input) => domain.pay(ctx, { direction: 'in', doc: row, ...input }),
+    action('receipt', 'Record receipt', 'finance.payments.create', is('open', 'partial'), (ctx, row, input) => domain.pay(ctx, { ...paymentInput(input), direction: 'in', doc: row }),
       { input: [F('amount', 'Amount received', 'number', { ...req, money: true }), sel('method', 'Method', ['bank', 'upi', 'cheque', 'cash']), F('reference', 'Reference')] })
   ]
 });
@@ -216,7 +223,7 @@ define('purchase_orders', {
     action('receive', 'Receive goods', 'procurement.goods_receipts.create', row => ['approved', 'part_received'].includes(row.status) && !['pending', 'rejected'].includes(row.allocation), domain.receivePurchaseOrder,
       { guard: (ctx, row) => { if (!['approved', 'part_received'].includes(row.status) && stages.linkedOrders('purchase_orders', row).length) throw locked('Finance must approve the purchase first'); },
         input: [F('quantities', 'Receipt lines', 'po_receipt')], note: 'Enter the quantity and supplier lot for each line received. Goods wait in quarantine until Quality releases them.' }),
-    action('pay', 'Pay supplier', 'finance.payments.create', row => row.received_value > row.paid, bills.paySupplier,
+    action('pay', 'Pay supplier', 'finance.payments.create', row => row.received_value > row.paid, (ctx, row, input) => bills.paySupplier(ctx, row, paymentInput(input)),
       { input: [F('amount', 'Amount', 'number', { ...req, money: true }), sel('method', 'Method', ['bank', 'upi', 'cheque']), F('reference', 'Reference')] }),
     action('cancel', 'Cancel', 'edit', is('draft', 'rejected', 'approved'), set('purchase_orders', 'cancelled'),
       // Only whoever raises purchase orders (the Managing Director) cancels one.
@@ -469,18 +476,78 @@ define('payslips', {
 /* ---------- finance ---------- */
 define('expenses', {
   module: 'finance', perm: 'finance.expenses', label: 'Plant expenses', title: 'number', search: ['number', 'description'], shape: { site: 't.site_id', department: 't.department_id', owner: 't.created_by' }, number: 'EX', editable: editableDoc,
-  fields: [F('number', 'Number', 'text', ro), F('date', 'Date', 'date', { default: today }), ref('account_id', 'Category', 'accounts', req), F('amount', 'Amount', 'money', { required: true, positive: true }), F('description', 'Description', 'text', req), site, ref('department_id', 'Department', 'departments', { from: 'department_id' }), status],
+  fields: [F('number', 'Number', 'text', ro), F('date', 'Date', 'date', { default: today }), ref('account_id', 'Category', 'accounts', req), F('amount', 'Amount', 'money', { required: true, positive: true }), F('description', 'Description', 'text', req), site, ref('department_id', 'Department', 'departments', { from: 'department_id' }), ref('sales_order_id', 'Order', 'sales_orders', ro), F('stage', 'Step', 'text', ro), ref('supplier_id', 'Paid to', 'suppliers', ro), ref('purchase_order_id', 'Purchase order', 'purchase_orders', ro), F('paid_from', 'Paid from', 'text', ro), F('tax', 'VAT', 'money', ro), F('estimate', 'Freight estimate with VAT', 'money', ro), F('tax_type', 'Tax', 'text', ro), ref('employee_id', 'Spent by', 'employees', ro), ref('customer_id', 'Bill to', 'customers', ro), F('notes', 'Notes', 'textarea'), ref('service_invoice_id', 'Recharged on', 'service_invoices', ro), status],
   compute(data) {
     if (data.account_id && db.val('SELECT type FROM accounts WHERE id = ?', data.account_id) !== 'expense') throw bad('Choose an expense account');
   },
-  list: ['number', 'date', 'account_id', 'description', 'amount', 'status'],
+  list: ['number', 'date', 'account_id', 'description', 'sales_order_id', 'stage', 'amount', 'status'],
   actions: [
     action('submit', 'Submit', 'edit', is('draft'), (ctx, row) => domain.requestApproval(ctx, 'expenses', row, `Expense ${row.number}: ${row.description}`, row.amount)),
-    action('pay', 'Mark paid', 'finance.payments.create', is('approved'), (ctx, row) => {
+    action('deduct', 'Deduct freight', 'finance.payments.create', row => row.status === 'approved' && row.kind === 'inbound_freight', (ctx, row, input) => require('./inbound-freight').deduct(ctx, row.id, input),
+      { input: [F('amount', 'Amount the carrier charged, before VAT', 'number', { ...req, money: true })], note: 'The plant approved this estimate. The amount leaves the bank now.' }),
+    action('pay', 'Mark paid', 'finance.payments.create', row => row.status === 'approved' && row.kind !== 'inbound_freight', (ctx, row) => {
       set('expenses', 'paid')(ctx, row);
       domain.post(ctx, { memo: `Expense paid ${row.number}`, refType: 'expenses', refId: row.id, siteId: row.site_id, lines: [['2300', row.amount, 0], ['1000', 0, row.amount]] });
-    })
+    }),
+    action('recharge', 'Recharge to a customer', 'finance.payments.create', row => ['approved', 'paid'].includes(row.status) && !row.service_invoice_id, (ctx, row, input) => require('./accounting').recharge(ctx, row, input),
+      { input: [ref('customer_id', 'Customer', 'customers', req)], note: 'Creates a draft invoice for this expense.' })
   ]
+});
+
+/* Money outside the order flow. The rules are in accounting.js. */
+const book = () => require('./accounting');
+const canPay = 'finance.payments.create';
+
+define('incomes', {
+  module: 'finance', perm: 'finance.payments', label: 'Other income', title: 'number', number: 'IN', search: ['number', 'source', 'reference'], shape: bySite, ops: ['create'],
+  fields: [F('number', 'Number', 'text', ro), F('date', 'Date', 'date', { default: today }), F('source', 'Received for', 'text', req), ref('customer_id', 'From customer', 'customers'), ref('sales_order_id', 'Order', 'sales_orders'), ref('account_id', 'Category', 'accounts', req),
+    F('amount', 'Amount', 'money', { required: true, positive: true }), sel('method', 'Method', ['bank', 'mobile money', 'cheque', 'cash'], { default: 'bank' }), F('reference', 'Reference'), site, F('notes', 'Notes', 'textarea')],
+  compute(data) { book().checkIncome(data); }, afterCreate: (ctx, id) => book().postIncome(ctx, id),
+  list: ['number', 'date', 'source', 'customer_id', 'account_id', 'amount', 'method']
+});
+
+define('time_entries', {
+  module: 'finance', perm: 'finance.payments', label: 'Billable hours', title: 'description', search: ['description'], shape: bySite, editable: row => row.status === 'open',
+  fields: [F('date', 'Date', 'date', { default: today }), ref('employee_id', 'Employee', 'employees', req), ref('customer_id', 'Customer', 'customers', req), ref('sales_order_id', 'Order', 'sales_orders'), F('description', 'Work done', 'text', req),
+    F('hours', 'Hours', 'number', { required: true, positive: true, max: 24 }), F('rate', 'Rate per hour', 'money', { required: true, positive: true }), site, status, ref('invoice_id', 'Invoice', 'service_invoices', ro)],
+  list: ['date', 'employee_id', 'customer_id', 'description', 'hours', 'rate', 'status']
+});
+
+define('service_invoices', {
+  module: 'finance', perm: 'finance.payments', label: 'Service and bonus invoices', title: 'number', number: 'SI', search: ['number'], shape: bySite, editable: editableDoc,
+  fields: [F('number', 'Number', 'text', ro), sel('type', 'Type', ['hourly', 'bonus', 'expense', 'other'], req), ref('customer_id', 'Customer', 'customers'), ref('employee_id', 'Employee', 'employees'), ref('sales_order_id', 'Order', 'sales_orders'), site,
+    F('date', 'Date', 'date', { default: today }), F('due_date', 'Due date', 'date'), F('discount_pct', 'Discount %', 'number', { min: 0, max: 90, default: 0 }), F('tax_rate', 'Tax rate %', 'number', { min: 0, max: 40, default: 0 }),
+    F('subtotal', 'Before tax', 'money', ro), F('tax', 'Tax', 'money', ro), F('total', 'Total', 'money', ro), F('paid', 'Paid', 'money', ro), status, F('notes', 'Notes', 'textarea')],
+  lines: { table: 'service_invoice_lines', fields: [F('description', 'Description', 'text', req), F('qty', 'Quantity', 'number', { required: true, positive: true }), F('unit_price', 'Unit price', 'money', { required: true, min: 0 })] },
+  compute: (data, lines, before) => book().priceInvoice(data, lines, before),
+  list: ['number', 'type', 'customer_id', 'employee_id', 'date', 'due_date', 'total', 'paid', 'status'],
+  actions: [
+    action('issue', 'Issue invoice', canPay, is('draft'), (ctx, row) => book().issue(ctx, row), { allow: (ctx, row) => row.type !== 'bonus' || ctx.user.level === 1, note: 'A bonus is issued by the Managing Director.' }),
+    action('settle', 'Record payment', canPay, is('sent', 'partial'), (ctx, row, input) => book().settle(ctx, row, input), { input: [F('amount', 'Amount', 'number', { ...req, money: true }), sel('method', 'Method', ['bank', 'mobile money', 'cash', 'cheque', 'card'], { default: 'bank' })] }),
+    action('void', 'Void', canPay, row => row.status === 'draft' || (row.status === 'sent' && !row.paid), (ctx, row) => book().voidInvoice(ctx, row), { danger: true })
+  ]
+});
+
+define('recurring_items', {
+  module: 'finance', perm: 'finance.payments', label: 'Recurring items', title: 'name', search: ['name'], shape: bySite,
+  fields: [F('name', 'Name', 'text', req), sel('kind', 'Creates', ['expense', 'invoice'], req), ref('account_id', 'Expense category', 'accounts', { showFor: ['expense'] }), ref('supplier_id', 'Paid to', 'suppliers', { showFor: ['expense'] }), ref('customer_id', 'Customer', 'customers', { showFor: ['invoice'] }),
+    F('amount', 'Amount', 'money', { required: true, positive: true }), sel('frequency', 'Repeats', ['weekly', 'monthly', 'quarterly'], { default: 'monthly' }), F('next_date', 'Next date', 'date', { required: true, default: today }), F('active', 'Active', 'bool', { default: 1 }), site, F('last_created', 'Last created', 'date', ro)],
+  compute: (data, lines, before) => book().checkRecurring(data, before),
+  list: ['name', 'kind', 'amount', 'frequency', 'next_date', 'active'],
+  actions: [action('run', 'Create now', canPay, row => Boolean(row.active), (ctx, row) => book().runRecurring(ctx, row))]
+});
+
+define('tags', {
+  module: 'finance', perm: 'finance.payments', label: 'Tags', title: 'name', search: ['name'],
+  fields: [F('name', 'Name', 'text', req), sel('color', 'Colour', ['blue', 'green', 'amber', 'red', 'violet', 'pink', 'teal', 'grey'], { default: 'blue' })],
+  list: ['name', 'color']
+});
+
+define('budgets', {
+  module: 'finance', perm: 'finance.statements', label: 'Budgets', title: 'period', search: ['period'],
+  fields: [F('period', 'Month (YYYY-MM)', 'month', req), ref('account_id', 'Category', 'accounts', req), F('amount', 'Budget', 'money', { required: true, positive: true }), F('note', 'Note')],
+  compute(data) { if (data.account_id && db.val('SELECT type FROM accounts WHERE id = ?', data.account_id) !== 'expense') throw bad('Choose an expense account'); },
+  list: ['period', 'account_id', 'amount', 'note']
 });
 
 define('payments', {

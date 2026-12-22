@@ -7,6 +7,8 @@ import { menu, dock, tabBar, areaTitle } from './nav.js';
 import { navigate, refreshLive } from './router.js';
 import { startLive, setUnread, unreadBadge, indicator } from './live.js';
 import { openVisio, visioButton } from './visio.js';
+import { createMenu } from './finance-forms.js';
+import { icon as lineIcon } from './finance-kit.js';
 
 async function notifications() {
   const n = await api('/notifications');
@@ -89,6 +91,8 @@ function shell() {
         h('div', { class: 'toolbar-title' }, h('b', { id: 'toolbar-title' }, 'VISIO-IT'), h('span', { id: 'toolbar-segments' })),
         indicator,
         h('button', { class: 'search-btn', type: 'button', onclick: commandPalette }, 'Search', h('kbd', {}, '⌘K')),
+        // Anyone can add an expense from here; Finance also creates estimates, invoices, income and payments.
+        h('button', { class: 'btn pri create-btn', type: 'button', 'aria-label': 'Create', 'aria-haspopup': 'menu', onclick: e => createMenu(e.currentTarget) }, lineIcon('plus', 14), 'Create'),
         visioButton(openVisio),
         preference('lang', 'Language', [['en', 'US English'], ['fr', 'Français']]),
         preference('currency', 'Currency', ['USD', 'INR', 'CDF'].map(v => [v, v])),

@@ -45,6 +45,12 @@ function syncRoles({ overwrite = false } = {}) {
       }
       db.run('INSERT INTO sequences VALUES(?, 1)', lifecycle);
     }
+    // Estimates are part of Finance's Accounting pages: merged once, so a later revocation stays.
+    const estimates = 'migration:finance_estimates';
+    if (!db.get('SELECT 1 FROM sequences WHERE key = ?', estimates)) {
+      for (const action of ['view', 'create', 'edit', 'export']) db.run("INSERT OR IGNORE INTO role_permissions SELECT id, ?, 'org' FROM roles WHERE key = 'finance_head'", `sales.quotations.${action}`);
+      db.run('INSERT INTO sequences VALUES(?, 1)', estimates);
+    }
     // Plant ordering, quoting, bills and fulfilment: merged once, so a later revocation stays.
     const v2 = 'migration:v2_role_grants';
     if (!db.get('SELECT 1 FROM sequences WHERE key = ?', v2)) {
@@ -130,6 +136,12 @@ function require_(user, permission) {
   if (!can(user, permission)) throw forbidden();
 }
 
+/** For figures of the whole company: a permission limited to one plant is not enough. */
+const canOrg = (user, permission) => scopes(user, permission).has('org');
+function requireOrg(user, permission) {
+  if (!canOrg(user, permission)) throw forbidden();
+}
+
 /** Largest amount (paise) the user may approve for a permission. */
 function approvalLimit(user, permission) {
   return Math.max(0, ...user.grants.filter(g => matches(g.permission, permission)).map(g => g.limit));
@@ -164,4 +176,4 @@ function scopeWhere(user, permission, shape = {}) {
   return parts.length ? { sql: `(${parts.join(' OR ')})`, params } : { sql: '0', params: [] };
 }
 
-module.exports = { SCOPES, ACTIONS, EXPLICIT, syncRoles, load, matches, scopes, can, atSite, require: require_, approvalLimit, scopeWhere };
+module.exports = { SCOPES, ACTIONS, EXPLICIT, syncRoles, load, matches, scopes, can, atSite, require: require_, approvalLimit, scopeWhere, canOrg, requireOrg };

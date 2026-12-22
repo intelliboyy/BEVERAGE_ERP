@@ -56,6 +56,11 @@ user ─ employee ─< attendance / leave_request / payslip >─ payroll_run
 | Supplier payment | Accounts payable | Bank |
 | Expense approved / paid | Expense account / Claims payable | Claims payable / Bank |
 | Payroll approved / paid | Salaries / Salaries payable | Salaries payable / Bank |
+| Procurement freight approved by the plant | Freight inward; Input VAT | Claims payable |
+| Procurement freight deducted by Finance | Claims payable (difference on Freight inward) | Bank |
+| Service invoice issued / paid | Receivable / Bank | Service income, VAT / Receivable |
+| Employee bonus issued / paid | Employee bonuses / Salaries payable | Salaries payable / Bank |
+| Other income | Bank | Other income |
 | Stock count | Loss or material | Material or gain |
 
 ## Backup

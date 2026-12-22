@@ -4,6 +4,7 @@ const rbac = require('./rbac');
 const domain = require('./domain');
 const integrations = require('./integrations');
 const jobs = require('./jobs');
+const accounting = require('./accounting');
 const visio = require('./visio');
 const { createServer } = require('./app');
 
@@ -25,4 +26,6 @@ createServer().listen(port, host, () => {
 
 setInterval(() => integrations.work().catch(e => console.error('job worker', e)), 5000).unref();
 jobs.daily();
-setInterval(jobs.daily, 3600e3).unref();
+const recurring = () => { try { accounting.runDue(); } catch (e) { console.error('Recurring items failed', e); } };
+recurring();
+setInterval(() => { jobs.daily(); recurring(); }, 3600e3).unref();

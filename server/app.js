@@ -12,6 +12,11 @@ const rules = require('./rules');
 const reports = require('./reports');
 const { homeCharts } = require('./home-charts');
 const visio = require('./visio');
+const accounting = require('./accounting');
+const finance = require('./finance');
+const inbound = require('./inbound-freight');
+const accountingLists = require('./accounting-lists');
+const moneyFlow = require('./money-flow');
 const lines = require('./lines');
 const documents = require('./documents');
 const integrations = require('./integrations');
@@ -130,6 +135,7 @@ const me = ctx => ({
     mrp: rbac.can(ctx.user, 'procurement.purchase_orders.create') && rbac.can(ctx.user, 'production.work_orders.view'),
     traceability: rbac.can(ctx.user, 'quality.traceability.view'),
     recipesWrite: rbac.can(ctx.user, 'production.recipes.create'),
+    finance: rbac.canOrg(ctx.user, 'finance.statements.view'),
     visio: visio.enabled() && rbac.can(ctx.user, visio.PERMISSION),
     rules: ctx.user.level === 1 && rbac.can(ctx.user, 'admin.approvals.manage')
   }
@@ -300,6 +306,31 @@ route('GET', '/api/orders/:id/costs', (ctx, p) => {
   if (!domain.covers(ctx.user, 'inventory.cost.view', order)) throw forbidden();
   return costs.order(ctx, order.id);
 });
+route('GET', '/api/orders/:id/money', (ctx, p) => moneyFlow.order(ctx, visibleOrder(ctx, p.id)));
+
+/* Freight for goods on their way to the plant: approved by the plant, deducted by Finance. */
+route('GET', '/api/orders/:id/inbound-freight', (ctx, p, body, req, res, query) => inbound.suggest(ctx, visibleOrder(ctx, p.id), query));
+route('POST', '/api/orders/:id/inbound-freight', (ctx, p, body) => inbound.approve(ctx, visibleOrder(ctx, p.id), body));
+route('POST', '/api/finance/freight/:id/deduct', (ctx, p, body) => inbound.deduct(ctx, p.id, body));
+route('POST', '/api/finance/freight/:id/cancel', (ctx, p) => inbound.cancel(ctx, p.id));
+
+/* Finance: money on its own pages, away from the order steps. */
+route('GET', '/api/finance/overview', (ctx, p, body, req, res, query) => finance.overview(ctx, query));
+route('GET', '/api/finance/orders', (ctx, p, body, req, res, query) => ({ currency: fx.base(), rows: moneyFlow.list(ctx, query) }));
+route('GET', '/api/finance/money', (ctx, p, body, req, res, query) => finance.money(ctx, query));
+route('GET', '/api/finance/accounting', ctx => finance.accountingSummary(ctx));
+route('GET', '/api/finance/accounting/:kind', (ctx, p, body, req, res, query) => accountingLists.list(ctx, p.kind, query));
+route('GET', '/api/finance/accounting/:kind/history', (ctx, p) => accountingLists.history(ctx, p.kind));
+route('GET', '/api/finance/payment-options', ctx => accountingLists.options(ctx));
+route('POST', '/api/finance/payments', (ctx, p, body) => accounting.recordPayment(ctx, body));
+route('PUT', '/api/finance/tags/:entity/:id', (ctx, p, body) => accountingLists.setTags(ctx, p.entity, p.id, body));
+route('GET', '/api/finance/supplier-quotes', ctx => finance.supplierQuotes(ctx));
+route('GET', '/api/finance/expense-options', ctx => accounting.expenseOptions(ctx));
+route('GET', '/api/finance/expenses', (ctx, p, body, req, res, query) => accounting.expenses(ctx, query));
+route('POST', '/api/finance/expenses', (ctx, p, body) => accounting.addExpense(ctx, body, visibleOrder));
+route('POST', '/api/finance/expenses/:id/review', (ctx, p, body) => accounting.reviewExpense(ctx, p.id, body));
+route('POST', '/api/finance/expenses/:id/receipt', (ctx, p, body, req, res, query) => documents.receipt(ctx, p.id, query.name, body), { raw: documents.MAX_BYTES + 1024 });
+route('POST', '/api/finance/bill-hours', (ctx, p, body) => accounting.billHours(ctx, body));
 route('GET', '/api/orders/:id/plant-options', (ctx, p) => plantOptions.forOrder(ctx, visibleOrder(ctx, p.id).id));
 route('GET', '/api/orders/:id/requirements', (ctx, p) => planning.requirements(ctx, p.id));
 route('POST', '/api/orders/:id/requisitions', (ctx, p, body) => planning.requisitions(ctx, p.id, body));

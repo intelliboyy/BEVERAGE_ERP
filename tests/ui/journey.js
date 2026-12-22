@@ -615,7 +615,7 @@ async function main() {
       await sign(finance, 'budget', 'Budget', { fail: true, picture: 'budget-signoff' });
       // the MD home while this order is open
       await open(md, '#/');
-      await md.locator('[data-key=mdh-glance]').waitFor();
+      await md.locator('[data-key=decisions]').waitFor();
       state.shots.mdHome = await shot(md, 'md-home-order-open');
       await sign(lub, 'purchasing', 'Purchasing');
       await sign(quality, 'incoming', 'Incoming materials');
@@ -747,8 +747,8 @@ async function main() {
       const stock = (await data(md, '/reports/stock_on_hand')).rows.filter(r => r.code === 'RFN500');
       const at = site => stock.filter(r => r.site.endsWith(site) && r.status === 'available').reduce((n, r) => n + r.qty, 0);
       check('Finished stock moved by what was shipped: Kinshasa to 0, Lubumbashi 1,850 to 1,350', at('Kinshasa') === 0 && at('Lubumbashi') === 1350, JSON.stringify({ kin: at('Kinshasa'), lub: at('Lubumbashi') }));
-      // ---- every chart on the MD home is the number in its report ----
-      await open(md, '#/');
+      // ---- every chart in the MD's Order charts tab is the number in its report ----
+      await open(md, '#/order-charts');
       await md.locator('[data-key=mdh-glance]').waitFor();
       await md.waitForTimeout(800);
       const charts = await md.evaluate(() => Object.fromEntries([...document.querySelectorAll('.gl-card')].map(card => [card.dataset.key, [...card.querySelectorAll('.gl-table tbody tr')].map(tr => [...tr.children].map(c => c.textContent.trim()))])));
@@ -760,7 +760,7 @@ async function main() {
         JSON.stringify({ month: total(charts.month || []), customer: total(charts.customer || []), product: total(charts.product || []), report: product.totals.revenue }));
       const network = await data(md, '/orders/network');
       check('Chart: open orders by step add up to the open orders', (charts.stage || []).reduce((t, r) => t + num(r[1]), 0) === network.orders.length, JSON.stringify({ chart: charts.stage, orders: network.orders.length }));
-      const latest = [...network.orders].sort((a, b) => b.id - a.id)[0];
+      const newest = [...network.orders].sort((a, b) => b.id - a.id), latest = newest.find(o => Number(o.cost_so_far) > 0) || newest[0];
       const lc = await data(md, `/orders/${latest.id}/costs`);
       const parts = Object.fromEntries((charts.cost || []).map(r => [r[0], num(r[1])]));
       check('Chart: cost of the latest order is its cost report', !charts.cost || (eq(parts.Material || 0, lc.incurred.material) && eq(parts.Conversion || 0, lc.incurred.conversion) && eq(parts.Freight || 0, lc.incurred.freight)), JSON.stringify({ parts, incurred: lc.incurred }));
